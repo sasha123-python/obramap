@@ -29,7 +29,8 @@ services:
       - pgdata:/var/lib/postgresql/data
     # no "ports": 5432 is reachable only inside the compose network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      # over TCP: the temporary server of the first init listens only on the socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 20

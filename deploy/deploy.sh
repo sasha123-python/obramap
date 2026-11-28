@@ -10,7 +10,7 @@ echo "→ git pull"
 git pull --ff-only
 echo "→ build"
 $C build --pull
-$C up -d db
+$C up -d --wait db
 echo "→ alembic upgrade head"
 $C run --rm --no-deps api alembic upgrade head
 echo "→ restart"
