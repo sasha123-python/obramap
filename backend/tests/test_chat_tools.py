@@ -132,6 +132,44 @@ async def test_reminders_once(client, db, monkeypatch):
     await pro.aclose()
 
 
+async def test_reminders_concurrent_no_duplicates(client, db):
+    """Two processes running the loop at once (web + worker, or 2 workers) → one reminder."""
+    import asyncio
+    pro, me, job = await setup_pair(client)
+    cid = (await start(client, contractor_id=me["id"], job_id=job["id"], text="Hola"))["id"]
+    card = (await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 5000, "message": "Precio cerrado"})).json()
+    await db.execute(update(Quote).where(Quote.id == card["quote"]["id"])
+                     .values(created_at=datetime.now(timezone.utc) - timedelta(hours=settings.REMIND_QUOTE_HOURS + 1)))
+    await db.commit()
+    assert sum(await asyncio.gather(*(chat.run_reminders() for _ in range(4)))) == 1
+    msgs = (await client.get(f"/api/conversations/{cid}/messages")).json()
+    assert sum("Recordatorio" in (m.get("text") or "") for m in msgs) == 1
+    await pro.aclose()
+
+
+def test_email_retries_then_465(monkeypatch):
+    from app.services import email as em
+    ports = []
+    monkeypatch.setattr(em.settings, "SMTP_HOST", "smtp.gmail.com")
+    monkeypatch.setattr(em.settings, "SMTP_USER", "a@gmail.com")
+    monkeypatch.setattr(em.settings, "SMTP_PASSWORD", "secretpassword16")
+    monkeypatch.setattr(em.settings, "SMTP_REPLY_TO", "a@gmail.com")
+    monkeypatch.setattr(em.settings, "SMTP_RETRY_PAUSE_S", 0)
+    sent = []
+
+    def fake_send(msg, port):
+        ports.append(port)
+        if len(ports) < 3:
+            raise OSError("timed out")
+        sent.append(msg)
+    monkeypatch.setattr(em, "_send", fake_send)
+    em.send_email("b@test.es", "Nuevo mensaje de José 💬", "<p>Hola, ¿qué tal?</p>")
+    assert ports == [587, 587, 465]
+    m = sent[0]
+    assert m["Reply-To"] == "a@gmail.com" and m["Subject"] == "Nuevo mensaje de José 💬"
+    assert "=?utf-8?" in m.as_string().lower()  # RFC 2047-encoded subject
+
+
 async def test_confirm_reminder(client, db, fake_stripe):  # noqa: F811
     pro, me, job = await setup_pair(client)
     await db.execute(update(ContractorProfile).where(ContractorProfile.user_id == me["id"])

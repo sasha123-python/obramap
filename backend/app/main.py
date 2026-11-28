@@ -22,11 +22,12 @@ from app.api import auth, chat_tools, contractors, conversations, google, jobs, 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    reminders = asyncio.create_task(chat.reminder_loop())
+    reminders = asyncio.create_task(chat.reminder_loop()) if settings.RUN_REMINDERS else None
     yield
-    reminders.cancel()
-    with suppress(asyncio.CancelledError):
-        await reminders
+    if reminders:
+        reminders.cancel()
+        with suppress(asyncio.CancelledError):
+            await reminders
     await dbmod.engine.dispose()
 
 

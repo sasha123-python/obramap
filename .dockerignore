@@ -1,0 +1,11 @@
+.git
+.env
+.claude
+_old
+**/.venv
+**/__pycache__
+**/.pytest_cache
+backend/uploads
+backend/chat_uploads
+backend/tests
+*.md

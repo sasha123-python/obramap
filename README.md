@@ -84,6 +84,13 @@ cd backend
 
 Gmail: увімкни 2FA, створи App password і заповни `SMTP_USER` / `SMTP_PASSWORD`. Без цих полів листи тільки пишуться в лог сервера.
 
+## Продакшн (сервер)
+
+Стек: `docker-compose.prod.yml` = Caddy (HTTPS, WebSocket) → `api` (gunicorn, 1 uvicorn-воркер) + `worker` (нагадування й листи) + `db` (PostGIS, порт назовні закритий). Секрети лежать у `/opt/obramap/.env` (права 600).
+- Оновити сайт: `git push prod master`, потім `ssh obramap /opt/obramap/deploy/deploy.sh` (git pull → build → alembic → restart → /api/health).
+- Бекап: cron щодня запускає `deploy/backup.sh` (pg_dump + фото, зберігає 14 днів у `/var/backups/obramap`). Відновити: `deploy/backup.sh restore <файл.dump>`.
+- Веб-воркер один, бо хаб чату, «в мережі» і rate limit живуть у пам'яті процесу. Нагадування не дублюються навіть при кількох процесах (таблиця `chat_reminders`).
+
 ## Структура
 
 ```
@@ -104,4 +111,5 @@ frontend/             index.html (карта), contractor.html, dashboard.html, 
 - `backend/app/models|schemas|api/conversation(s).py`, `services/chat.py` — месенджер;
 - `backend/seed.py` наповнює dev-базу демо-даними;
 - `frontend/js/dashboard.js` і `reviews.js` — контролер сторінки `dashboard.html` і відгуки;
-- `.claude/launch.json` потрібен для прев'ю в Claude Code.
+- `.claude/launch.json` потрібен для прев'ю в Claude Code;
+- `backend/Dockerfile`, `.dockerignore`, `docker-compose.prod.yml`, `deploy/` (deploy.sh, backup.sh) — продакшн-сервер.

@@ -1,0 +1,72 @@
+# Production stack (server). Usage: docker compose -f docker-compose.prod.yml up -d
+# Secrets come from ./.env (chmod 600, never in git). Only Caddy publishes ports (80/443).
+name: obramap
+
+x-app: &app
+  build: { context: ., dockerfile: backend/Dockerfile }
+  image: obramap-app:latest
+  restart: unless-stopped
+  env_file: .env
+  depends_on:
+    db: { condition: service_healthy }
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # no "ports": 5432 is reachable only inside the compose network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+  api:
+    <<: *app
+    environment:
+      RUN_REMINDERS: "false"
+    volumes:
+      - uploads:/app/backend/uploads
+      - chat_uploads:/app/backend/chat_uploads
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # background jobs: reminders (48 h proposal / 3 days confirmation) + their emails.
+  # Idempotent through chat_reminders, so an overlap with another process never duplicates.
+  worker:
+    <<: *app
+    environment:
+      RUN_REMINDERS: "true"
+    command: ["python", "-c", "import asyncio, logging; logging.basicConfig(level=logging.INFO); from app.services.chat import reminder_loop; asyncio.run(reminder_loop())"]
+    volumes:
+      - chat_uploads:/app/backend/chat_uploads
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    # automatic HTTPS (Let's Encrypt); reverse_proxy passes WebSocket upgrades as is
+    command: ["caddy", "reverse-proxy", "--from", "${SITE_ADDRESS}", "--to", "api:8000"]
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+volumes:
+  pgdata:
+  uploads:
+  chat_uploads:
+  caddy_data:
+  caddy_config:

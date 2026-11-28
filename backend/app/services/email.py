@@ -4,6 +4,7 @@ import html
 import logging
 import smtplib
 import ssl
+import time
 from email.message import EmailMessage
 
 from app.core.config import settings
@@ -15,21 +16,44 @@ OUTBOX: list[EmailMessage] = []
 def send_email(to: str, subject: str, body_html: str) -> None:
     msg = EmailMessage()
     subject = " ".join(subject.split())  # a CR/LF would break the header
+    # EmailMessage (policy.default) encodes non-ASCII headers (ñ, á, emoji) as RFC 2047 UTF-8
     msg["From"], msg["To"], msg["Subject"] = settings.SMTP_FROM, to, subject
-    msg.set_content(html.unescape(_strip_tags(body_html)))
-    msg.add_alternative(_layout(subject, body_html), subtype="html")
+    if settings.SMTP_REPLY_TO:
+        msg["Reply-To"] = settings.SMTP_REPLY_TO
+    msg.set_content(html.unescape(_strip_tags(body_html)), charset="utf-8")
+    msg.add_alternative(_layout(subject, body_html), subtype="html", charset="utf-8")
 
     if not (settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD):
         OUTBOX.append(msg)
         log.info("[email not configured] to=%s subject=%s", to, subject)
         return
-    try:
-        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as s:
-            s.starttls(context=ssl.create_default_context())
+    # last attempt falls back to implicit TLS on 465 (some networks block 587). Never port 25.
+    for attempt in range(1, settings.SMTP_RETRIES + 1):
+        port = 465 if attempt == settings.SMTP_RETRIES and attempt > 1 else settings.SMTP_PORT
+        try:
+            _send(msg, port)
+            log.info("Email sent to=%s subject=%s (attempt %d, port %d)", to, subject, attempt, port)
+            return
+        except Exception as e:  # mail failure must never break the business action
+            # message only: smtplib errors never contain the password
+            log.warning("Email to %s failed (attempt %d/%d, port %d): %s: %s",
+                        to, attempt, settings.SMTP_RETRIES, port, type(e).__name__, e)
+            if attempt < settings.SMTP_RETRIES:
+                time.sleep(settings.SMTP_RETRY_PAUSE_S * attempt)
+    log.error("Email to %s gave up after %d attempts", to, settings.SMTP_RETRIES)
+
+
+def _send(msg: EmailMessage, port: int) -> None:
+    ctx = ssl.create_default_context()
+    if port == 465:
+        with smtplib.SMTP_SSL(settings.SMTP_HOST, port, timeout=15, context=ctx) as s:
             s.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
             s.send_message(msg)
-    except Exception:  # mail failure must never break the business action
-        log.exception("Email to %s failed", to)
+        return
+    with smtplib.SMTP(settings.SMTP_HOST, port, timeout=15) as s:
+        s.starttls(context=ctx)
+        s.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+        s.send_message(msg)
 
 
 def _strip_tags(s: str) -> str:

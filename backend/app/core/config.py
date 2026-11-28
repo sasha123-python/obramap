@@ -45,7 +45,10 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
-    SMTP_FROM: str = "ObraMap <no-reply@obramap.local>"
+    SMTP_FROM: str = "ObraMap <no-reply@obramap.local>"  # Gmail: must be the SMTP_USER address
+    SMTP_REPLY_TO: str = ""
+    SMTP_RETRIES: int = 3
+    SMTP_RETRY_PAUSE_S: float = 5
 
     NOMINATIM_URL: str = "https://nominatim.openstreetmap.org"
     NOMINATIM_USER_AGENT: str = "ObraMap/2.0 (dev)"
@@ -58,6 +61,7 @@ class Settings(BaseSettings):
     REMIND_QUOTE_HOURS: int = 48       # pending proposal → reminder to the client
     REMIND_CONFIRM_HOURS: int = 72     # work marked done but not confirmed → reminder
     REMINDER_EVERY_S: int = 600
+    RUN_REMINDERS: bool = True  # false in the web container: a separate worker runs the loop
     RESPONSE_STATS_MIN_THREADS: int = 1  # chats needed before "suele responder en…" is shown
 
     @field_validator("CORS_ORIGINS", mode="before")
