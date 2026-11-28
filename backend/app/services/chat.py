@@ -144,7 +144,8 @@ async def deliver(message_id: int) -> None:
             return
         rcpt, sender = (c.client, c.contractor) if to == c.client_id else (c.contractor, c.client)
         preview = {"photo": "📷 Foto", "quote": "💶 Nueva propuesta"}.get(m.kind.value, m.body)
-        notifications.new_message(rcpt.email, rcpt.name, sender.name, preview[:200], c.id)
+        # blocking SMTP (retries + pauses) must not freeze the event loop: gunicorn kills a stuck worker
+        await asyncio.to_thread(notifications.new_message, rcpt.email, rcpt.name, sender.name, preview[:200], c.id)
 
 
 async def push_read(c: Conversation, reader_id: int, last_read: int) -> None:
