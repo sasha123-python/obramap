@@ -1,5 +1,6 @@
 """Contractor profiles: upsert own profile, work photos, search on map/list (category, radius, rating)."""
 import secrets
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
@@ -64,6 +65,7 @@ async def search(
     category: Category | None = None,
     min_rating: float = Query(0, ge=0, le=5),
     limit: int = Query(500, ge=1, le=1000),
+    sort: Literal["relevance", "distance", "rating"] = "relevance",
 ):
     active = (User.is_active.is_(True), User.role == Role.contractor)
     stmt = select(CP, _LAT, _LNG).join(User).where(*active)
@@ -80,7 +82,25 @@ async def search(
         stmt = stmt.where(CP.rating_avg >= min_rating)
     rows = (await db.execute(stmt.limit(limit))).all()
     stats = await chat.response_stats(db, [r[0].user_id for r in rows])
+    if sort == "rating" and len(rows) and len(rows[0]) > 3:
+        rows = sorted(rows, key=lambda r: (-r[0].rating_avg, -r[0].rating_count))  # stable: ties stay by distance
+    elif sort == "relevance":
+        rows = sorted(rows, key=lambda r: -_relevance(r[0], stats, r[3] if len(r) > 3 else None))
     return [_out(r[0], r[1], r[2], r[3] if len(r) > 3 else None, stats=stats) for r in rows]
+
+
+def _relevance(p: CP, stats: dict, dist_m: float | None) -> float:
+    """Rating + bonus for contractors who answer chats fast − a gentle distance penalty (0.05 per km)."""
+    score = p.rating_avg
+    rate, hours = stats.get(p.user_id, (None, None))
+    if hours is not None:
+        if rate >= 80 and hours <= 4:
+            score += 0.5
+        elif hours <= 12:
+            score += 0.25
+    if dist_m is not None:
+        score -= 0.05 * dist_m / 1000
+    return score
 
 
 @router.get("/me", response_model=ContractorMe)

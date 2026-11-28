@@ -39,8 +39,11 @@ async def test_search_category_radius_rating(client, db):
                      .values(rating_avg=4.8, rating_count=5))
     await db.commit()
 
-    near = (await client.get("/api/contractors", params={"lat": SAGRADA[0], "lng": SAGRADA[1], "radius_km": 4})).json()
+    here = {"lat": SAGRADA[0], "lng": SAGRADA[1], "radius_km": 4}
+    near = (await client.get("/api/contractors", params={**here, "sort": "distance"})).json()
     assert [p["name"] for p in near] == ["Ana", "Bea"]
+    best = (await client.get("/api/contractors", params=here)).json()  # relevance: 4.8 ★ beats 2.8 km
+    assert [p["name"] for p in best] == ["Bea", "Ana"]
     plumb = (await client.get("/api/contractors?category=plumbing")).json()
     assert [p["name"] for p in plumb] == ["Bea", "Ana"]  # ordered by rating
     assert [p["name"] for p in (await client.get("/api/contractors?min_rating=4")).json()] == ["Bea"]
@@ -61,6 +64,22 @@ async def test_photo_upload_validation(client):
     assert (await client.delete("/api/contractors/me/photos/other.png")).status_code == 404
     d = await client.delete(f"/api/contractors/me/photos/{name}")
     assert d.status_code == 200 and d.json()["photos"] == []
+
+
+async def test_fast_responder_ranks_first(client):
+    """Equal ratings: the contractor who answered a client chat fast beats a slightly closer silent one."""
+    async with new_client() as slow, new_client() as fast:
+        a = await make_pro(slow, email="slow@test.es", name="Lento", at=SAGRADA)
+        b = await make_pro(fast, email="fast@test.es", name="Rápido", at=BARCELONETA)
+        await make_user(client)
+        cid = (await client.post("/api/conversations", json={"contractor_id": b["id"], "text": "Hola"})).json()["id"]
+        assert (await fast.post(f"/api/conversations/{cid}/messages", json={"text": "¡Hola!"})).status_code == 201
+    near = {"lat": SAGRADA[0], "lng": SAGRADA[1]}
+    ids = [x["id"] for x in (await client.get("/api/contractors", params=near)).json()]
+    assert ids == [b["id"], a["id"]]
+    ids = [x["id"] for x in (await client.get("/api/contractors", params={**near, "sort": "distance"})).json()]
+    assert ids == [a["id"], b["id"]]
+    assert (await client.get("/api/contractors", params={"sort": "nope"})).status_code == 422
 
 
 async def test_photo_requires_profile(client):
