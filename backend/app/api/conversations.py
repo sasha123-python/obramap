@@ -26,11 +26,11 @@ from app.models.job import Job, JobStatus
 from app.models.payment import Payment, PaymentStatus
 from app.models.quote import Quote, QuoteStatus
 from app.models.user import Role, User
-from app.schemas.conversation import (INFO_ITEMS, ArchiveIn, ConversationDetail, ConversationOut, InfoRequestIn,
-                                      JobBrief, MessageIn, MessageOut, Party, QuoteCard, ReadIn, ReportIn, RequestIn,
-                                      StartIn, UnreadOut)
+from app.schemas.conversation import (INFO_ITEMS, ArchiveIn, ConversationDetail, ConversationOut, InfoAnswerIn,
+                                      InfoCard, InfoItem, InfoRequestIn, JobBrief, MessageIn, MessageOut, Party,
+                                      QuoteCard, ReadIn, ReportIn, RequestIn, StartIn, UnreadOut)
 from app.schemas.quote import QuoteIn
-from app.services import chat
+from app.services import chat, notifications
 
 router = APIRouter(prefix="/conversations", tags=["messages"])
 ws_router = APIRouter(tags=["messages"])
@@ -50,24 +50,38 @@ def message_out(m: Message, c: Conversation, viewer: int) -> MessageOut:
         photo_url=f"/api/conversations/{c.id}/photos/{m.photo}" if m.photo else None,
         quote=QuoteCard(id=q.id, price_cents=q.price_cents, days=q.days, message=q.message,
                         status=q.status.value) if q else None,
+        info=_info_card(m) if m.kind == MessageKind.info_request else None,
         contact_warning=m.contact_warning, is_auto=m.is_auto, read=m.sender_id == viewer and other_read >= m.id,
         created_at=m.created_at,
     )
+
+
+def _info_card(m: Message) -> InfoCard:
+    meta = m.meta or {}  # old requests (before 0010) have no meta: empty, still answerable
+    answers = meta.get("answers")
+    return InfoCard(items=[InfoItem(key=k, label=INFO_ITEMS[k]) for k in meta.get("items", []) if k in INFO_ITEMS],
+                    note=meta.get("note"), answered=answers is not None, answers=answers)
+
+
+def _unanswered_info():
+    """info_request messages the client has not answered yet (`->>` is NULL for JSON null and no meta)."""
+    return and_(Message.kind == MessageKind.info_request, Message.meta["answers"].astext.is_(None))
 
 
 def _avatar(prof: ContractorProfile | None) -> str | None:
     return f"/uploads/{prof.photos[0]}" if prof and prof.photos else None
 
 
-def _deal(c: Conversation, role: str, q: Quote | None, pay: Payment | None) -> dict:
-    """Deal state shared by the list (filters) and the chat header (buttons). DB values only."""
+def _deal(c: Conversation, role: str, q: Quote | None, pay: Payment | None, info_pending: bool = False) -> dict:
+    """Deal state shared by the list (filters) and the chat header (buttons). DB values only.
+    info_pending: an info_request in this chat still waits for the client's answers."""
     j = c.job
     hired = q is not None and q.status == QuoteStatus.accepted
     pst = pay.status if pay and hired else None
     has_offer = q is not None and q.status == QuoteStatus.pending and j is not None and j.status == JobStatus.open
     in_prog = j is not None and j.status == JobStatus.in_progress and hired
     if role == "client":
-        needs = has_offer or (in_prog and pst in (None, PaymentStatus.pending, PaymentStatus.cancelled,
+        needs = has_offer or info_pending or (in_prog and pst in (None, PaymentStatus.pending, PaymentStatus.cancelled,
                                                   PaymentStatus.failed)) \
             or (in_prog and pst == PaymentStatus.held and j.work_done_at is not None and not pay.transfer_id)
     else:
@@ -130,7 +144,9 @@ async def _detail(db: AsyncSession, c: Conversation, user: User) -> Conversation
         if c.job_id else None
     role = chat.participant_role(c, user.id)
     job_open = c.job is not None and c.job.status == JobStatus.open
-    deal = _deal(c, role, q, pay)
+    info_pending = role == "client" and bool(await db.scalar(
+        select(Message.id).where(Message.conversation_id == c.id, _unanswered_info()).limit(1)))
+    deal = _deal(c, role, q, pay, info_pending)
     hired = deal["hired"]
     return ConversationDetail(
         **_base(c, user.id, unread, last, prof, deal),
@@ -165,10 +181,13 @@ async def list_conversations(user: User = Depends(get_current_user), db: AsyncSe
     job_ids = {c.job_id for c, _ in rows if c.job_id}
     quotes = {(q.job_id, q.contractor_id): q for q in await db.scalars(select(Quote).where(Quote.job_id.in_(job_ids)))}
     pays = {p.job_id: p for p in await db.scalars(select(Payment).where(Payment.job_id.in_(job_ids)))}
+    as_client = [c.id for c, _ in rows if c.client_id == user.id]
+    info_wait = set((await db.scalars(select(Message.conversation_id).distinct().where(
+        Message.conversation_id.in_(as_client), _unanswered_info()))).all()) if as_client else set()
     out = []
     for c, n in rows:
         role = chat.participant_role(c, user.id)
-        deal = _deal(c, role, quotes.get((c.job_id, c.contractor_id)), pays.get(c.job_id))
+        deal = _deal(c, role, quotes.get((c.job_id, c.contractor_id)), pays.get(c.job_id), c.id in info_wait)
         out.append(ConversationOut(**_base(c, user.id, n, lasts.get(c.id), profs.get(c.contractor_id), deal)))
     return out
 
@@ -402,14 +421,69 @@ async def info_request(conv_id: int, data: InfoRequestIn, bg: BackgroundTasks, u
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el profesional puede pedir detalles")
     _check_can_write(c)
     message_limiter.check(f"u{user.id}")
-    body = "\n".join(INFO_ITEMS[k] for k in dict.fromkeys(data.items))
+    keys = list(dict.fromkeys(data.items))
+    body = "\n".join(INFO_ITEMS[k] for k in keys)
     if data.note:
         body += f"\n\n{data.note}"
-    m = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.info_request, body=body)
+    m = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.info_request, body=body,
+                         meta={"items": keys, "note": data.note, "answers": None})
     await db.commit()
     await db.refresh(m)
     bg.add_task(chat.deliver, m.id)
     return message_out(m, c, user.id)
+
+
+def _info_summary(a: dict) -> str:
+    lines = ["📋 Detalles de la obra"]
+    if a.get("size_m2") is not None:
+        lines.append(f"📐 {a['size_m2']:g} m²")
+    floor, lift = a.get("floor"), a.get("elevator")
+    if floor is not None or lift is not None:
+        parts = []
+        if floor is not None:
+            parts.append("Planta baja" if floor == 0 else f"Planta {floor}")
+        if lift is not None:
+            parts.append("con ascensor" if lift else "sin ascensor")
+        text = " · ".join(parts)
+        lines.append(f"🏢 {text[0].upper()}{text[1:]}")
+    if a.get("access"):
+        lines.append(f"🚗 {a['access']}")
+    if a.get("dates"):
+        lines.append(f"📅 {a['dates']}")
+    if a.get("budget_cents") is not None:
+        lines.append(f"💶 {notifications.eur(a['budget_cents'])}")
+    if a.get("note"):
+        lines.append(f"📝 {a['note']}")
+    return "\n".join(lines)
+
+
+@router.post("/{conv_id}/info-request/{msg_id}/answer", response_model=MessageOut)
+async def answer_info_request(conv_id: int, msg_id: int, data: InfoAnswerIn, bg: BackgroundTasks,
+                              user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """The client fills the contractor's checklist; answers are stored on the request card and summarised
+    in a text message. Photos are sent separately through POST /{conv_id}/photos."""
+    c = await _load(db, conv_id, user, lock=True)
+    if c.client_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el cliente puede responder")
+    _check_can_write(c)
+    req = await db.scalar(select(Message).where(Message.id == msg_id, Message.conversation_id == c.id,
+                                                Message.kind == MessageKind.info_request))
+    if not req:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Solicitud no encontrada")
+    if (req.meta or {}).get("answers") is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ya respondiste a esta solicitud")
+    message_limiter.check(f"u{user.id}")
+    answers = data.model_dump(exclude_none=True)
+    req.meta = {"items": [], "note": None, **(req.meta or {}), "answers": answers}  # new dict → JSONB update
+    summary = _info_summary(answers)
+    warn = chat.has_contact(summary) and not await chat.payment_protected(db, c.job_id)
+    s = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.text, body=summary, contact_warning=warn)
+    await db.commit()
+    await db.refresh(req)
+    bg.add_task(chat.deliver, s.id)
+    bg.add_task(chat.hub.send, c.contractor_id, {"type": "info_answered", "conversation_id": c.id,
+                                                 "message_id": req.id})
+    return message_out(req, c, user.id)
 
 
 @router.post("/{conv_id}/archive", status_code=204)

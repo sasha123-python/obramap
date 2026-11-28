@@ -3,6 +3,7 @@ import enum
 from datetime import datetime
 
 from sqlalchemy import (Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text, func, text)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, TimestampMixin
@@ -67,6 +68,8 @@ class Message(Base):
     quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id", ondelete="SET NULL"))
     contact_warning: Mapped[bool] = mapped_column(Boolean, default=False)
     is_auto: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # auto-reply
+    # info_request: {"items": [keys], "note": str | None, "answers": dict | None}
+    meta: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     quote = relationship("Quote", lazy="joined")

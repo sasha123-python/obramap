@@ -165,6 +165,37 @@ async def test_info_request(client):
     await pro.aclose()
 
 
+async def test_info_request_answered_in_chat(client):
+    pro, me, job = await setup_pair(client)
+    cid = (await start(client, contractor_id=me["id"], job_id=job["id"], text="Hola"))["id"]
+    mid = (await pro.post(f"/api/conversations/{cid}/info-request",
+                          json={"items": ["size", "floor", "size"], "note": "Gracias"})).json()["id"]
+    card = [m for m in (await client.get(f"/api/conversations/{cid}/messages")).json() if m["id"] == mid][0]["info"]
+    assert card == {"items": [{"key": "size", "label": "📐 Metros cuadrados aproximados"},
+                              {"key": "floor", "label": "🏢 Planta y si hay ascensor"}],
+                    "note": "Gracias", "answered": False, "answers": None}
+    assert (await client.get("/api/conversations")).json()[0]["needs_action"] is True
+    assert (await client.get(f"/api/conversations/{cid}")).json()["needs_action"] is True
+    url = f"/api/conversations/{cid}/info-request/{mid}/answer"
+    assert (await pro.post(url, json={"size_m2": 45})).status_code == 403
+    assert (await client.post(url, json={})).status_code == 422
+    assert (await client.post(url, json={"floor": 999})).status_code == 422
+    assert (await client.post(f"/api/conversations/{cid}/info-request/{mid + 99}/answer",
+                              json={"size_m2": 45})).status_code == 404
+    r = await client.post(url, json={"size_m2": 45, "floor": 3, "elevator": True, "budget_cents": 150000})
+    assert r.status_code == 200, r.text
+    info = r.json()["info"]
+    assert info["answered"] is True and info["answers"] == {"size_m2": 45, "floor": 3, "elevator": True,
+                                                            "budget_cents": 150000}
+    assert (await client.post(url, json={"size_m2": 50})).status_code == 409
+    last = (await pro.get(f"/api/conversations/{cid}/messages")).json()[-1]
+    assert last["kind"] == "text" and last["sender_id"] != me["id"]
+    assert last["text"].startswith("📋 Detalles de la obra") and "📐 45 m²" in last["text"]
+    assert "🏢 Planta 3 · con ascensor" in last["text"]
+    assert (await client.get("/api/conversations")).json()[0]["needs_action"] is False
+    await pro.aclose()
+
+
 # ── 7. typing + presence ──
 async def test_ws_typing_and_presence():
     cl, pro, eve = TestClient(app), TestClient(app), TestClient(app)

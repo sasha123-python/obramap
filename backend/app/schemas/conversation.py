@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.job import clean_text
 
@@ -57,6 +57,19 @@ class QuoteCard(BaseModel):
     status: Literal["pending", "accepted", "rejected", "withdrawn"]
 
 
+class InfoItem(BaseModel):
+    key: str
+    label: str
+
+
+class InfoCard(BaseModel):
+    """Structured info_request: checklist asked by the contractor + the client's answers."""
+    items: list[InfoItem]
+    note: str | None
+    answered: bool
+    answers: dict | None
+
+
 class MessageOut(BaseModel):
     id: int
     conversation_id: int
@@ -66,6 +79,7 @@ class MessageOut(BaseModel):
     text: str
     photo_url: str | None
     quote: QuoteCard | None
+    info: InfoCard | None = None  # only for kind info_request
     contact_warning: bool
     is_auto: bool       # sent by the contractor's auto-reply
     read: bool          # my message was read by the other side
@@ -193,3 +207,25 @@ class InfoRequestIn(BaseModel):
     @classmethod
     def _clean(cls, v):
         return (clean_text(v) or None) if v is not None else None
+
+
+class InfoAnswerIn(BaseModel):
+    """Client's answers to an info_request (photos go through POST /{cid}/photos)."""
+    size_m2: float | None = Field(default=None, gt=0, le=100000)
+    floor: int | None = Field(default=None, ge=-5, le=200)
+    elevator: bool | None = None
+    access: str | None = Field(default=None, max_length=300)
+    dates: str | None = Field(default=None, max_length=200)
+    budget_cents: int | None = Field(default=None, ge=0)
+    note: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("access", "dates", "note")
+    @classmethod
+    def _clean(cls, v):
+        return (clean_text(v) or None) if v is not None else None
+
+    @model_validator(mode="after")
+    def _any(self):
+        if all(v is None for v in self.model_dump().values()):
+            raise ValueError("Responde al menos un dato")
+        return self
