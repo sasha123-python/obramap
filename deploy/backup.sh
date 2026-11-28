@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Daily backup (cron): pg_dump of the database + archive of uploaded photos. Keeps 14 days.
+# Daily backup (cron): pg_dump of the database + archive of uploaded photos. Keeps the last 7.
 # Restore:  deploy/backup.sh restore /var/backups/obramap/db-YYYYMMDD-HHMM.dump
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,5 +22,8 @@ ts=$(date +%Y%m%d-%H%M)
 $C exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc > "$DIR/db-$ts.dump"
 $C run --rm --no-deps -T --user root -v "$DIR:/backup" --entrypoint tar api \
   czf "/backup/files-$ts.tgz" -C /app/backend uploads chat_uploads
-find "$DIR" -type f -mtime +14 -delete
+# keep the 7 most recent backups of each kind
+for p in db-*.dump files-*.tgz; do
+  ls -1t "$DIR"/$p 2>/dev/null | tail -n +8 | xargs -r rm -f --
+done
 echo "✔ backup $DIR/db-$ts.dump ($(du -h "$DIR/db-$ts.dump" | cut -f1))"

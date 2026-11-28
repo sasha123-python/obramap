@@ -19,6 +19,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+    # tuned for a 2 GB / 1 vCPU server (api + worker pools need < 40 connections)
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "effective_cache_size=768MB",
+              "-c", "work_mem=4MB", "-c", "maintenance_work_mem=64MB", "-c", "max_connections=50",
+              "-c", "wal_buffers=8MB", "-c", "random_page_cost=1.1"]
+    shm_size: 256mb
+    mem_limit: 640m
     volumes:
       - pgdata:/var/lib/postgresql/data
     # no "ports": 5432 is reachable only inside the compose network
@@ -33,6 +39,7 @@ services:
     <<: *app
     environment:
       RUN_REMINDERS: "false"
+    mem_limit: 512m
     volumes:
       - uploads:/app/backend/uploads
       - chat_uploads:/app/backend/chat_uploads
@@ -48,6 +55,7 @@ services:
     <<: *app
     environment:
       RUN_REMINDERS: "true"
+    mem_limit: 256m
     command: ["python", "-c", "import asyncio, logging; logging.basicConfig(level=logging.INFO); from app.services.chat import reminder_loop; asyncio.run(reminder_loop())"]
     volumes:
       - chat_uploads:/app/backend/chat_uploads
@@ -62,6 +70,7 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [api]
+    mem_limit: 128m
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
 
 volumes:
