@@ -63,9 +63,19 @@ async def checkout(job_id: int, user: User = Depends(get_current_user), db: Asyn
     if not q:
         raise HTTPException(status.HTTP_409_CONFLICT, "No hay presupuesto aceptado")
     prof = await db.get(ContractorProfile, q.contractor_id)
-    if not prof or not prof.stripe_account_id or not prof.payouts_enabled:
+    if not prof or not prof.stripe_account_id:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "El profesional aún no ha activado los cobros en ObraMap. Pídele que lo haga desde su panel.")
+    if not prof.payouts_enabled:  # the account.updated webhook may have been missed: ask Stripe directly
+        prof.payouts_enabled = await bg_io(ss.account_ready, prof.stripe_account_id)
+        await db.commit()
+        job = await lock_job(db, job_id, owner=user)  # the commit released the row lock
+        if job.status != JobStatus.in_progress:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Primero acepta un presupuesto")
+        if not prof.payouts_enabled:
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                "El profesional todavía no ha completado sus datos en Stripe, así que aún no puede "
+                                "recibir pagos. Pídele que entre en «Mi panel» → «Continuar en Stripe».")
     if conversation_id is not None and not await db.scalar(
             select(Conversation.id).where(Conversation.id == conversation_id, Conversation.client_id == user.id,
                                           Conversation.job_id == job.id)):

@@ -113,6 +113,23 @@ async def test_checkout_requires_onboarded_contractor(client, db):
     await pro.aclose()
 
 
+async def test_checkout_rechecks_stripe_when_webhook_missed(client, db, monkeypatch, fake_stripe):
+    """Onboarding unfinished in Stripe → clear 409; finished but account.updated never arrived → checkout works."""
+    job, pro = await scenario(client, db, ready=False)
+    me = (await pro.get("/api/auth/me")).json()
+    await db.execute(update(ContractorProfile).where(ContractorProfile.user_id == me["id"])
+                     .values(stripe_account_id="acct_7", payouts_enabled=False))
+    await db.commit()
+    monkeypatch.setattr(ss, "account_ready", lambda acct: False)
+    r = await client.post(f"/api/payments/jobs/{job['id']}/checkout")
+    assert r.status_code == 409 and "completado sus datos en Stripe" in r.json()["detail"]
+    monkeypatch.setattr(ss, "account_ready", lambda acct: True)
+    r = await client.post(f"/api/payments/jobs/{job['id']}/checkout?conversation_id=999")
+    assert r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.test")
+    assert [c[0] for c in fake_stripe].count("checkout") == 1
+    await pro.aclose()
+
+
 async def test_checkout_amount_and_fee_in_cents(client, db, fake_stripe):
     job, pro = await scenario(client, db, price=123456)
     r = await client.post(f"/api/payments/jobs/{job['id']}/checkout")

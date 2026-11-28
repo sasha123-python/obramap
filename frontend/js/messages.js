@@ -291,15 +291,11 @@ async function dealAction(act) {
       await api.post(`/payments/jobs/${c.job.id}/done`);
       toast("Obra marcada como terminada", "success");
     }
-    if (act === "pay") return pay(c);
+    // clientAction shows the server's reason (e.g. contractor not onboarded) as a toast
+    if (act === "pay") return void await clientAction("checkout", c.job.id, c.id);
     if (act === "confirm" && await clientAction("confirm", c.job.id)) { /* system message arrives via the chat */ }
     await reloadCurrent();
   } catch (e) { toastError(e); }
-}
-
-async function pay(c) {
-  const { url } = await api.post(`/payments/jobs/${c.job.id}/checkout?conversation_id=${c.id}`);
-  location.assign(url); // Stripe-hosted Checkout; comes back to this chat
 }
 
 function openOffer() {

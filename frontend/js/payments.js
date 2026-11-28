@@ -57,11 +57,13 @@ export function clientJobHtml(job, p) {
     <div class="row" style="gap:6px">${btns}</div></div></div>`;
 }
 
-export async function clientAction(act, jobId) {
+/** `conversationId` (optional): Stripe sends the client back to that chat instead of the dashboard. */
+export async function clientAction(act, jobId, conversationId = null) {
   try {
     if (act === "checkout") {
-      const { url } = await api.post(`/payments/jobs/${jobId}/checkout`);
-      location.assign(url); // Stripe-hosted Checkout
+      const q = conversationId ? `?conversation_id=${conversationId}` : "";
+      const { url } = await api.post(`/payments/jobs/${jobId}/checkout${q}`);
+      location.assign(url); // Stripe-hosted Checkout (same tab: no popup to be blocked)
       return false;
     }
     if (act === "confirm") {
