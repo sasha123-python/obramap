@@ -47,6 +47,12 @@ def is_foreign(metadata) -> bool:
     return bool(env) and env != env_tag()
 
 
+def is_own(metadata) -> bool:
+    """Strict check for irreversible actions (automatic refunds): untagged objects may come from
+    an older build of another deployment on the same Stripe account."""
+    return (metadata or {}).get("env") == env_tag()
+
+
 # ── Connect (Express dashboard via controller properties) ──
 def create_connected_account(email: str, user_id: int) -> str:
     """Accounts v2 (required for new platforms: Stripe-managed risk).

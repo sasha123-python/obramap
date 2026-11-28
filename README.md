@@ -86,9 +86,35 @@ Gmail: увімкни 2FA, створи App password і заповни `SMTP_USE
 
 ## Продакшн (сервер)
 
-Стек: `docker-compose.prod.yml` = Caddy (HTTPS, WebSocket) → `api` (gunicorn, 1 uvicorn-воркер) + `worker` (нагадування й листи) + `db` (PostGIS, порт назовні закритий). Секрети лежать у `/opt/obramap/.env` (права 600).
-- Оновити сайт: `git push prod master`, потім `ssh obramap /opt/obramap/deploy/deploy.sh` (git pull → build → alembic → restart → /api/health).
-- Бекап: cron щодня запускає `deploy/backup.sh` (pg_dump + фото, зберігає 7 останніх у `/var/backups/obramap`). Відновити: `deploy/backup.sh restore <файл.dump>`.
+**Сайт:** https://165.22.27.210.sslip.io (DigitalOcean droplet, Ubuntu 24.04, 2 GB RAM, FRA1; HTTPS від Let's Encrypt через Caddy). Вхід на сервер: `ssh obramap` (тільки ключ, пароль вимкнено). Що лишилось зробити — у [TODO.md](TODO.md).
+
+Стек: `docker-compose.prod.yml` = Caddy (HTTPS, WebSocket) → `api` (gunicorn, 1 uvicorn-воркер) + `worker` (нагадування й листи) + `db` (PostGIS 16, порт назовні закритий). Ліміти пам'яті на всі контейнери, swap 2 GB. Код на сервері: `/opt/obramap` (клон bare-репо `/opt/obramap.git`), секрети: `/opt/obramap/.env` (права 600, не в git).
+
+Безпека: ufw пускає лише 22/80/443, fail2ban на SSH, автооновлення безпеки, `DEBUG=false` (`/api/docs` і `/openapi.json` віддають 404), CORS тільки з адреси сайту.
+
+**Що працює на сервері (перевірено 28.11.2026):** реєстрація і вхід (email+пароль), карта і список, публікація роботи, профілі й пошук майстрів, месенджер у реальному часі (wss) з двох браузерів, пропозиції, Stripe Connect onboarding (test mode), Checkout зі справжніми підписаними вебхуками, повернення коштів. Мобільна версія. Не працює: листи (DigitalOcean блокує SMTP), вхід через Google (потрібен домен).
+
+**Оновити сайт** (з цього ПК; remote `prod` уже додано):
+```powershell
+git push prod master
+ssh obramap /opt/obramap/deploy/deploy.sh   # git pull → build → alembic upgrade → restart → /api/health
+```
+
+**Бекапи:** cron щодня о 03:30 (UTC) запускає `deploy/backup.sh`: pg_dump + архів фото у `/var/backups/obramap`, зберігає 7 останніх. Відновлення перевірено. Відновити базу (сайт на час відновлення зупиняється):
+```powershell
+ssh obramap "ls -1t /var/backups/obramap"
+ssh obramap /opt/obramap/deploy/backup.sh restore /var/backups/obramap/db-YYYYMMDD-HHMM.dump
+```
+
+**Логи:**
+```powershell
+ssh obramap "cd /opt/obramap && docker compose -f docker-compose.prod.yml logs --tail 200 api"      # або worker, caddy, db
+ssh obramap "cd /opt/obramap && docker compose -f docker-compose.prod.yml logs -t --since 1h api | grep -iE 'error|stripe'"
+ssh obramap "tail -n 50 /var/log/obramap-backup.log"
+```
+
+**Stripe:** у test-акаунті два вебхуки на `https://165.22.27.210.sslip.io/api/stripe/webhook` (platform і connect), обидва `whsec_` у серверному `.env`. Локальний dev і сервер працюють з **одним** test-акаунтом Stripe, тому ключі ідемпотентності й `metadata.env` містять мітку середовища (хеш `PUBLIC_URL`), вебхук ігнорує чужі події, а автоматичні повернення робить тільки для сесій зі своєю міткою. Після оновлення коду перезапускай локальний сервер, який слухає `stripe listen`: стара збірка 28.11 повернула гроші за оплату на сервері.
+
 - Веб-воркер один, бо хаб чату, «в мережі» і rate limit живуть у пам'яті процесу. Нагадування не дублюються навіть при кількох процесах (таблиця `chat_reminders`).
 
 ## Структура
@@ -112,4 +138,5 @@ frontend/             index.html (карта), contractor.html, dashboard.html, 
 - `backend/seed.py` наповнює dev-базу демо-даними;
 - `frontend/js/dashboard.js` і `reviews.js` — контролер сторінки `dashboard.html` і відгуки;
 - `.claude/launch.json` потрібен для прев'ю в Claude Code;
-- `backend/Dockerfile`, `.dockerignore`, `docker-compose.prod.yml`, `deploy/` (deploy.sh, backup.sh) — продакшн-сервер.
+- `backend/Dockerfile`, `.dockerignore`, `docker-compose.prod.yml`, `deploy/` (deploy.sh, backup.sh) — продакшн-сервер;
+- `TODO.md` — що лишилось до запуску, по пріоритету.

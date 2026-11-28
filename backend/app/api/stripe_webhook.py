@@ -72,9 +72,16 @@ async def on_checkout_paid(db, session, bg):
     intent = session["payment_intent"]
     if p.status not in (PaymentStatus.pending, PaymentStatus.cancelled, PaymentStatus.failed):
         if intent != p.payment_intent_id:
+            if not ss.is_own(session.get("metadata")):
+                # not provably ours (e.g. a dev server on the same Stripe account): never refund it
+                log.error("Paid session %s for payment %s is not tagged by this deployment: no refund", session["id"], p.id)
+                return
             # a second session got paid for the same job → never keep the duplicate money
             log.warning("Duplicate payment %s for payment %s: refunding", intent, p.id)
             await run_in_threadpool(ss.create_refund, payment_id=p.id, payment_intent_id=intent)
+        return
+    if not ss.is_own(session.get("metadata")) and session["id"] != p.checkout_session_id:
+        log.error("Paid session %s for payment %s is not ours: ignored", session["id"], p.id)
         return
     if p.checkout_session_id and session["id"] != p.checkout_session_id:
         # an older session was paid: it wins, the current one must not stay payable

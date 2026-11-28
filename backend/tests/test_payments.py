@@ -241,7 +241,7 @@ async def test_cancel_unpaid_then_late_payment_is_refunded(client, db, fake_stri
     assert any(c[0] == "expire" for c in fake_stripe)
     p = (await client.get("/api/payments/mine")).json()[0]
     sess = {"id": "cs_test_1", "payment_status": "paid", "payment_intent": "pi_1",
-            "metadata": {"payment_id": str(p["id"])}}
+            "metadata": {"payment_id": str(p["id"]), "env": ss.env_tag()}}
     await send_event(client, "checkout.session.completed", sess)
     assert any(c[0] == "refund" for c in fake_stripe)
     await pro.aclose()
@@ -286,10 +286,22 @@ async def test_duplicate_paid_session_is_refunded(client, db, fake_stripe):
     job, pro = await scenario(client, db)
     p = await pay(client, job)  # pi_1 held
     dup = {"id": "cs_test_2", "payment_status": "paid", "payment_intent": "pi_2",
-           "metadata": {"payment_id": str(p["id"])}}
+           "metadata": {"payment_id": str(p["id"]), "env": ss.env_tag()}}
     await send_event(client, "checkout.session.completed", dup)
     refunds = [c[2] for c in fake_stripe if c[0] == "refund"]
     assert refunds == [{"payment_id": p["id"], "payment_intent_id": "pi_2"}]
+    assert (await client.get("/api/payments/mine")).json()[0]["status"] == "held"
+    await pro.aclose()
+
+
+async def test_untagged_paid_session_never_refunded(client, db, fake_stripe):
+    """Incident 28.11: an old dev build refunded a prod charge it took for a duplicate of its own payment."""
+    job, pro = await scenario(client, db)
+    p = await pay(client, job)  # pi_1 held
+    alien = {"id": "cs_other", "payment_status": "paid", "payment_intent": "pi_other",
+             "metadata": {"payment_id": str(p["id"])}}  # same id, no env tag: not provably ours
+    await send_event(client, "checkout.session.completed", alien)
+    assert not [c for c in fake_stripe if c[0] == "refund"]
     assert (await client.get("/api/payments/mine")).json()[0]["status"] == "held"
     await pro.aclose()
 

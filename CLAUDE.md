@@ -70,6 +70,15 @@ ObraMap2.0/
 - Контакти клієнта видно тільки авторизованому майстру. Rate limit на логін і контакт, блокування після 5 невдалих входів.
 - Гроші: тільки в цілих центах (`int`), статуси платежу міняє тільки вебхук Stripe із перевіркою підпису, ідемпотентність за `event.id`.
 
+## Сервер (продакшн)
+- Сайт: https://165.22.27.210.sslip.io, DigitalOcean droplet (Ubuntu 24.04, 2 GB, FRA1). AWS / Lightsail / Oracle не використовуємо.
+- Вхід: `ssh obramap` (тільки ключ). Код у `/opt/obramap`, секрети в `/opt/obramap/.env` (600). Ключі й паролі в чат і логи не виводити, максимум перші 8 символів.
+- Працює: реєстрація, карта, роботи, майстри, месенджер (wss), пропозиції, Stripe Connect + Checkout + вебхуки + повернення (test mode). Не працює: пошта (DO блокує SMTP), Google-вхід (немає домену). Решта — `TODO.md`.
+- Деплой: `git push prod master`, потім `ssh obramap /opt/obramap/deploy/deploy.sh` (git pull → build → alembic → restart → /api/health). Зміни на сервері — тільки після мого «так».
+- Відновити базу: `ssh obramap /opt/obramap/deploy/backup.sh restore /var/backups/obramap/db-….dump` (щоденний бекап о 03:30 UTC, 7 останніх).
+- Логи: `ssh obramap "cd /opt/obramap && docker compose -f docker-compose.prod.yml logs --tail 200 api"` (також worker, caddy, db).
+- Dev і прод ділять один test-акаунт Stripe: усі ключі ідемпотентності й `metadata` мають `env_tag()`, автоматичні повернення — тільки для своїх сесій. Не прибирати.
+
 ## Як працювати
 - Перед зміною читай існуючий код і не роби зайвих рефакторів.
 - Коли міняєш файл, показуй мені його повністю, а не патч.
