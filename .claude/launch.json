@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "obramap",
+      "runtimeExecutable": "D:\\ObraMap2.0\\backend\\.venv\\Scripts\\python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "D:\\ObraMap2.0\\backend", "--port", "8000", "--reload", "--reload-dir", "D:\\ObraMap2.0\\backend\\app"],
+      "port": 8000
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+/* Design tokens — single source of truth for colours, fonts, radii */
+:root {
+  --bg:       #0f0f0f;
+  --surface:  #1a1a1a;
+  --surface2: #242424;
+  --border:   #2e2e2e;
+  --accent:   #f5a623;
+  --accent-h: #fbb73a;
+  --red:      #e8380e;
+  --green:    #22c55e;
+  --text:     #f0ede8;
+  --dim:      #888;
+  --dimmer:   #555;
+
+  --fh: 'Syne', sans-serif;
+  --fb: 'Inter', sans-serif;
+  --r:  10px;
+  --shadow: 0 4px 24px rgba(0,0,0,.5);
+  --topbar-h: 56px;
+  --sidebar-w: 330px;
+
+  /* category colours (map pins) */
+  --c-renovation: #f5a623;
+  --c-electrical: #facc15;
+  --c-plumbing:   #60a5fa;
+  --c-painting:   #c084fc;
+  --c-carpentry:  #a3e635;
+  --c-tiling:     #34d399;
+  --c-roofing:    #fb923c;
+  --c-demolition: #f87171;
+  --c-other:      #94a3b8;
+}

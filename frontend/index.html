@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>ObraMap Barcelona — obras y profesionales en el mapa</title>
+  <meta name="description" content="Publica tu obra en Barcelona y recibe presupuestos de profesionales cercanos.">
+  <meta name="theme-color" content="#0f0f0f">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body class="app">
+
+<div class="loading" id="loading">
+  <div class="spin"></div>
+  <div class="loading-txt">Cargando obras en Barcelona…</div>
+</div>
+
+<header class="topbar">
+  <a class="logo" href="./">Obra<span>Map</span></a>
+  <nav class="filters" id="filters" aria-label="Categorías">
+    <button class="filter-btn active" data-cat="">Todos</button>
+  </nav>
+  <div class="topbar-actions" id="topbarActions"></div>
+</header>
+
+<div class="main">
+  <aside class="sidebar" id="sidebar" data-state="peek">
+    <button class="sheet-handle" aria-label="Mostrar lista"></button>
+    <div class="sidebar-head">
+      <div class="seg" id="modeSeg" role="tablist">
+        <button class="active" data-mode="jobs" role="tab">🏗 Obras</button>
+        <button data-mode="pros" role="tab">👷 Profesionales</button>
+      </div>
+      <div class="sidebar-label" id="listLabel">Obras activas</div>
+      <div class="job-count"><span id="countNum">–</span><small id="countUnit"> trabajos</small></div>
+      <div class="side-filters">
+        <input class="fi full" id="fText" type="search" placeholder="Buscar…" aria-label="Buscar">
+        <select class="fi" id="fRadius" aria-label="Radio">
+          <option value="">Toda la ciudad</option>
+          <option value="1">≤ 1 km</option>
+          <option value="3">≤ 3 km</option>
+          <option value="5">≤ 5 km</option>
+          <option value="10">≤ 10 km</option>
+        </select>
+        <button class="btn btn-ghost btn-sm near-btn" id="fNear" type="button" title="Usar mi ubicación">📍 Cerca de mí</button>
+        <select class="fi full" id="fExtra" aria-label="Filtro"></select>
+      </div>
+    </div>
+    <div class="jobs-list" id="list" aria-live="polite">
+      <div class="empty"><div class="empty-icon">🔍</div><div class="empty-txt">Cargando…</div></div>
+    </div>
+  </aside>
+
+  <div id="map" role="application" aria-label="Mapa de Barcelona"></div>
+
+  <section class="detail" id="detail" aria-live="polite">
+    <button class="detail-close" id="detailClose" aria-label="Cerrar">✕</button>
+    <div id="detailBody"></div>
+  </section>
+</div>
+
+<!-- Post job -->
+<div class="overlay" id="postOverlay" role="dialog" aria-modal="true" aria-label="Publicar obra">
+  <form class="modal modal-wide" id="postForm" novalidate>
+    <div class="modal-title">Publicar <span>obra</span></div>
+    <div class="fg"><label class="fl" for="pTitle">Título</label><input class="fi" id="pTitle" maxlength="120" placeholder="Ej: Reforma baño 8m² en Eixample" required></div>
+    <div class="fg"><label class="fl" for="pDesc">Descripción</label><textarea class="fi" id="pDesc" rows="3" maxlength="4000" placeholder="Describe el trabajo con detalle…" required></textarea></div>
+    <div class="form-row">
+      <div class="fg"><label class="fl" for="pCat">Categoría</label><select class="fi" id="pCat"></select></div>
+      <div class="fg"><label class="fl" for="pBudget">Presupuesto (€)</label><input class="fi" type="number" id="pBudget" min="0" step="1" placeholder="2500"><div class="hint">Vacío = a convenir</div></div>
+    </div>
+    <div class="fg"><label class="fl" for="pAddr">Dirección</label><input class="fi" id="pAddr" placeholder="Calle, número, Barcelona" required><div class="hint" id="pAddrHint">Escribe y elige una sugerencia, o haz clic en el mapa.</div></div>
+    <div class="fg"><label class="fl" for="pPhone">Teléfono de contacto (opcional)</label><input class="fi" id="pPhone" type="tel" maxlength="30" placeholder="+34 600 000 000"><div class="hint">Solo lo verán profesionales registrados.</div></div>
+    <div class="mf">
+      <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+      <button class="btn btn-primary" type="submit">Publicar</button>
+    </div>
+  </form>
+</div>
+
+<!-- Quote (used from stage 5) -->
+<div class="overlay" id="quoteOverlay" role="dialog" aria-modal="true" aria-label="Enviar presupuesto">
+  <form class="modal" id="quoteForm" novalidate>
+    <div class="modal-title">Enviar <span>presupuesto</span></div>
+    <p class="muted" id="quoteJobTitle" style="margin-bottom:18px"></p>
+    <div class="fg"><label class="fl" for="qPrice">Precio total (€)</label><input class="fi" type="number" id="qPrice" min="1" step="0.01" required></div>
+    <div class="fg"><label class="fl" for="qDays">Plazo estimado (días)</label><input class="fi" type="number" id="qDays" min="1" max="365" placeholder="7"></div>
+    <div class="fg"><label class="fl" for="qMsg">Mensaje</label><textarea class="fi" id="qMsg" rows="4" maxlength="2000" placeholder="Preséntate y explica qué incluye tu precio…" required></textarea></div>
+    <div class="mf">
+      <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+      <button class="btn btn-primary" type="submit">Enviar</button>
+    </div>
+  </form>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script type="module">
+  import { initIndexPage, jobsMode } from "./js/jobs.js";
+  import { prosMode } from "./js/contractors.js";
+  initIndexPage({ modes: [jobsMode, prosMode] });
+</script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+"""Jobs CRUD, radius search (ST_DWithin), auto-expiry, contact reveal, geocoding."""
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.db import get_db
+from app.core.deps import get_current_user, get_optional_user, require_client, require_contractor
+from app.core.security import contact_limiter, contact_user_limiter, geo_limiter
+from app.models.contractor_profile import ContractorProfile
+from app.models.job import Category, Job, JobStatus
+from app.models.quote import Quote, QuoteStatus
+from app.models.user import User
+from app.schemas.job import JobContact, JobCreate, JobOut, JobOwnerOut, JobUpdate
+from app.services import geo
+
+router = APIRouter(prefix="/jobs", tags=["jobs"])
+geo_router = APIRouter(prefix="/geo", tags=["geo"])
+
+_LAT, _LNG = geo.lat_lng_cols(Job.location)
+_QC = (select(func.count(Quote.id)).where(Quote.job_id == Job.id, Quote.status == QuoteStatus.pending)
+       .correlate(Job).scalar_subquery().label("qc"))
+
+
+async def lock_job(db: AsyncSession, job_id: int, owner: User | None = None) -> Job:
+    """SELECT … FOR UPDATE on the job: serialises accept/pay/confirm/cancel and webhooks per job."""
+    job = await db.scalar(select(Job).where(Job.id == job_id).with_for_update(of=Job)
+                          .execution_options(populate_existing=True))
+    if not job:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Obra no encontrada")
+    if owner is not None and job.owner_id != owner.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "No es tu obra")
+    return job
+
+
+async def expire_stale(db: AsyncSession) -> None:
+    await db.execute(update(Job)
+                     .where(Job.status == JobStatus.open, Job.expires_at < func.now())
+                     .values(status=JobStatus.expired))
+    await db.commit()
+
+
+def _out(job: Job, lat: float, lng: float, qc: int = 0, dist_m: float | None = None, *, owner_view=False):
+    data = dict(
+        id=job.id, title=job.title, description=job.description, category=job.category.value,
+        budget_cents=job.budget_cents, district=job.district,
+        status=job.status.value, owner_id=job.owner_id, owner_name=job.owner.name.split(" ")[0],
+        created_at=job.created_at, expires_at=job.expires_at,
+        distance_km=round(dist_m / 1000, 2) if dist_m is not None else None, quotes_count=qc or 0,
+    )
+    if owner_view:
+        return JobOwnerOut(**data, lat=lat, lng=lng, address=job.address, contact_phone=job.contact_phone)
+    # ~110 m precision publicly: the exact house is not exposed
+    return JobOut(**data, lat=round(lat, 3), lng=round(lng, 3))
+
+
+async def _get_job(db: AsyncSession, job_id: int):
+    row = (await db.execute(select(Job, _LAT, _LNG, _QC).where(Job.id == job_id))).first()
+    if not row:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Obra no encontrada")
+    return row
+
+
+@router.get("", response_model=list[JobOut])
+async def list_jobs(
+    db: AsyncSession = Depends(get_db),
+    lat: float | None = Query(None, ge=-90, le=90),
+    lng: float | None = Query(None, ge=-180, le=180),
+    radius_km: float = Query(15, gt=0, le=50),
+    category: Category | None = None,
+    status_: JobStatus = Query(JobStatus.open, alias="status"),
+    min_budget: int | None = Query(None, ge=0),
+    max_budget: int | None = Query(None, ge=0),
+    q: str | None = Query(None, max_length=80),
+    limit: int = Query(500, ge=1, le=1000),
+):
+    await expire_stale(db)
+    stmt = select(Job, _LAT, _LNG, _QC).where(Job.status == status_)
+    if lat is not None and lng is not None:
+        here = geo.geog_point(lat, lng)
+        dist = func.ST_Distance(Job.location, here)
+        stmt = (select(Job, _LAT, _LNG, _QC, dist.label("dist"))
+                .where(Job.status == status_, func.ST_DWithin(Job.location, here, radius_km * 1000))
+                .order_by(dist))
+    else:
+        stmt = stmt.order_by(Job.created_at.desc())
+    if category:
+        stmt = stmt.where(Job.category == category)
+    if min_budget is not None:
+        stmt = stmt.where(Job.budget_cents >= min_budget)
+    if max_budget is not None:
+        stmt = stmt.where(Job.budget_cents <= max_budget)
+    if q:
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(Job.title.ilike(like) | Job.description.ilike(like))
+    rows = (await db.execute(stmt.limit(limit))).all()
+    return [_out(*r) for r in rows]
+
+
+@router.get("/mine", response_model=list[JobOwnerOut])
+async def my_jobs(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await expire_stale(db)
+    rows = (await db.execute(select(Job, _LAT, _LNG, _QC).where(Job.owner_id == user.id)
+                             .order_by(Job.created_at.desc()))).all()
+    return [_out(*r, owner_view=True) for r in rows]
+
+
+@router.post("", response_model=JobOwnerOut, status_code=201)
+async def create_job(data: JobCreate, user: User = Depends(require_client),
+                     db: AsyncSession = Depends(get_db)):
+    job = Job(
+        owner_id=user.id, title=data.title, description=data.description,
+        category=Category(data.category), budget_cents=data.budget_cents,
+        address=data.address, district=data.district, contact_phone=data.contact_phone,
+        location=geo.point_wkt(data.lat, data.lng), status=JobStatus.open,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.JOB_EXPIRE_DAYS),
+    )
+    db.add(job)
+    await db.commit()
+    return _out(*await _get_job(db, job.id), owner_view=True)
+
+
+@router.get("/{job_id}", response_model=JobOut | JobOwnerOut)
+async def get_job(job_id: int, db: AsyncSession = Depends(get_db),
+                  user: User | None = Depends(get_optional_user)):
+    await expire_stale(db)
+    row = await _get_job(db, job_id)
+    return _out(*row, owner_view=bool(user and user.id == row[0].owner_id))
+
+
+@router.patch("/{job_id}", response_model=JobOwnerOut)
+async def update_job(job_id: int, data: JobUpdate, user: User = Depends(get_current_user),
+                     db: AsyncSession = Depends(get_db)):
+    j = (await _get_job(db, job_id))[0]
+    if j.owner_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "No es tu obra")
+    if j.status != JobStatus.open:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se pueden editar obras abiertas")
+    changes = data.model_dump(exclude_unset=True)
+    lat, lng = changes.pop("lat", None), changes.pop("lng", None)
+    if lat is not None:
+        j.location = geo.point_wkt(lat, lng)
+    if "category" in changes:
+        changes["category"] = Category(changes["category"])
+    for k, v in changes.items():
+        setattr(j, k, v)
+    await db.commit()
+    return _out(*await _get_job(db, job_id), owner_view=True)
+
+
+@router.delete("/{job_id}", status_code=204)
+async def delete_job(job_id: int, user: User = Depends(get_current_user),
+                     db: AsyncSession = Depends(get_db)):
+    j = (await _get_job(db, job_id))[0]
+    if j.owner_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "No es tu obra")
+    if j.status not in (JobStatus.open, JobStatus.expired):
+        raise HTTPException(status.HTTP_409_CONFLICT, "La obra ya está en curso y no se puede borrar")
+    await db.delete(j)
+    await db.commit()
+
+
+@router.get("/{job_id}/contact", response_model=JobContact, dependencies=[Depends(contact_limiter)])
+async def job_contact(job_id: int, user: User = Depends(require_contractor),
+                      db: AsyncSession = Depends(get_db)):
+    j = (await _get_job(db, job_id))[0]
+    if j.status not in (JobStatus.open, JobStatus.in_progress):
+        raise HTTPException(status.HTTP_409_CONFLICT, "La obra ya no está activa")
+    if not await db.get(ContractorProfile, user.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Crea tu perfil de profesional para ver contactos")
+    if j.status == JobStatus.in_progress and not await db.scalar(
+            select(Quote.id).where(Quote.job_id == j.id, Quote.contractor_id == user.id,
+                                   Quote.status == QuoteStatus.accepted)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "La obra ya está asignada a otro profesional")
+    contact_user_limiter.check(f"u{user.id}")
+    return JobContact(name=j.owner.name, email=j.owner.email,
+                      phone=j.contact_phone or j.owner.phone, address=j.address)
+
+
+@geo_router.get("/search", dependencies=[Depends(geo_limiter)])
+async def geocode_search(q: str = Query(min_length=3, max_length=200), db: AsyncSession = Depends(get_db)):
+    try:
+        return await geo.geocode(db, q)
+    except Exception:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Servicio de direcciones no disponible")

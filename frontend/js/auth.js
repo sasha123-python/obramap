@@ -1,0 +1,165 @@
+// Session state, auth modal (injected once on every page), Google popup, topbar actions.
+import { API_BASE, api } from "./api.js";
+import { $, busy, closeModal, esc, initials, openModal, toast, toastError } from "./ui.js";
+
+let user = null;
+const listeners = new Set();
+
+export const getUser = () => user;
+export const onAuthChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+
+function setUser(u) {
+  user = u;
+  renderTopbar();
+  listeners.forEach(fn => fn(user));
+}
+
+export async function loadMe() {
+  try { setUser(await api.get("/auth/session")); } catch { setUser(null); }
+  return user;
+}
+
+export async function logout() {
+  await api.post("/auth/logout").catch(() => {});
+  setUser(null);
+  toast("Sesión cerrada");
+}
+
+/** Resolves with the user once logged in (opens the modal if needed). */
+const waiters = [];
+export function requireAuth(tab = "login") {
+  if (user) return Promise.resolve(user);
+  openAuth(tab);
+  return new Promise(res => waiters.push(res));
+}
+
+export function openAuth(tab = "login") {
+  ensureModal();
+  switchTab(tab);
+  openModal("authOverlay");
+}
+
+function finish(u, msg) {
+  closeModal("authOverlay");
+  setUser(u);
+  toast(msg, "success");
+  waiters.splice(0).forEach(res => res(u));
+}
+
+// ── Google (popup + postMessage from our own origin only) ──
+function loginWithGoogle() {
+  const role = $("#rRole")?.value || "client";
+  const w = 480, h = 600;
+  const popup = window.open(`${API_BASE}/auth/google/login?role=${encodeURIComponent(role)}`, "google",
+    `width=${w},height=${h},left=${(screen.width - w) / 2},top=${(screen.height - h) / 2}`);
+  if (!popup) toast("Permite las ventanas emergentes para entrar con Google", "error");
+}
+window.addEventListener("message", async (e) => {
+  if (e.origin !== location.origin || e.data?.type !== "obramap:google") return;
+  if (!e.data.ok) return toast(e.data.error || "Error con Google", "error");
+  const u = await api.get("/auth/me").catch(() => null);
+  if (u) finish(u, e.data.isNew ? `¡Bienvenido, ${u.name}!` : `Hola de nuevo, ${u.name}`);
+});
+
+// ── Modal markup (single source) ──
+const GOOGLE_SVG = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
+
+function ensureModal() {
+  if ($("#authOverlay")) return;
+  document.body.insertAdjacentHTML("beforeend", `
+  <div class="overlay" id="authOverlay" role="dialog" aria-modal="true" aria-label="Acceso">
+    <div class="modal">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="login" role="tab">Iniciar sesión</button>
+        <button class="tab" data-tab="register" role="tab">Crear cuenta</button>
+      </div>
+      <form class="tab-pane active" id="tLogin" novalidate>
+        <div class="fg"><label class="fl" for="lEmail">Email</label><input class="fi" type="email" id="lEmail" autocomplete="email" placeholder="tu@email.com" required></div>
+        <div class="fg"><label class="fl" for="lPass">Contraseña</label><input class="fi" type="password" id="lPass" autocomplete="current-password" placeholder="••••••••" required></div>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Entrar</button></div>
+        <div class="auth-divider"><hr><span>o continuar con</span><hr></div>
+        <button type="button" class="google-btn" data-google>${GOOGLE_SVG} Iniciar sesión con Google</button>
+      </form>
+      <form class="tab-pane" id="tReg" novalidate>
+        <div class="fg"><label class="fl" for="rName">Nombre</label><input class="fi" id="rName" autocomplete="name" placeholder="Carlos Pérez" required></div>
+        <div class="fg"><label class="fl" for="rEmail">Email</label><input class="fi" type="email" id="rEmail" autocomplete="email" placeholder="tu@email.com" required></div>
+        <div class="fg"><label class="fl" for="rPass">Contraseña</label><input class="fi" type="password" id="rPass" autocomplete="new-password" placeholder="Mínimo 8 caracteres" minlength="8" required></div>
+        <div class="fg"><label class="fl" for="rRole">Soy…</label>
+          <select class="fi" id="rRole">
+            <option value="client">Cliente / Propietario (publica obras)</option>
+            <option value="contractor">Profesional / Empresa (busca obras)</option>
+          </select></div>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Registrarme</button></div>
+        <div class="auth-divider"><hr><span>o continuar con</span><hr></div>
+        <button type="button" class="google-btn" data-google>${GOOGLE_SVG} Registrarme con Google</button>
+      </form>
+    </div>
+  </div>`);
+
+  const ov = $("#authOverlay");
+  ov.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-tab]");
+    if (t) switchTab(t.dataset.tab);
+    if (e.target.closest("[data-google]")) loginWithGoogle();
+  });
+  $("#tLogin").addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy(e.submitter, async () => {
+      try {
+        const u = await api.post("/auth/login", { email: $("#lEmail").value, password: $("#lPass").value });
+        $("#lPass").value = "";
+        finish(u, `Hola, ${u.name}`);
+      } catch (err) { toastError(err); }
+    });
+  });
+  $("#tReg").addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy(e.submitter, async () => {
+      try {
+        const u = await api.post("/auth/register", {
+          name: $("#rName").value, email: $("#rEmail").value,
+          password: $("#rPass").value, role: $("#rRole").value,
+        });
+        finish(u, `¡Cuenta creada! Bienvenido, ${u.name}`);
+      } catch (err) { toastError(err); }
+    });
+  });
+}
+
+function switchTab(tab) {
+  const ov = $("#authOverlay");
+  ov.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === tab));
+  $("#tLogin").classList.toggle("active", tab === "login");
+  $("#tReg").classList.toggle("active", tab === "register");
+  (tab === "login" ? $("#lEmail") : $("#rName")).focus();
+}
+
+// ── Topbar ──
+function renderTopbar() {
+  const box = $("#topbarActions");
+  if (!box) return;
+  if (!user) {
+    box.innerHTML = `<button class="btn btn-primary" data-act="login">Acceder</button>
+      <button class="btn btn-ghost" data-act="post" title="Publicar obra">+<span class="lbl"> Publicar obra</span></button>`;
+    return;
+  }
+  const isPro = user.role === "contractor";
+  box.innerHTML = `
+    ${isPro ? `<a class="btn btn-ghost" href="contractor.html?id=${user.id}" title="Mi perfil">👷<span class="lbl"> Mi perfil</span></a>`
+            : `<button class="btn btn-ghost" data-act="post" title="Publicar obra">+<span class="lbl"> Publicar obra</span></button>`}
+    <a class="btn btn-ghost" href="dashboard.html" title="Mi panel">📋<span class="lbl"> Mi panel</span></a>
+    <a class="btn btn-ghost msg-btn" href="messages.html" title="Mensajes" aria-label="Mensajes">💬<span class="lbl"> Mensajes</span><span class="count-badge" id="msgBadge" hidden></span></a>
+    <span class="user-badge" title="${esc(user.email)}"><span class="avatar">${esc(initials(user.name))}</span><span class="uname">${esc(user.name)}</span></span>
+    <button class="btn btn-ghost btn-sm" data-act="logout" title="Cerrar sesión" aria-label="Cerrar sesión">⎋</button>`;
+}
+
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("#topbarActions [data-act]");
+  if (!a) return;
+  if (a.dataset.act === "login") openAuth("login");
+  if (a.dataset.act === "logout") logout();
+  if (a.dataset.act === "post") document.dispatchEvent(new CustomEvent("obramap:post"));
+});
+
+// Messenger (WebSocket, unread badge, "Escribir al…" buttons) on every page that uses auth.
+import("./inbox.js");

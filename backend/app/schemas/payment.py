@@ -1,0 +1,31 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class PaymentOut(BaseModel):
+    id: int
+    job_id: int
+    job_title: str
+    job_status: str
+    contractor_id: int
+    amount_cents: int
+    fee_cents: int
+    payout_cents: int
+    currency: str
+    status: Literal["pending", "held", "released", "refunded", "failed", "cancelled"]
+    releasing: bool   # transfer requested, waiting for the webhook
+    refunding: bool   # refund requested, waiting for the webhook
+    work_done: bool   # the contractor marked the work as finished
+    created_at: datetime
+    updated_at: datetime
+
+
+class RedirectOut(BaseModel):
+    url: str
+
+
+class ConnectStatus(BaseModel):
+    has_account: bool
+    ready: bool

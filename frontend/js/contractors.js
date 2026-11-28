@@ -1,0 +1,204 @@
+// Contractors: "Profesionales" mode on the map page + public/own profile page (contractor.html).
+/* global L */
+import { api, ApiError } from "./api.js";
+import { getUser, loadMe, onAuthChange } from "./auth.js";
+import { addTiles } from "./map.js";
+import {
+  $, CATEGORIES, attachAddressAutocomplete, busy, cat, esc, hideLoading, initials, money, stars,
+  toCents, toast, toastError,
+} from "./ui.js";
+
+const catTags = (list) => list.map(k => `<span class="tag tag-cat">${cat(k).emoji} ${cat(k).label}</span>`).join("");
+// "Escribir al maestro": handled by inbox.js (login first if needed). Hidden for contractors.
+const writeBtn = (p, cls = "btn-ghost btn-sm") => getUser()?.role === "contractor" ? ""
+  : `<button class="btn ${cls}" data-chat-pro="${p.id}">💬 Escribir al maestro</button>`;
+const rating = (p) => p.rating_count
+  ? `${stars(p.rating_avg)} <span class="muted">${p.rating_avg.toFixed(1)} (${p.rating_count})</span>`
+  : `<span class="muted">Sin valoraciones</span>`;
+
+// ── Map page mode ──
+export const prosMode = {
+  key: "pros", kind: "pro", label: "Profesionales", unit: " profesionales",
+  extraOptions: `<option value="">Cualquier valoración</option><option value="3">★ 3 o más</option>
+    <option value="4">★ 4 o más</option><option value="4.5">★ 4,5 o más</option>`,
+  items: [],
+  async load() {
+    const list = await api.get("/contractors", { limit: 1000 });
+    this.items = list.map(p => ({ ...p, category: p.categories[0] || "other" }));
+  },
+  match(p, f) {
+    if (f.category && !p.categories.includes(f.category)) return false;
+    if (f.extra && p.rating_avg < +f.extra) return false;
+    if (f.text && !`${p.name} ${p.headline} ${p.bio} ${p.district ?? ""}`.toLowerCase().includes(f.text)) return false;
+    return true;
+  },
+  card(p) {
+    return `<div class="pro-card"><span class="avatar">${esc(initials(p.name))}</span><div class="body">
+      <div class="card-top"><div class="card-title">${esc(p.name)}</div>
+        <div class="card-price">${p.hourly_rate_cents != null ? `${money(p.hourly_rate_cents)}/h` : ""}</div></div>
+      <div style="font-size:12px;margin-bottom:6px">${rating(p)}</div>
+      <div class="card-tags">${catTags(p.categories.slice(0, 3))}${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}</div>
+      ${p.headline ? `<p class="card-desc">${esc(p.headline)}</p>` : ""}
+      ${p._km != null ? `<div class="card-date">a ${p._km.toFixed(1)} km</div>` : ""}
+      <div class="card-actions">${writeBtn(p)}</div></div></div>`;
+  },
+  detail(p) {
+    return `<div class="detail-cat">👷 Profesional${p.payouts_enabled ? " · ✓ Pagos verificados" : ""}</div>
+      <h2 class="detail-title">${esc(p.name)}</h2>
+      <div style="margin-bottom:12px">${rating(p)}</div>
+      ${p.headline ? `<p class="detail-desc" style="margin-bottom:10px;color:var(--text)">${esc(p.headline)}</p>` : ""}
+      ${p.bio ? `<p class="detail-desc">${esc(p.bio.slice(0, 280))}${p.bio.length > 280 ? "…" : ""}</p>` : ""}
+      <div class="detail-meta">${catTags(p.categories)}
+        ${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}
+        <span class="tag tag-meta">🎯 ${p.service_radius_km} km</span>
+        ${p.jobs_completed ? `<span class="tag tag-meta">✅ ${p.jobs_completed} obras</span>` : ""}</div>
+      <div class="detail-actions">${writeBtn(p, "btn-primary")}<a class="btn btn-ghost" href="contractor.html?id=${p.id}">Ver perfil completo</a>
+        <button class="btn btn-ghost btn-sm" data-act="center">🗺 Centrar en el mapa</button></div>`;
+  },
+  async action() {},
+};
+
+// ── Profile page ──
+export async function initContractorPage() {
+  const id = +new URLSearchParams(location.search).get("id");
+  await loadMe();
+  onAuthChange(() => render());
+  await render();
+  hideLoading();
+
+  async function render() {
+    const me = getUser();
+    const own = me && me.role === "contractor" && (!id || me.id === id);
+    let profile = null;
+    try {
+      profile = own ? await api.get("/contractors/me") : id ? await api.get(`/contractors/${id}`) : null;
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) return toastError(e);
+    }
+    if (!profile && !own) {
+      $("#content").innerHTML = `<div class="empty"><div class="empty-icon">👷</div><div class="empty-txt">Este profesional no existe o aún no ha creado su perfil.</div></div>`;
+      return;
+    }
+    document.title = `${profile?.name || me.name} — ObraMap`;
+    miniMap?.remove(); miniMap = null;
+    $("#content").innerHTML = (profile ? viewHtml(profile, own) : "") + (own ? editHtml(profile) : "")
+      + `<div id="reviewsSlot"></div>`;
+    if (profile) drawMap(profile);
+    if (own) wireEdit(profile);
+    if (profile) {
+      import("./reviews.js").then(m => m.renderReviews($("#reviewsSlot"), profile.id));
+    }
+    if (own && profile) import("./payments.js").then(m => m.renderPayoutBox($("#payoutSlot")));
+  }
+}
+
+function viewHtml(p, own) {
+  return `<div class="panel">
+    <div class="row" style="align-items:flex-start;gap:16px">
+      <span class="avatar" style="width:64px;height:64px;font-size:24px">${esc(initials(p.name))}</span>
+      <div style="flex:1;min-width:200px">
+        <h1 class="h1">${esc(p.name)}</h1>
+        ${p.headline ? `<p style="margin-bottom:6px">${esc(p.headline)}</p>` : ""}
+        <div style="margin-bottom:10px">${rating(p)}${p.payouts_enabled ? ` · <span style="color:var(--green);font-size:12px">✓ Pagos verificados</span>` : ""}</div>
+        <div class="chips">${catTags(p.categories)}</div>
+      </div>
+      ${own ? `<span class="tag tag-meta">Tu perfil público</span>` : writeBtn(p, "btn-primary")}
+    </div>
+    <div class="grid2" style="margin-top:18px">
+      <div>
+        ${p.bio ? `<p class="detail-desc">${esc(p.bio)}</p>` : `<p class="muted">Sin descripción.</p>`}
+        <div class="detail-meta">
+          ${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}
+          <span class="tag tag-meta">🎯 Trabaja hasta ${p.service_radius_km} km</span>
+          ${p.hourly_rate_cents != null ? `<span class="tag tag-meta">💶 ${money(p.hourly_rate_cents)}/h</span>` : ""}
+          ${p.years_experience != null ? `<span class="tag tag-meta">🛠 ${p.years_experience} años</span>` : ""}
+          <span class="tag tag-meta">✅ ${p.jobs_completed} obras completadas</span>
+        </div>
+      </div>
+      <div id="miniMap" class="mini-map"></div>
+    </div>
+    ${p.photos.length ? `<h2 class="h2">Trabajos realizados</h2><div class="photos">${p.photos.map(src =>
+      `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="Trabajo de ${esc(p.name)}" loading="lazy"></a>`).join("")}</div>` : ""}
+  </div>`;
+}
+
+let miniMap = null;
+function drawMap(p) {
+  miniMap?.remove();
+  const m = miniMap = L.map("miniMap", { zoomControl: false, scrollWheelZoom: false }).setView([p.lat, p.lng], 12);
+  addTiles(m);
+  const c = L.circle([p.lat, p.lng], { radius: p.service_radius_km * 1000, color: "#f5a623", weight: 1, fillOpacity: .08 }).addTo(m);
+  m.fitBounds(c.getBounds(), { padding: [10, 10] });
+}
+
+function editHtml(p) {
+  const sel = new Set(p?.categories || []);
+  return `<h2 class="h2">${p ? "Editar perfil" : "Crea tu perfil de profesional"}</h2>
+  <form class="panel" id="profileForm" novalidate>
+    <div class="fg"><label class="fl" for="eHead">Titular</label><input class="fi" id="eHead" maxlength="120" value="${esc(p?.headline || "")}" placeholder="Ej: Electricista autorizado, boletines y reformas"></div>
+    <div class="fg"><label class="fl" for="eBio">Sobre ti</label><textarea class="fi" id="eBio" rows="4" maxlength="3000">${esc(p?.bio || "")}</textarea></div>
+    <div class="fg"><span class="fl">Categorías</span><div class="chips">${Object.entries(CATEGORIES).map(([k, c]) =>
+      `<label class="chip-check"><input type="checkbox" name="cat" value="${k}"${sel.has(k) ? " checked" : ""}>${c.emoji} ${c.label}</label>`).join("")}</div></div>
+    <div class="fg"><label class="fl" for="eAddr">Dirección base (no se muestra en público)</label><input class="fi" id="eAddr" value="${esc(p?.base_address || "")}" placeholder="Calle, número, Barcelona"><div class="hint" id="eAddrHint">${p ? "✓ Ubicación guardada" : "Escribe y elige una sugerencia"}</div></div>
+    <div class="form-row">
+      <div class="fg"><label class="fl" for="eRadius">Radio de trabajo (km)</label><input class="fi" id="eRadius" type="number" min="1" max="50" value="${p?.service_radius_km ?? 10}"></div>
+      <div class="fg"><label class="fl" for="eRate">Precio por hora (€)</label><input class="fi" id="eRate" type="number" min="0" step="1" value="${p?.hourly_rate_cents != null ? p.hourly_rate_cents / 100 : ""}"></div>
+    </div>
+    <div class="fg"><label class="fl" for="eYears">Años de experiencia</label><input class="fi" id="eYears" type="number" min="0" max="70" value="${p?.years_experience ?? ""}"></div>
+    <div class="mf" style="margin-top:6px"><button class="btn btn-primary" type="submit">Guardar perfil</button></div>
+  </form>
+  ${p ? `<h2 class="h2">Fotos de trabajos (${p.photos.length}/8)</h2>
+  <div class="panel"><div class="photos" id="photoGrid">${p.photos.map(src => `<div style="position:relative"><img src="${esc(src)}" alt="">
+      <button class="btn btn-danger btn-sm" style="position:absolute;top:6px;right:6px;background:#000a" data-del="${esc(src.split("/").pop())}" aria-label="Eliminar foto">✕</button></div>`).join("")}</div>
+    <label class="btn btn-ghost" style="margin-top:12px">📷 Añadir foto<input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden></label>
+    <span class="hint">JPG, PNG o WEBP · máx. 5 MB</span></div>
+  <h2 class="h2">Cobros</h2><div id="payoutSlot" class="panel"><p class="muted">Cargando…</p></div>` : ""}`;
+}
+
+function wireEdit(p) {
+  let loc = p ? { lat: p.lat, lng: p.lng, district: p.district } : null;
+  const hint = $("#eAddrHint");
+  attachAddressAutocomplete($("#eAddr"), (r) => {
+    loc = r;
+    hint.textContent = r ? `✓ Ubicación encontrada${r.district ? ` · ${r.district}` : ""}` : "Escribe y elige una sugerencia";
+  });
+  $("#profileForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy(e.submitter, async () => {
+      const cats = [...document.querySelectorAll("input[name=cat]:checked")].map(i => i.value);
+      if (!cats.length) return toast("Elige al menos una categoría", "error");
+      if (!loc) return toast("Elige tu dirección de la lista", "error");
+      try {
+        await api.put("/contractors/me", {
+          headline: $("#eHead").value.trim(), bio: $("#eBio").value.trim(), categories: cats,
+          base_address: $("#eAddr").value.trim(), district: loc.district || null, lat: loc.lat, lng: loc.lng,
+          service_radius_km: +$("#eRadius").value || 10, hourly_rate_cents: toCents($("#eRate").value),
+          years_experience: $("#eYears").value === "" ? null : +$("#eYears").value,
+        });
+        toast("Perfil guardado", "success");
+        location.reload();
+      } catch (err) { toastError(err); }
+    });
+  });
+  $("#photoInput")?.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) return toast("La foto supera 5 MB", "error");
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+      await api.upload("/contractors/me/photos", fd);
+      toast("Foto añadida", "success");
+      location.reload();
+    } catch (err) { toastError(err); }
+  });
+  $("#photoGrid")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-del]");
+    if (!b || !confirm("¿Eliminar esta foto?")) return;
+    busy(b, async () => {
+      try { await api.del(`/contractors/me/photos/${encodeURIComponent(b.dataset.del)}`); location.reload(); }
+      catch (err) { toastError(err); }
+    });
+  });
+}
+

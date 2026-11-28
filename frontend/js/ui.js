@@ -1,0 +1,204 @@
+// Shared UI helpers: toast, modals, formatting, categories, escaping, debounce.
+import { api } from "./api.js";
+export const CATEGORIES = {
+  renovation: { label: "Reformas",     emoji: "🏗" },
+  electrical: { label: "Electricidad", emoji: "⚡" },
+  plumbing:   { label: "Fontanería",   emoji: "🔧" },
+  painting:   { label: "Pintura",      emoji: "🎨" },
+  carpentry:  { label: "Carpintería",  emoji: "🪵" },
+  tiling:     { label: "Suelos",       emoji: "🪟" },
+  roofing:    { label: "Cubiertas",    emoji: "🏠" },
+  demolition: { label: "Demolición",   emoji: "⛏" },
+  other:      { label: "Otros",        emoji: "🔩" },
+};
+export const cat = (k) => CATEGORIES[k] || CATEGORIES.other;
+
+export const STATUS_LABEL = {
+  open: "Abierta", in_progress: "En curso", completed: "Completada",
+  expired: "Caducada", cancelled: "Cancelada",
+};
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+export const esc = (s) => (s == null ? "" : String(s).replace(/[&<>"']/g, (c) => ESC[c]));
+
+const eur = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const eur2 = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
+export const money = (cents, exact = false) =>
+  cents == null ? "A convenir" : (exact ? eur2 : eur).format(cents / 100);
+export const toCents = (euros) => (euros === "" || euros == null ? null : Math.round(Number(euros) * 100));
+
+export const fmtDate = (iso, opts = { day: "numeric", month: "short" }) =>
+  new Date(iso).toLocaleDateString("es-ES", opts);
+
+export const stars = (r) => {
+  const n = Math.round(r || 0);
+  return `<span class="stars" aria-label="${(r || 0).toFixed(1)} de 5">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>`;
+};
+
+export const initials = (name) => (name || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
+
+export function debounce(fn, ms = 300) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
+/** Great-circle distance in km (client-side filtering, no network). */
+export function haversineKm(a, b) {
+  const R = 6371, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+// ── Toast ──
+let toastTimer;
+export function toast(msg, type = "") {
+  let el = $("#toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.setAttribute("role", "status");
+    document.body.append(el);
+  }
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  requestAnimationFrame(() => el.classList.add("show"));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+export const toastError = (e) => toast(e?.message || String(e), "error");
+
+// ── Modals: any .overlay; closes on backdrop click, Esc, or [data-close] ──
+export function openModal(id) {
+  const el = document.getElementById(id);
+  el.classList.add("open");
+  el.querySelector("input:not([type=hidden]), textarea, select")?.focus();
+}
+export function closeModal(id) {
+  document.getElementById(id)?.classList.remove("open");
+}
+document.addEventListener("click", (e) => {
+  if (e.target.classList?.contains("overlay")) e.target.classList.remove("open");
+  const c = e.target.closest?.("[data-close]");
+  if (c) c.closest(".overlay")?.classList.remove("open");
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") $$(".overlay.open").forEach(o => o.classList.remove("open"));
+});
+
+/** Run an async action while disabling the button (prevents double submits). */
+export async function busy(btn, fn) {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try { return await fn(); } finally { btn.disabled = false; }
+}
+
+export function categoryOptions(selected = "") {
+  return Object.entries(CATEGORIES)
+    .map(([k, c]) => `<option value="${k}"${k === selected ? " selected" : ""}>${c.emoji} ${c.label}</option>`).join("");
+}
+
+export function hideLoading() {
+  const el = $("#loading");
+  if (!el) return;
+  el.classList.add("out");
+  setTimeout(() => el.remove(), 450);
+}
+
+// ── Address autocomplete: debounce 300 ms + in-memory cache (server also caches) ──
+const geoCache = new Map();
+
+export function attachAddressAutocomplete(input, onPick) {
+  const box = document.createElement("div");
+  box.className = "suggest";
+  box.hidden = true;
+  input.parentElement.append(box);
+  input.setAttribute("autocomplete", "off");
+  let results = [], hl = -1, seq = 0;
+
+  const render = () => {
+    box.innerHTML = results.map((r, i) =>
+      `<button type="button" data-i="${i}" class="${i === hl ? "hl" : ""}">${esc(r.label)}</button>`).join("");
+    box.hidden = !results.length;
+  };
+  const pick = (i) => {
+    const r = results[i];
+    if (!r) return;
+    input.value = r.label.split(",").slice(0, 3).join(",");
+    results = []; render();
+    onPick(r);
+  };
+  const search = debounce(async () => {
+    const q = input.value.trim().toLowerCase();
+    if (q.length < 3) { results = []; return render(); }
+    const my = ++seq;
+    try {
+      if (!geoCache.has(q)) geoCache.set(q, await api.get("/geo/search", { q }));
+      if (my !== seq) return; // a newer query was typed meanwhile
+      results = geoCache.get(q); hl = -1; render();
+      if (!results.length) { box.innerHTML = `<button type="button" disabled>Sin resultados en Barcelona</button>`; box.hidden = false; }
+    } catch (e) { if (my === seq) toastError(e); }
+  }, 300);
+
+  input.addEventListener("input", () => { onPick(null); search(); });
+  input.addEventListener("keydown", (e) => {
+    if (box.hidden) return;
+    if (e.key === "ArrowDown") { hl = Math.min(hl + 1, results.length - 1); render(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { hl = Math.max(hl - 1, 0); render(); e.preventDefault(); }
+    else if (e.key === "Enter" && hl >= 0) { pick(hl); e.preventDefault(); }
+  });
+  box.addEventListener("mousedown", (e) => {
+    const b = e.target.closest("[data-i]");
+    if (b) { e.preventDefault(); pick(+b.dataset.i); }
+  });
+  input.addEventListener("blur", () => setTimeout(() => { box.hidden = true; }, 150));
+}
+
+// ── Mobile bottom sheet: tap the handle to cycle, drag to move (peek / half / full) ──
+export function initSheet(sheet) {
+  const handle = sheet.querySelector(".sheet-handle");
+  const head = sheet.querySelector(".sidebar-head");
+  const order = ["peek", "half", "full"];
+  const mq = matchMedia("(max-width: 768px)");
+  sheet.dataset.state ||= "peek";
+  let justDragged = false;
+  handle?.addEventListener("click", () => {
+    if (justDragged) return;
+    const i = order.indexOf(sheet.dataset.state);
+    sheet.dataset.state = order[(i + 1) % order.length];
+  });
+
+  let startY = 0, base = 0, dragging = false, moved = false;
+  const offset = () => sheet.getBoundingClientRect().top - (sheet.parentElement.getBoundingClientRect().bottom - sheet.offsetHeight);
+  const onDown = (e) => {
+    if (!mq.matches || e.target.closest("input, select, button:not(.sheet-handle), a")) return;
+    dragging = true; moved = false; startY = e.clientY; base = offset();
+    sheet.setPointerCapture(e.pointerId);
+  };
+  const onMove = (e) => {
+    if (!dragging) return;
+    const dy = e.clientY - startY;
+    if (!moved && Math.abs(dy) < 6) return;
+    moved = true;
+    sheet.classList.add("dragging");
+    sheet.style.transform = `translateY(${Math.max(0, base + dy)}px)`;
+  };
+  const onUp = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved) return;
+    justDragged = true; setTimeout(() => { justDragged = false; }, 0);
+    const visibleFrac = 1 - offset() / sheet.offsetHeight;
+    sheet.classList.remove("dragging");
+    sheet.style.transform = "";
+    sheet.dataset.state = visibleFrac > 0.75 ? "full" : visibleFrac > 0.3 ? "half" : "peek";
+  };
+  for (const el of [handle, head].filter(Boolean)) el.addEventListener("pointerdown", onDown);
+  sheet.addEventListener("pointermove", onMove);
+  sheet.addEventListener("pointerup", onUp);
+  sheet.addEventListener("pointercancel", onUp);
+  return { set: (s) => { if (mq.matches) sheet.dataset.state = s; } };
+}

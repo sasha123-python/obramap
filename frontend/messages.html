@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Mensajes — ObraMap</title>
+  <meta name="theme-color" content="#0f0f0f">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body class="app">
+
+<div class="loading" id="loading"><div class="spin"></div><div class="loading-txt">Cargando mensajes…</div></div>
+
+<header class="topbar">
+  <a class="logo" href="./">Obra<span>Map</span></a>
+  <a class="btn btn-ghost btn-sm back-link" href="./">← Mapa</a>
+  <div class="topbar-actions" id="topbarActions"></div>
+</header>
+
+<div class="chat-layout" id="chatLayout">
+  <aside class="chat-list">
+    <div class="sidebar-head">
+      <div class="sidebar-label">Mensajes</div>
+      <input class="fi" id="convSearch" type="search" placeholder="Buscar conversación…" aria-label="Buscar conversación" style="margin-top:10px">
+    </div>
+    <div class="conv-items" id="convList" aria-live="polite"></div>
+  </aside>
+
+  <section class="chat-pane" id="chatPane" aria-label="Conversación">
+    <div class="empty chat-placeholder" id="chatEmpty"><div class="empty-icon">💬</div>
+      <div class="empty-txt">Elige una conversación para empezar.</div></div>
+
+    <div class="chat-view" id="chatView" hidden>
+      <header class="chat-head">
+        <button class="btn btn-ghost btn-sm chat-back" id="chatBack" aria-label="Volver a la lista">←</button>
+        <span class="avatar" id="chatAvatar"></span>
+        <div class="grow">
+          <div class="chat-name" id="chatName"></div>
+          <div class="chat-sub" id="chatSub"></div>
+        </div>
+        <div class="menu-wrap">
+          <button class="btn btn-ghost btn-sm" id="chatMenuBtn" aria-haspopup="true" aria-expanded="false" aria-label="Opciones">⋯</button>
+          <div class="menu" id="chatMenu" hidden>
+            <button data-menu="block">🚫 Bloquear</button>
+            <button data-menu="unblock" hidden>✅ Desbloquear</button>
+            <button data-menu="report">⚑ Denunciar</button>
+          </div>
+        </div>
+      </header>
+      <div class="deal-bar" id="dealBar" hidden></div>
+      <div class="chat-msgs" id="chatMsgs" aria-live="polite"></div>
+      <div class="chat-note" id="contactHint" hidden>🛡 Paga dentro de ObraMap para estar protegido: el dinero queda reservado hasta que confirmes la obra.</div>
+      <div class="chat-note" id="blockedNote" hidden></div>
+      <form class="composer" id="composer" autocomplete="off">
+        <label class="btn btn-ghost icon-btn" title="Enviar foto" aria-label="Enviar foto">📷<input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden></label>
+        <textarea class="fi" id="msgInput" rows="1" maxlength="2000" placeholder="Escribe un mensaje…" aria-label="Mensaje"></textarea>
+        <button class="btn btn-primary" type="submit" id="sendBtn" aria-label="Enviar">➤</button>
+      </form>
+    </div>
+  </section>
+</div>
+
+<!-- Proposal card (contractor) -->
+<div class="overlay" id="offerOverlay" role="dialog" aria-modal="true" aria-label="Enviar propuesta">
+  <form class="modal" id="offerForm" novalidate>
+    <div class="modal-title">Enviar <span>propuesta</span></div>
+    <p class="muted" id="offerJob" style="margin-bottom:18px"></p>
+    <div class="fg"><label class="fl" for="oPrice">Precio total (€)</label><input class="fi" type="number" id="oPrice" min="0.5" step="0.01" required></div>
+    <div class="fg"><label class="fl" for="oDays">Plazo estimado (días)</label><input class="fi" type="number" id="oDays" min="1" max="365" placeholder="7"></div>
+    <div class="fg"><label class="fl" for="oMsg">Qué incluye</label><textarea class="fi" id="oMsg" rows="4" minlength="10" maxlength="2000" placeholder="Material, mano de obra, limpieza…" required></textarea></div>
+    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Enviar propuesta</button></div>
+  </form>
+</div>
+
+<!-- Report -->
+<div class="overlay" id="reportOverlay" role="dialog" aria-modal="true" aria-label="Denunciar">
+  <form class="modal" id="reportForm" novalidate>
+    <div class="modal-title">Denunciar <span>conversación</span></div>
+    <div class="fg"><label class="fl" for="repReason">Motivo</label><textarea class="fi" id="repReason" rows="4" minlength="3" maxlength="500" placeholder="Ej.: me pide pagar fuera de ObraMap, mensajes ofensivos…" required></textarea></div>
+    <label class="chip-check" style="margin-bottom:6px"><input type="checkbox" id="repBlock" checked> Bloquear también a este usuario</label>
+    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button><button class="btn btn-danger" type="submit">Enviar denuncia</button></div>
+  </form>
+</div>
+
+<script type="module">
+  import { initMessagesPage } from "./js/messages.js";
+  initMessagesPage();
+</script>
+</body>
+</html>

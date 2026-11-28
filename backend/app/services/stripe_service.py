@@ -1,0 +1,152 @@
+"""Thin wrapper over the Stripe SDK (StripeClient, API 2026-11-18). Test mode only.
+Flow — "separate charges and transfers":
+  1. Checkout Session on the platform, payment_intent_data.transfer_group = job-<id>
+  2. funds stay in the platform balance (held)
+  3. client confirms → Transfer(amount - fee, destination=connected account, source_transaction=charge)
+  4. cancel before transfer → Refund(payment_intent)
+"""
+from functools import lru_cache
+
+import stripe
+from fastapi import HTTPException, status
+
+from app.core.config import settings
+
+
+class StripeNotConfigured(HTTPException):
+    def __init__(self):
+        super().__init__(status.HTTP_503_SERVICE_UNAVAILABLE, "Pagos no configurados (faltan claves de Stripe en modo test)")
+
+
+@lru_cache
+def client() -> stripe.StripeClient:
+    if not settings.stripe_enabled:  # refuses anything that is not sk_test_...
+        raise StripeNotConfigured()
+    return stripe.StripeClient(settings.STRIPE_SECRET_KEY)
+
+
+def fee_for(amount_cents: int) -> int:
+    """Platform fee in whole cents, rounded half-up. Integer math only; always < amount."""
+    return min((amount_cents * settings.PLATFORM_FEE_PERCENT + 50) // 100, amount_cents - 1)
+
+
+def transfer_group(job_id: int) -> str:
+    return f"job-{job_id}"
+
+
+# ── Connect (Express dashboard via controller properties) ──
+def create_connected_account(email: str, user_id: int) -> str:
+    """Accounts v2 (required for new platforms: Stripe-managed risk).
+    Express Dashboard; `recipient` receives our Transfers, `merchant` is required by managed risk.
+    Verified in test mode: platform-owned losses are refused for new platforms, and recipient-only
+    configs cannot use losses_collector=stripe. The id (acct_...) works with v1 links/retrieve/transfers."""
+    acct = client().v2.core.accounts.create({
+        "contact_email": email,
+        "display_name": email.split("@")[0][:60],
+        "dashboard": "express",
+        "identity": {"country": "es"},
+        "configuration": {
+            "merchant": {"capabilities": {"card_payments": {"requested": True}}},
+            "recipient": {"capabilities": {"stripe_balance": {"stripe_transfers": {"requested": True}}}},
+        },
+        "defaults": {"responsibilities": {"fees_collector": "application", "losses_collector": "stripe"}},
+        "metadata": {"user_id": str(user_id)},
+    }, {"idempotency_key": f"acct-v2-user-{user_id}"})
+    return acct.id
+
+
+def onboarding_link(account_id: str) -> str:
+    base = settings.public_origin
+    link = client().v1.account_links.create({
+        "account": account_id,
+        "type": "account_onboarding",
+        "refresh_url": f"{base}/api/payments/connect/refresh",
+        "return_url": f"{base}/dashboard.html?onboarding=done",
+    })
+    return link.url
+
+
+def account_ready(account_id: str) -> bool:
+    acct = client().v1.accounts.retrieve(account_id)
+    return account_is_ready(acct)
+
+
+def account_is_ready(acct) -> bool:
+    a = acct.to_dict() if hasattr(acct, "to_dict") else acct
+    return bool(a.get("details_submitted") and (a.get("capabilities") or {}).get("transfers") == "active")
+
+
+# ── Payments ──
+def create_checkout(*, payment_id: int, job_id: int, title: str, amount_cents: int, email: str,
+                    attempt: str, conversation_id: int | None = None) -> tuple[str, str]:
+    base = settings.public_origin
+    back = f"{base}/messages.html?c={conversation_id}&" if conversation_id else f"{base}/dashboard.html?"
+    s = client().v1.checkout.sessions.create({
+        "mode": "payment",
+        "customer_email": email,
+        "line_items": [{
+            "quantity": 1,
+            "price_data": {"currency": settings.CURRENCY, "unit_amount": amount_cents,
+                           "product_data": {"name": f"ObraMap · {title[:80]}"}},
+        }],
+        "payment_intent_data": {
+            "transfer_group": transfer_group(job_id),
+            "metadata": {"payment_id": str(payment_id), "job_id": str(job_id)},
+        },
+        "metadata": {"payment_id": str(payment_id), "job_id": str(job_id)},
+        "success_url": f"{back}paid={job_id}#job-{job_id}",
+        "cancel_url": f"{back}cancelled={job_id}#job-{job_id}",
+    }, {"idempotency_key": f"checkout-{payment_id}-{attempt}"})
+    return s.id, s.url
+
+
+def charge_of(payment_intent_id: str) -> str | None:
+    pi = client().v1.payment_intents.retrieve(payment_intent_id)
+    ch = pi.to_dict().get("latest_charge")
+    return ch.get("id") if isinstance(ch, dict) else ch
+
+
+def checkout_status(session_id: str) -> str:
+    """'open' | 'complete' | 'expired'"""
+    return client().v1.checkout.sessions.retrieve(session_id).status
+
+
+def expire_checkout(session_id: str) -> None:
+    try:
+        client().v1.checkout.sessions.expire(session_id)
+    except stripe.InvalidRequestError:
+        pass  # already completed or expired
+
+
+def create_transfer(*, payment_id: int, job_id: int, amount_cents: int, destination: str, charge_id: str) -> str:
+    t = client().v1.transfers.create({
+        "amount": amount_cents,
+        "currency": settings.CURRENCY,
+        "destination": destination,
+        "transfer_group": transfer_group(job_id),
+        "source_transaction": charge_id,  # runs once the charge funds are available
+        "metadata": {"payment_id": str(payment_id), "job_id": str(job_id)},
+    }, {"idempotency_key": f"transfer-{payment_id}"})
+    return t.id
+
+
+def create_refund(*, payment_id: int, payment_intent_id: str, attempt: str = "1") -> str:
+    r = client().v1.refunds.create({
+        "payment_intent": payment_intent_id,
+        "metadata": {"payment_id": str(payment_id)},
+    }, {"idempotency_key": f"refund-{payment_intent_id}-{attempt}"})
+    return r.id
+
+
+def verify_event(payload: bytes, sig_header: str | None):
+    """Raises ValueError / stripe.SignatureVerificationError on a bad payload or signature."""
+    secrets_ = [s for s in (settings.STRIPE_WEBHOOK_SECRET, settings.STRIPE_CONNECT_WEBHOOK_SECRET) if s]
+    if not secrets_:
+        raise StripeNotConfigured()
+    last: Exception | None = None
+    for sec in secrets_:  # platform endpoint and Connect endpoint may have different secrets
+        try:
+            return stripe.Webhook.construct_event(payload, sig_header, sec)
+        except stripe.SignatureVerificationError as e:
+            last = e
+    raise last  # type: ignore[misc]

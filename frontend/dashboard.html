@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Mi panel — ObraMap</title>
+  <meta name="theme-color" content="#0f0f0f">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body class="app">
+
+<div class="loading" id="loading"><div class="spin"></div><div class="loading-txt">Cargando tu panel…</div></div>
+
+<header class="topbar">
+  <a class="logo" href="./">Obra<span>Map</span></a>
+  <a class="btn btn-ghost btn-sm back-link" href="./">← Mapa</a>
+  <div class="topbar-actions" id="topbarActions"></div>
+</header>
+
+<main class="page"><div class="wrap" id="content"></div></main>
+
+<!-- Review (used from stage 7) -->
+<div class="overlay" id="reviewOverlay" role="dialog" aria-modal="true" aria-label="Valorar">
+  <form class="modal" id="reviewForm" novalidate>
+    <div class="modal-title">Valorar <span>trabajo</span></div>
+    <div class="fg"><span class="fl">Puntuación</span><div class="star-input" id="rStars" role="radiogroup" aria-label="Puntuación"></div></div>
+    <div class="fg"><label class="fl" for="rText">Comentario</label><textarea class="fi" id="rText" rows="4" maxlength="2000" placeholder="¿Qué tal fue el trabajo?"></textarea></div>
+    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Publicar valoración</button></div>
+  </form>
+</div>
+
+<script type="module">
+  import { initDashboard } from "./js/dashboard.js";
+  initDashboard();
+</script>
+</body>
+</html>
