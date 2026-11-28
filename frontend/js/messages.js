@@ -615,7 +615,7 @@ function renderPop() {
   }
   if (popTool === "templates") {
     const can = cur?.can_quote;
-    pop.replaceChildren(
+    pop.replaceChildren(...[ // replaceChildren would print `false` for the skipped notes
       h("div", { class: "pop-head" }, "Plantillas de propuesta"),
       !can && h("div", { class: "muted pop-note" }, cur?.job ? "Ahora no puedes enviar una propuesta en esta conversación."
         : "Las propuestas solo se envían en conversaciones sobre una obra."),
@@ -626,7 +626,7 @@ function renderPop() {
           t.days && h("small", { class: "muted" }, `${t.days} días`)),
         h("button", { class: "pop-del", type: "button", "data-del-tpl": t.id, "aria-label": "Eliminar plantilla", title: "Eliminar" }, "✕")))),
       h("div", { class: "pop-foot" },
-        h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-new-tpl": "1" }, "＋ Nueva plantilla")));
+        h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-new-tpl": "1" }, "＋ Nueva plantilla"))].filter(Boolean));
   }
 }
 

@@ -121,8 +121,8 @@
 .modal-wide { max-width: 520px; }
 .modal-title { font-family: var(--fh); font-size: 20px; font-weight: 700; margin-bottom: 22px; }
 .modal-title span { color: var(--accent); }
-.mf { display: flex; gap: 9px; margin-top: 20px; }
-.mf .btn { flex: 1; }
+.mf { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 20px; }
+.mf .btn { flex: 1 1 auto; } /* auto basis: long labels wrap to a new row instead of overflowing */
 
 .tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
 .tab {
