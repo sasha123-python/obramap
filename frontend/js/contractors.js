@@ -12,6 +12,11 @@ const catTags = (list) => list.map(k => `<span class="tag tag-cat">${cat(k).emoj
 // "Escribir al maestro": handled by inbox.js (login first if needed). Hidden for contractors.
 const writeBtn = (p, cls = "btn-ghost btn-sm") => getUser()?.role === "contractor" ? ""
   : `<button class="btn ${cls}" data-chat-pro="${p.id}">💬 Escribir al maestro</button>`;
+const fast = (p) => p.response_hours != null && p.response_hours <= 4 ? `<span class="tag tag-fast">⚡ Responde rápido</span>` : "";
+const replyTags = (p) => [
+  p.response_hours != null && `<span class="tag tag-meta">⏱ Suele responder en ${p.response_hours < 1 ? "< 1 h" : `${Math.round(p.response_hours)} h`}</span>`,
+  p.response_rate != null && `<span class="tag tag-meta">💬 Responde al ${p.response_rate}% de los mensajes</span>`,
+].filter(Boolean).join("");
 const rating = (p) => p.rating_count
   ? `${stars(p.rating_avg)} <span class="muted">${p.rating_avg.toFixed(1)} (${p.rating_count})</span>`
   : `<span class="muted">Sin valoraciones</span>`;
@@ -37,7 +42,7 @@ export const prosMode = {
       <div class="card-top"><div class="card-title">${esc(p.name)}</div>
         <div class="card-price">${p.hourly_rate_cents != null ? `${money(p.hourly_rate_cents)}/h` : ""}</div></div>
       <div style="font-size:12px;margin-bottom:6px">${rating(p)}</div>
-      <div class="card-tags">${catTags(p.categories.slice(0, 3))}${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}</div>
+      <div class="card-tags">${fast(p)}${catTags(p.categories.slice(0, 3))}${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}</div>
       ${p.headline ? `<p class="card-desc">${esc(p.headline)}</p>` : ""}
       ${p._km != null ? `<div class="card-date">a ${p._km.toFixed(1)} km</div>` : ""}
       <div class="card-actions">${writeBtn(p)}</div></div></div>`;
@@ -51,7 +56,7 @@ export const prosMode = {
       <div class="detail-meta">${catTags(p.categories)}
         ${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}
         <span class="tag tag-meta">🎯 ${p.service_radius_km} km</span>
-        ${p.jobs_completed ? `<span class="tag tag-meta">✅ ${p.jobs_completed} obras</span>` : ""}</div>
+        ${p.jobs_completed ? `<span class="tag tag-meta">✅ ${p.jobs_completed} obras</span>` : ""}${replyTags(p)}</div>
       <div class="detail-actions">${writeBtn(p, "btn-primary")}<a class="btn btn-ghost" href="contractor.html?id=${p.id}">Ver perfil completo</a>
         <button class="btn btn-ghost btn-sm" data-act="center">🗺 Centrar en el mapa</button></div>`;
   },
@@ -113,6 +118,7 @@ function viewHtml(p, own) {
           ${p.hourly_rate_cents != null ? `<span class="tag tag-meta">💶 ${money(p.hourly_rate_cents)}/h</span>` : ""}
           ${p.years_experience != null ? `<span class="tag tag-meta">🛠 ${p.years_experience} años</span>` : ""}
           <span class="tag tag-meta">✅ ${p.jobs_completed} obras completadas</span>
+          ${replyTags(p)}
         </div>
       </div>
       <div id="miniMap" class="mini-map"></div>

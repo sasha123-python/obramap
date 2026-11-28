@@ -26,8 +26,19 @@
 <div class="chat-layout" id="chatLayout">
   <aside class="chat-list">
     <div class="sidebar-head">
-      <div class="sidebar-label">Mensajes</div>
+      <div class="row" style="justify-content:space-between">
+        <div class="sidebar-label">Mensajes</div>
+        <button class="btn btn-ghost btn-sm" id="autoReplyBtn" type="button" hidden title="Respuesta automática" aria-label="Respuesta automática">⚙</button>
+      </div>
+      <div class="job-filter" id="jobFilterBar" hidden></div>
       <input class="fi" id="convSearch" type="search" placeholder="Buscar conversación…" aria-label="Buscar conversación" style="margin-top:10px">
+      <nav class="conv-filters" id="convFilters" aria-label="Filtrar conversaciones">
+        <button class="filter-btn active" type="button" data-filter="all">Todos</button>
+        <button class="filter-btn" type="button" data-filter="unread">No leídos</button>
+        <button class="filter-btn" type="button" data-filter="offer">Presupuestos</button>
+        <button class="filter-btn" type="button" data-filter="action">Requiere acción</button>
+        <button class="filter-btn" type="button" data-filter="archived">Archivados</button>
+      </nav>
     </div>
     <div class="conv-items" id="convList" aria-live="polite"></div>
   </aside>
@@ -43,10 +54,13 @@
         <div class="grow">
           <div class="chat-name" id="chatName"></div>
           <div class="chat-sub" id="chatSub"></div>
+          <div class="chat-status" id="chatStatus"></div>
         </div>
         <div class="menu-wrap">
           <button class="btn btn-ghost btn-sm" id="chatMenuBtn" aria-haspopup="true" aria-expanded="false" aria-label="Opciones">⋯</button>
           <div class="menu" id="chatMenu" hidden>
+            <button data-menu="archive">🗄 Archivar</button>
+            <button data-menu="unarchive" hidden>📥 Desarchivar</button>
             <button data-menu="block">🚫 Bloquear</button>
             <button data-menu="unblock" hidden>✅ Desbloquear</button>
             <button data-menu="report">⚑ Denunciar</button>
@@ -57,6 +71,14 @@
       <div class="chat-msgs" id="chatMsgs" aria-live="polite"></div>
       <div class="chat-note" id="contactHint" hidden>🛡 Paga dentro de ObraMap para estar protegido: el dinero queda reservado hasta que confirmes la obra.</div>
       <div class="chat-note" id="blockedNote" hidden></div>
+      <div class="chat-tools-wrap">
+        <div class="tool-pop" id="toolPop" hidden></div>
+        <div class="chat-tools" id="chatTools">
+          <button class="btn btn-ghost btn-sm" type="button" data-tool="replies">⚡ Respuestas rápidas</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-tool="templates" hidden>📄 Plantillas</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-tool="info" hidden>📋 Pedir fotos y medidas</button>
+        </div>
+      </div>
       <form class="composer" id="composer" autocomplete="off">
         <label class="btn btn-ghost icon-btn" title="Enviar foto" aria-label="Enviar foto">📷<input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden></label>
         <textarea class="fi" id="msgInput" rows="1" maxlength="2000" placeholder="Escribe un mensaje…" aria-label="Mensaje"></textarea>
@@ -74,7 +96,39 @@
     <div class="fg"><label class="fl" for="oPrice">Precio total (€)</label><input class="fi" type="number" id="oPrice" min="0.5" step="0.01" required></div>
     <div class="fg"><label class="fl" for="oDays">Plazo estimado (días)</label><input class="fi" type="number" id="oDays" min="1" max="365" placeholder="7"></div>
     <div class="fg"><label class="fl" for="oMsg">Qué incluye</label><textarea class="fi" id="oMsg" rows="4" minlength="10" maxlength="2000" placeholder="Material, mano de obra, limpieza…" required></textarea></div>
-    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Enviar propuesta</button></div>
+    <div class="fg"><label class="fl" for="oTitle">Nombre de la plantilla (solo para guardarla)</label><input class="fi" id="oTitle" maxlength="80" placeholder="Ej.: Pintura piso 60 m²"></div>
+    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+      <button class="btn btn-ghost" type="button" id="oSaveTpl">💾 Guardar como plantilla</button>
+      <button class="btn btn-primary" type="submit" id="oSend">Enviar propuesta</button></div>
+  </form>
+</div>
+
+<!-- Ask for photos and measurements (contractor) -->
+<div class="overlay" id="infoOverlay" role="dialog" aria-modal="true" aria-label="Pedir fotos y medidas">
+  <form class="modal" id="infoForm" novalidate>
+    <div class="modal-title">Pedir <span>detalles</span></div>
+    <p class="muted" style="margin-bottom:14px">El cliente recibirá una lista para rellenar en el chat.</p>
+    <div class="chips" style="margin-bottom:14px">
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="photos" checked> 📷 Fotos</label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="size" checked> 📐 Medidas (m²)</label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="floor" checked> 🏢 Planta y ascensor</label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="access"> 🚚 Acceso</label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="dates"> 📅 Fechas</label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="budget"> 💶 Presupuesto</label>
+    </div>
+    <div class="fg"><label class="fl" for="infoNote">Nota (opcional)</label><textarea class="fi" id="infoNote" rows="3" maxlength="500" placeholder="Ej.: una foto de cada pared y del cuadro eléctrico"></textarea></div>
+    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Enviar solicitud</button></div>
+  </form>
+</div>
+
+<!-- Auto-reply (contractor) -->
+<div class="overlay" id="autoOverlay" role="dialog" aria-modal="true" aria-label="Respuesta automática">
+  <form class="modal" id="autoForm" novalidate>
+    <div class="modal-title">Respuesta <span>automática</span></div>
+    <p class="muted" style="margin-bottom:14px">Se envía sola, una vez, cuando un cliente te escribe por primera vez en una conversación.</p>
+    <label class="chip-check" style="margin-bottom:12px"><input type="checkbox" id="autoOn"> Activar respuesta automática</label>
+    <div class="fg"><label class="fl" for="autoText">Mensaje</label><textarea class="fi" id="autoText" rows="4" maxlength="1000" placeholder="¡Hola! Gracias por escribir. Te respondo en cuanto pueda, normalmente en unas horas."></textarea></div>
+    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Guardar</button></div>
   </form>
 </div>
 
