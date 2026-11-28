@@ -113,6 +113,21 @@ async def test_checkout_requires_onboarded_contractor(client, db):
     await pro.aclose()
 
 
+async def test_event_from_other_deployment_ignored(client, db):
+    """Dev and prod share the Stripe test account: an event tagged by another env never touches our payment."""
+    job, pro = await scenario(client, db)
+    await client.post(f"/api/payments/jobs/{job['id']}/checkout")
+    p = (await client.get("/api/payments/mine")).json()[0]
+    sess = {"id": "cs_test_1", "object": "checkout.session", "payment_status": "paid", "payment_intent": "pi_x",
+            "metadata": {"payment_id": str(p["id"]), "job_id": str(job["id"]), "env": "otherenv00"}}
+    assert (await send_event(client, "checkout.session.completed", sess)).status_code == 200
+    assert (await client.get("/api/payments/mine")).json()[0]["status"] == "pending"
+    sess["metadata"]["env"] = ss.env_tag()
+    assert (await send_event(client, "checkout.session.completed", sess)).status_code == 200
+    assert (await client.get("/api/payments/mine")).json()[0]["status"] == "held"
+    await pro.aclose()
+
+
 async def test_checkout_rechecks_stripe_when_webhook_missed(client, db, monkeypatch, fake_stripe):
     """Onboarding unfinished in Stripe → clear 409; finished but account.updated never arrived → checkout works."""
     job, pro = await scenario(client, db, ready=False)

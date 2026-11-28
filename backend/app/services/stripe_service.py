@@ -5,6 +5,7 @@ Flow — "separate charges and transfers":
   3. client confirms → Transfer(amount - fee, destination=connected account, source_transaction=charge)
   4. cancel before transfer → Refund(payment_intent)
 """
+import hashlib
 from functools import lru_cache
 
 import stripe
@@ -34,6 +35,18 @@ def transfer_group(job_id: int) -> str:
     return f"job-{job_id}"
 
 
+def env_tag() -> str:
+    """Short id of this deployment. Dev and prod share one Stripe test account, so idempotency keys and
+    metadata carry it: otherwise payment 1 in prod reuses dev's keys (Stripe error) and dev's events,
+    which reach the prod webhook too, would update prod's payment 1."""
+    return hashlib.sha256(settings.public_origin.encode()).hexdigest()[:10]
+
+
+def is_foreign(metadata) -> bool:
+    env = (metadata or {}).get("env")
+    return bool(env) and env != env_tag()
+
+
 # ── Connect (Express dashboard via controller properties) ──
 def create_connected_account(email: str, user_id: int) -> str:
     """Accounts v2 (required for new platforms: Stripe-managed risk).
@@ -50,8 +63,8 @@ def create_connected_account(email: str, user_id: int) -> str:
             "recipient": {"capabilities": {"stripe_balance": {"stripe_transfers": {"requested": True}}}},
         },
         "defaults": {"responsibilities": {"fees_collector": "application", "losses_collector": "stripe"}},
-        "metadata": {"user_id": str(user_id)},
-    }, {"idempotency_key": f"acct-v2-user-{user_id}"})
+        "metadata": {"user_id": str(user_id), "env": env_tag()},
+    }, {"idempotency_key": f"{env_tag()}-acct-v2-user-{user_id}"})
     return acct.id
 
 
@@ -91,12 +104,12 @@ def create_checkout(*, payment_id: int, job_id: int, title: str, amount_cents: i
         }],
         "payment_intent_data": {
             "transfer_group": transfer_group(job_id),
-            "metadata": {"payment_id": str(payment_id), "job_id": str(job_id)},
+            "metadata": {"payment_id": str(payment_id), "job_id": str(job_id), "env": env_tag()},
         },
-        "metadata": {"payment_id": str(payment_id), "job_id": str(job_id)},
+        "metadata": {"payment_id": str(payment_id), "job_id": str(job_id), "env": env_tag()},
         "success_url": f"{back}paid={job_id}#job-{job_id}",
         "cancel_url": f"{back}cancelled={job_id}#job-{job_id}",
-    }, {"idempotency_key": f"checkout-{payment_id}-{attempt}"})
+    }, {"idempotency_key": f"{env_tag()}-checkout-{payment_id}-{attempt}"})
     return s.id, s.url
 
 
@@ -125,16 +138,16 @@ def create_transfer(*, payment_id: int, job_id: int, amount_cents: int, destinat
         "destination": destination,
         "transfer_group": transfer_group(job_id),
         "source_transaction": charge_id,  # runs once the charge funds are available
-        "metadata": {"payment_id": str(payment_id), "job_id": str(job_id)},
-    }, {"idempotency_key": f"transfer-{payment_id}"})
+        "metadata": {"payment_id": str(payment_id), "job_id": str(job_id), "env": env_tag()},
+    }, {"idempotency_key": f"{env_tag()}-transfer-{payment_id}"})
     return t.id
 
 
 def create_refund(*, payment_id: int, payment_intent_id: str, attempt: str = "1") -> str:
     r = client().v1.refunds.create({
         "payment_intent": payment_intent_id,
-        "metadata": {"payment_id": str(payment_id)},
-    }, {"idempotency_key": f"refund-{payment_intent_id}-{attempt}"})
+        "metadata": {"payment_id": str(payment_id), "env": env_tag()},
+    }, {"idempotency_key": f"{env_tag()}-refund-{payment_intent_id}-{attempt}"})
     return r.id
 
 

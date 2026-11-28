@@ -47,6 +47,8 @@ async def stripe_webhook(request: Request, bg: BackgroundTasks, db: AsyncSession
 
 async def _payment(db: AsyncSession, obj, *, by_intent: str | None = None) -> Payment | None:
     """Find the payment, then lock job → payment (same order as the API, so no deadlocks)."""
+    if ss.is_foreign(obj.get("metadata")):
+        return None  # another deployment (e.g. local dev) on the same Stripe test account
     if by_intent:
         pid = await db.scalar(select(Payment.id).where(Payment.payment_intent_id == by_intent))
     else:
