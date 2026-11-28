@@ -38,11 +38,11 @@ export const jobsMode = {
         <button class="btn btn-danger" data-act="delete">🗑 Eliminar obra</button>`;
     } else if (pro) {
       actions = `<button class="btn btn-primary" data-act="quote">💶 Enviar presupuesto</button>
-        <button class="btn btn-ghost" data-chat-job="${j.id}">💬 Escribir al cliente</button>
+        <button class="btn btn-ghost" data-chat-job="${j.id}">💬 Mensajes</button>
         <button class="btn btn-ghost" data-act="contact">📞 Ver contacto del cliente</button>`;
     } else if (!u) {
       actions = `<button class="btn btn-primary" data-act="login-pro">💶 Accede como profesional para ofertar</button>
-        <button class="btn btn-ghost" data-chat-job="${j.id}">💬 Escribir al cliente</button>`;
+        <button class="btn btn-ghost" data-chat-job="${j.id}" data-job-owner="${j.owner_id}">💬 Mensajes</button>`;
     } else {
       actions = `<p class="muted">Solo los profesionales pueden enviar presupuestos.</p>`;
     }

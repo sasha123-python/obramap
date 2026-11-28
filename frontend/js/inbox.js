@@ -9,9 +9,17 @@ const WS_URL = API_BASE.replace(/^http/, "ws") + "/ws";
 const listeners = new Set();
 let ws = null, live = false, retry = 0, pingT = null, pollT = null, reconnectT = null, unread = 0;
 
-/** Subscribe to {type:"message"|"read"|"live", ...}. Returns an unsubscribe fn. */
+/** Subscribe to {type:"message"|"read"|"typing"|"presence"|"info_answered"|"live", ...}. Returns an unsubscribe fn. */
 export const onChatEvent = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const isLive = () => live;
+/** "escribiendo…" for the other side; throttled here to ≤1 event per 2 s (the server throttles too). */
+let typingAt = 0;
+export function sendTyping(conversationId) {
+  const now = Date.now();
+  if (now - typingAt < 2000 || ws?.readyState !== 1) return;
+  typingAt = now;
+  ws.send(JSON.stringify({ type: "typing", conversation_id: conversationId }));
+}
 const emit = (ev) => listeners.forEach(fn => { try { fn(ev); } catch (e) { console.error(e); } });
 
 function setLive(v) {
@@ -44,7 +52,7 @@ function connect() {
   ws.onmessage = (e) => {
     let ev; try { ev = JSON.parse(e.data); } catch { return; }
     if (ev.type === "message" && !ev.message.mine && !onChatPage(ev.conversation_id)) setUnread(unread + 1);
-    if (ev.type === "message" || ev.type === "read") emit(ev);
+    if (["message", "read", "typing", "presence", "info_answered"].includes(ev.type)) emit(ev);
   };
   ws.onclose = () => {
     clearInterval(pingT); ws = null; setLive(false);
@@ -81,7 +89,8 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest?.("[data-chat-pro], [data-chat-job]");
   if (!b) return;
   e.preventDefault(); e.stopPropagation();
-  busy(b, () => (b.dataset.chatPro ? writeToPro(+b.dataset.chatPro) : writeToClient(+b.dataset.chatJob)).catch(toastError));
+  busy(b, () => (b.dataset.chatPro ? writeToPro(+b.dataset.chatPro)
+    : writeToClient(+b.dataset.chatJob, +b.dataset.jobOwner || null)).catch(toastError));
 }, true);
 
 const openChat = (c) => location.assign(`messages.html?c=${c.id}`);
@@ -96,8 +105,10 @@ export async function writeToPro(contractorId) {
   openChat(await api.post("/conversations", { contractor_id: contractorId, job_id: jobId }));
 }
 
-export async function writeToClient(jobId) {
+/** "💬 Mensajes" on a job: contractor → chat with the owner; the owner (after logging in here) → that job's chats. */
+export async function writeToClient(jobId, ownerId = null) {
   const u = await requireAuth("login");
+  if (ownerId && u.id === ownerId) return location.assign(`messages.html?job=${jobId}`);
   if (u.role !== "contractor") return toast("Solo los profesionales pueden escribir al cliente", "error");
   openChat(await api.post("/conversations", { job_id: jobId }));
 }
