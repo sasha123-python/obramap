@@ -48,7 +48,7 @@ cd backend
 3. Запусти пересилку вебхуків (`stripe login` не потрібен, CLI бере тестовий ключ з `.env`):
    ```powershell
    $k = (Select-String -Path .env -Pattern '^STRIPE_SECRET_KEY=(.*)').Matches[0].Groups[1].Value
-   $ev = "checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,transfer.created,charge.refunded,refund.failed,account.updated"
+   $ev = "checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,transfer.created,charge.refunded,refund.failed,account.updated,charge.dispute.created,charge.dispute.updated,charge.dispute.closed"
    stripe listen --api-key $k --events $ev --forward-to localhost:8000/api/stripe/webhook --forward-connect-to localhost:8000/api/stripe/webhook
    ```
    Скопіюй `whsec_…` з виводу в `STRIPE_WEBHOOK_SECRET` і перезапусти сервер. Секрет не змінюється між запусками для того самого ключа.
@@ -58,7 +58,28 @@ cd backend
    - вводить картку `4242 4242 4242 4242`, будь-яку майбутню дату і будь-який CVC;
    - після вебхука платіж стає «reservado»;
    - «Confirmar obra terminada» запускає переказ майстру (сума − `PLATFORM_FEE_PERCENT`%);
-   - «Cancelar y reembolsar» до переказу повертає гроші клієнту.
+   - «Cancelar y reembolsar» повертає гроші клієнту, але тільки поки майстер не позначив роботу «terminada».
+
+Правила угоди:
+- **Мінімальна сума** `MIN_PAYMENT_CENTS` (2000 = 20 €), щоб 10% комісії завжди покривали комісію Stripe за картку. Перевіряється при пропозиції, у шаблонах і перед Checkout.
+- **Комісія** `fee = amount × PLATFORM_FEE_PERCENT / 100`, округлення half-up до цента (33,33 € → 3,33 €); майстер отримує решту; комісію Stripe несе платформа.
+- **Після «terminada»** клієнт не може сам повернути гроші, тільки «⚖️ Abrir disputa». Спір вирішує адмін (`ADMIN_EMAILS`): `GET /api/payments/admin/disputes`, `POST /api/payments/admin/{payment_id}/resolve {"action": "refund"|"release"}`. Refund після transfer спершу робить transfer reversal.
+- **Автопідтвердження:** нагадування через `REMIND_CONFIRM_HOURS` (72) і `REMIND_CONFIRM_FINAL_HOURS` (144), на `AUTO_CONFIRM_DAYS` (7) — transfer майстру, якщо немає спору. Працює у worker.
+- **Чарджбек** (`charge.dispute.*`) → статус `disputed`, повідомлення в чаті, transfer заблоковано; won → назад у `held`, lost → `refunded`.
+
+Усі сценарії й результати — у [docs/PAYMENT_TESTS.md](docs/PAYMENT_TESTS.md).
+
+### E2E оплати (Playwright, локально)
+
+```powershell
+cd backend
+.\.venv\Scripts\python -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python -m playwright install chromium
+$env:ADMIN_EMAILS="admin@demo.es"; .\.venv\Scripts\python -m uvicorn app.main:app --port 8000   # окремий термінал
+# stripe listen — як у кроці 3 вище, окремий термінал
+$env:E2E="1"; .\.venv\Scripts\python -m pytest tests/e2e -m e2e -v
+```
+Потрібен `pro1@demo.es` з пройденим тестовим онбордингом Stripe. Звичайний `pytest -q` E2E пропускає. Після тестів зупини uvicorn і `stripe listen`.
 
 Акаунти майстрів створюються через **Accounts v2** (`dashboard: express`, `losses_collector: stripe`, конфігурації merchant + recipient). Нові платформи Stripe не можуть створювати v1-акаунти, де збитки несе платформа (перевірено в test mode 28.11.2026). Онбординг, перевірка готовності й перекази працюють через v1 API з тим самим `acct_…`.
 
@@ -106,6 +127,13 @@ ssh obramap "ls -1t /var/backups/obramap"
 ssh obramap /opt/obramap/deploy/backup.sh restore /var/backups/obramap/db-YYYYMMDD-HHMM.dump
 ```
 
+**Моніторинг (UptimeRobot, безкоштовно):**
+1. Зареєструйся на https://uptimerobot.com (Free plan).
+2. «+ New monitor» → тип **HTTP(s) – Keyword**, URL `https://165.22.27.210.sslip.io/api/health`, keyword `"db":"ok"`, інтервал 5 хв.
+3. У «Alert contacts» додай свій email (і за бажанням Telegram) і познач його для цього монітора.
+4. Збережи; статус має стати «Up». Лист прийде, якщо сайт або база впадуть.
+5. Після переходу на власний домен заміни URL у моніторі.
+
 **Логи:**
 ```powershell
 ssh obramap "cd /opt/obramap && docker compose -f docker-compose.prod.yml logs --tail 200 api"      # або worker, caddy, db
@@ -124,7 +152,7 @@ backend/app/core      config, db, security (argon2, JWT, rate limit), deps
 backend/app/models    user, job, contractor_profile, quote, payment (+stripe_events), review, geocode_cache
 backend/app/api       auth, google, jobs (+geo), contractors, quotes, payments, stripe_webhook, reviews
 backend/app/services  geo (Nominatim + кеш), email, notifications, stripe_service
-backend/alembic       міграції 0001–0008
+backend/alembic       міграції 0001–0011
 backend/seed.py       демо-дані
 frontend/             index.html (карта), contractor.html, dashboard.html, css/, js/ (ES-модулі)
 ```
@@ -139,4 +167,8 @@ frontend/             index.html (карта), contractor.html, dashboard.html, 
 - `frontend/js/dashboard.js` і `reviews.js` — контролер сторінки `dashboard.html` і відгуки;
 - `.claude/launch.json` потрібен для прев'ю в Claude Code;
 - `backend/Dockerfile`, `.dockerignore`, `docker-compose.prod.yml`, `deploy/` (deploy.sh, backup.sh) — продакшн-сервер;
-- `TODO.md` — що лишилось до запуску, по пріоритету.
+- `TODO.md` — що лишилось до запуску, по пріоритету;
+- `docs/PAYMENT_TESTS.md` — таблиця сценаріїв оплати (очікувано → факт → статус);
+- `backend/tests/e2e/` + `backend/requirements-dev.txt` — E2E оплати в браузері (Playwright), не входять у прод-образ;
+- `frontend/aviso-legal.html`, `privacidad.html`, `cookies.html`, `terminos.html` — юридичні сторінки (Іспанія: LSSI-CE, RGPD); посилання у футері з `ui.js`;
+- `frontend/404.html`, `500.html`, `favicon.svg` — сторінки помилок і іконка.

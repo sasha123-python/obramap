@@ -4,7 +4,7 @@ import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
 import { createMap } from "./map.js";
 import {
-  $, $$, CATEGORIES, attachAddressAutocomplete, busy, cat, categoryOptions, closeModal, debounce, esc, fmtDate,
+  $, $$, CATEGORIES, attachAddressAutocomplete, busy, cat, categoryOptions, closeModal, debounce, errorState, esc, fmtDate,
   haversineKm, hideLoading, initSheet, money, openModal, toCents, toast, toastError,
 } from "./ui.js";
 
@@ -62,7 +62,7 @@ export const jobsMode = {
   async action(act, j, ctx) {
     if (act === "login-pro") {
       const u = await requireAuth("register");
-      if (u.role !== "contractor") toast("Tu cuenta es de cliente: no puede enviar presupuestos", "error");
+      if (u.role !== "contractor") toast("Tu cuenta es de cliente: no puedes enviar presupuestos", "error");
       ctx.refreshDetail();
     }
     if (act === "contact") {
@@ -180,7 +180,8 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
     if (push) history.replaceState(null, "", mode === modes[0] ? location.pathname : `?mode=${mode.key}`);
     if (!mode.loaded) {
       $("#list").innerHTML = `<div class="empty"><div class="spin" style="margin:0 auto 10px"></div></div>`;
-      try { await mode.load(); mode.loaded = true; } catch (e) { toastError(e); }
+      try { await mode.load(); mode.loaded = true; }
+      catch (e) { return errorState($("#list"), e, () => setMode(mode.key, { push: false })); } // not an endless spinner
     }
     syncMarkers();
     applyFilters();

@@ -5,9 +5,11 @@ from contextlib import asynccontextmanager, suppress
 
 import stripe
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,10 +53,37 @@ app.add_middleware(
 app.add_middleware(SessionMiddleware, secret_key=settings.JWT_SECRET, session_cookie="obramap_oauth",
                    max_age=600, same_site="lax", https_only=settings.COOKIE_SECURE)
 
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    h = resp.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")  # uploads are never sniffed into HTML
+    h.setdefault("X-Frame-Options", "DENY")            # no clickjacking of the deal buttons
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if settings.COOKIE_SECURE:
+        h.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return resp
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # pydantic puts the submitted value in "input" (passwords, tokens…): never echo it back
+    errs = [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in exc.errors()]
+    return JSONResponse({"detail": jsonable_encoder(errs)}, status_code=422)
+
 @app.exception_handler(stripe.StripeError)
 async def stripe_error(request, exc: stripe.StripeError):
     logging.getLogger("obramap.stripe").warning("Stripe error: %s", exc.user_message or exc)
     return JSONResponse({"detail": "Stripe no pudo procesar la operación. Inténtalo de nuevo."}, status_code=502)
+
+
+@app.exception_handler(Exception)
+async def server_error(request: Request, exc: Exception):
+    # Starlette logs the traceback and re-raises after this; /api keeps JSON, pages get 500.html
+    if request.url.path.startswith("/api") or not (FRONTEND_DIR / "500.html").is_file():
+        return JSONResponse({"detail": "Error del servidor. Inténtalo de nuevo."}, status_code=500)
+    return FileResponse(FRONTEND_DIR / "500.html", status_code=500)
 
 
 api = APIRouter(prefix="/api")
@@ -69,6 +98,12 @@ async def health(db: AsyncSession = Depends(get_db)):
     return {"status": "ok", "db": "ok", "postgis": postgis}
 
 
+@api.get("/config", tags=["meta"])
+async def public_config():
+    """Feature flags the frontend needs before showing a control (no secrets)."""
+    return {"google_login": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)}
+
+
 for r in (auth.router, google.router, jobs.router, jobs.geo_router, contractors.router, quotes.router,
           payments.router, stripe_webhook.router, reviews.router, conversations.router, conversations.ws_router,
           chat_tools.router):
@@ -77,5 +112,18 @@ app.include_router(api)
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
+
+
+class Frontend(StaticFiles):
+    """Static site; html=True serves frontend/404.html for unknown pages. Unknown /api/* paths fall
+    through to this mount too, and must stay JSON errors, never the HTML page."""
+
+    async def get_response(self, path: str, scope):
+        # other methods keep StaticFiles' 405; path is normpath'd ("\" separators on Windows)
+        if scope["method"] in ("GET", "HEAD") and path.replace("\\", "/").split("/")[0] == "api":
+            raise HTTPException(404, "Not Found")
+        return await super().get_response(path, scope)
+
+
 if FRONTEND_DIR.exists():
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+    app.mount("/", Frontend(directory=FRONTEND_DIR, html=True), name="frontend")

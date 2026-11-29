@@ -37,10 +37,12 @@ def fake_stripe(monkeypatch):
     monkeypatch.setattr(ss, "account_ready", rec("ready", True))
     monkeypatch.setattr(ss, "create_checkout", rec("checkout", ("cs_test_1", "https://checkout.stripe.test/cs_test_1")))
     monkeypatch.setattr(ss, "expire_checkout", rec("expire", None))
-    monkeypatch.setattr(ss, "checkout_status", rec("status", "open"))
+    monkeypatch.setattr(ss, "checkout_state", rec("state", ("expired", None)))  # tests that need "open" override it
     monkeypatch.setattr(ss, "charge_of", rec("charge_of", "ch_1"))
+    monkeypatch.setattr(ss, "intent_metadata", rec("intent_md", {}))  # tests that need ours override it
     monkeypatch.setattr(ss, "create_transfer", rec("transfer", "tr_1"))
     monkeypatch.setattr(ss, "create_refund", rec("refund", "re_1"))
+    monkeypatch.setattr(ss, "reverse_transfer", rec("reversal", "trr_1"))
     return calls
 
 
@@ -168,7 +170,7 @@ async def test_full_flow_hold_release(client, db, fake_stripe):
     assert r.json()["status"] == "held" and r.json()["releasing"] is True  # webhook decides
     tkw = [c for c in fake_stripe if c[0] == "transfer"][0][2]
     assert tkw == {"payment_id": p["id"], "job_id": job["id"], "amount_cents": p["payout_cents"],
-                   "destination": "acct_123", "charge_id": "ch_1"}
+                   "destination": "acct_123", "charge_id": "ch_1", "attempt": 0}
     assert (await client.post(f"/api/payments/jobs/{job['id']}/confirm")).status_code == 409
     tr = {"id": "tr_1", "object": "transfer", "metadata": {"payment_id": str(p["id"])}}
     assert (await send_event(client, "transfer.created", tr)).status_code == 200
@@ -275,7 +277,7 @@ async def test_account_updated_webhook(client, db):
 async def test_no_second_checkout_while_first_is_complete(client, db, monkeypatch, fake_stripe):
     job, pro = await scenario(client, db)
     await client.post(f"/api/payments/jobs/{job['id']}/checkout")
-    monkeypatch.setattr(ss, "checkout_status", lambda sid: "complete")  # paid, webhook not here yet
+    monkeypatch.setattr(ss, "checkout_state", lambda sid: ("complete", None))  # paid, webhook not here yet
     r = await client.post(f"/api/payments/jobs/{job['id']}/checkout")
     assert r.status_code == 409
     assert [c[0] for c in fake_stripe].count("checkout") == 1

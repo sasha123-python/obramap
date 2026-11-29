@@ -17,6 +17,20 @@ dbmod.configure_engine(settings.TEST_DATABASE_URL, poolclass=NullPool)
 from app.main import app  # noqa: E402
 
 
+def image_bytes(fmt="PNG", size=(8, 8), exif=None) -> bytes:
+    """A real, decodable image (uploads are re-encoded with Pillow, so header-only fakes are rejected)."""
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    kw = {"exif": exif} if exif is not None else {}
+    Image.new("RGB", size, (245, 166, 35)).save(buf, fmt, **kw)
+    return buf.getvalue()
+
+
+PNG = image_bytes()
+
+
 @pytest.fixture(scope="session", autouse=True)
 async def _schema():
     async with dbmod.engine.begin() as conn:

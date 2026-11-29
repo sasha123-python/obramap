@@ -6,6 +6,13 @@
       "runtimeExecutable": "D:\\ObraMap2.0\\backend\\.venv\\Scripts\\python.exe",
       "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "D:\\ObraMap2.0\\backend", "--port", "8000", "--reload", "--reload-dir", "D:\\ObraMap2.0\\backend\\app"],
       "port": 8000
+    },
+    {
+      "name": "obramap-e2e",
+      "runtimeExecutable": "D:\\ObraMap2.0\\backend\\.venv\\Scripts\\python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "D:\\ObraMap2.0\\backend", "--port", "8000"],
+      "env": { "ADMIN_EMAILS": "admin@demo.es" },
+      "port": 8000
     }
   ]
 }

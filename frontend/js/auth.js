@@ -1,6 +1,6 @@
 // Session state, auth modal (injected once on every page), Google popup, topbar actions.
 import { API_BASE, api } from "./api.js";
-import { $, busy, closeModal, esc, initials, openModal, toast, toastError } from "./ui.js";
+import { $, $$, busy, closeModal, esc, initials, openModal, toast, toastError } from "./ui.js";
 
 let user = null;
 const listeners = new Set();
@@ -37,6 +37,17 @@ export function openAuth(tab = "login") {
   ensureModal();
   switchTab(tab);
   openModal("authOverlay");
+  syncGoogleButtons();
+}
+
+// Google needs an OAuth client (and a real domain): ask the server once; if it is off, say so instead of a dead popup
+let googleOn;
+function syncGoogleButtons() {
+  googleOn ??= api.get("/config").then(c => c.google_login !== false).catch(() => true);
+  googleOn.then(on => {
+    for (const b of $$("#authOverlay [data-google]")) b.disabled = !on;
+    for (const n of $$("#authOverlay .google-off")) n.hidden = on;
+  });
 }
 
 function finish(u, msg) {
@@ -79,6 +90,7 @@ function ensureModal() {
         <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Entrar</button></div>
         <div class="auth-divider"><hr><span>o continuar con</span><hr></div>
         <button type="button" class="google-btn" data-google>${GOOGLE_SVG} Iniciar sesión con Google</button>
+        <p class="hint google-off" hidden>El acceso con Google aún no está disponible. Entra con tu email y contraseña.</p>
       </form>
       <form class="tab-pane" id="tReg" novalidate>
         <div class="fg"><label class="fl" for="rName">Nombre</label><input class="fi" id="rName" autocomplete="name" placeholder="Carlos Pérez" required></div>
@@ -92,6 +104,7 @@ function ensureModal() {
         <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Registrarme</button></div>
         <div class="auth-divider"><hr><span>o continuar con</span><hr></div>
         <button type="button" class="google-btn" data-google>${GOOGLE_SVG} Registrarme con Google</button>
+        <p class="hint google-off" hidden>El registro con Google aún no está disponible. Usa tu email y una contraseña.</p>
       </form>
     </div>
   </div>`);

@@ -1,0 +1,5 @@
+# Dev/E2E only (not installed in the production image, see Dockerfile).
+-r requirements.txt
+playwright>=1.49,<2
+pytest-playwright>=0.6,<1
+# after install: .\.venv\Scripts\python -m playwright install chromium

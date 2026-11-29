@@ -29,16 +29,16 @@ async def test_send_quote_emails_client(client):
 async def test_quote_rules(client):
     job, (p1, p2) = await setup_job_with_pros(client)
     await quote(p1, job["id"])
-    dup = await p1.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 100, "message": "otra vez aquí"})
+    dup = await p1.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 2500, "message": "otra vez aquí"})
     assert dup.status_code == 409
-    bad = await p2.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 49, "message": "casi gratis aqui"})
+    bad = await p2.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 1999, "message": "casi gratis aqui"})  # < 20 € minimum
     assert bad.status_code == 422
     # client cannot quote; contractor without profile cannot quote
     assert (await client.post(f"/api/jobs/{job['id']}/quotes",
-                              json={"price_cents": 100, "message": "soy cliente"})).status_code == 403
+                              json={"price_cents": 2500, "message": "soy cliente"})).status_code == 403
     async with new_client() as np:
         await make_user(np, email="np@test.es", role="contractor")
-        r = await np.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 100, "message": "sin perfil aun"})
+        r = await np.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 2500, "message": "sin perfil aun"})
         assert r.status_code == 409
     for c in (p1, p2):
         await c.aclose()
@@ -73,7 +73,7 @@ async def test_accept_one_rejects_others(client):
     # job no longer open: new quotes refused
     async with new_client() as p3:
         await make_pro(p3, email="p3@test.es")
-        r = await p3.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 500, "message": "tarde llego yo"})
+        r = await p3.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 2500, "message": "tarde llego yo"})
         assert r.status_code == 409
     for c in (p1, p2):
         await c.aclose()

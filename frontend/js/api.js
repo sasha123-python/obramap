@@ -9,8 +9,9 @@ function errorMessage(body, status) {
   const d = body && body.detail;
   if (typeof d === "string") return d;
   if (Array.isArray(d) && d.length) {
-    // pydantic validation error: "field: message"
-    return d.map(e => `${(e.loc || []).slice(-1)[0] ?? ""}: ${e.msg}`.replace(/^: /, "")).join(" · ");
+    // pydantic validation error: our own Spanish rule ("Value error, …") as is, otherwise "field: message"
+    return d.map(e => e.msg?.startsWith("Value error, ") ? e.msg.slice(13)
+      : `${(e.loc || []).slice(-1)[0] ?? ""}: ${e.msg}`.replace(/^: /, "")).join(" · ");
   }
   return status >= 500 ? "Error del servidor. Inténtalo de nuevo." : `Error ${status}`;
 }

@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, field_validator
 
-from app.schemas.job import CategoryStr, _Loc
+from app.schemas.job import CategoryStr, _Loc, clean_text
 
 
 class ProfileIn(_Loc):
@@ -17,6 +17,12 @@ class ProfileIn(_Loc):
     @classmethod
     def _uniq(cls, v):
         return list(dict.fromkeys(v))
+
+    @field_validator("headline", "bio", "base_address", "district")
+    @classmethod
+    def _clean(cls, v, info):
+        # no NUL/control chars (NUL also crashes PostgreSQL text); only the bio keeps line breaks
+        return clean_text(v, single_line=info.field_name != "bio") if v is not None else None
 
 
 class ContractorOut(BaseModel):

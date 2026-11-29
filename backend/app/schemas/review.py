@@ -1,11 +1,18 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.schemas.job import clean_text
 
 
 class ReviewIn(BaseModel):
     rating: int = Field(ge=1, le=5)
     comment: str = Field(default="", max_length=2000)
+
+    @field_validator("comment")
+    @classmethod
+    def _clean(cls, v: str) -> str:
+        return clean_text(v)
 
 
 class ReviewOut(BaseModel):

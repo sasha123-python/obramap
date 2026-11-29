@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Página no encontrada — ObraMap</title>
+  <meta name="theme-color" content="#0f0f0f">
+  <meta name="robots" content="noindex">
+  <!-- root paths: this page is served for any unknown URL, at any depth -->
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/components.css">
+</head>
+<body class="app">
+
+<header class="topbar">
+  <a class="logo" href="/">Obra<span>Map</span></a>
+</header>
+
+<main class="page" style="display:flex;flex-direction:column">
+  <section class="err-page">
+    <div>
+      <div class="err-code">404</div>
+      <h1 class="err-title">Esta página no existe</h1>
+      <p class="muted">Puede que el enlace esté mal escrito o que la página se haya movido. Vuelve al mapa para ver obras y profesionales en Barcelona.</p>
+      <div class="row">
+        <a class="btn btn-primary" href="/">🗺 Ir al mapa</a>
+        <a class="btn btn-ghost" href="/dashboard.html">📋 Mi panel</a>
+      </div>
+    </div>
+  </section>
+  <footer class="site-foot" data-site-footer></footer>
+</main>
+
+<script type="module" src="/js/ui.js"></script>
+</body>
+</html>

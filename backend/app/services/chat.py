@@ -7,6 +7,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+import stripe
 from fastapi import BackgroundTasks, WebSocket
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -91,7 +92,7 @@ async def payment_protected(db, job_id: int | None) -> bool:
     if not job_id:
         return False
     st = await db.scalar(select(Payment.status).where(Payment.job_id == job_id))
-    return st in (PaymentStatus.held, PaymentStatus.released)
+    return st in (PaymentStatus.held, PaymentStatus.released, PaymentStatus.disputed)
 
 
 def add_message(db, c: Conversation, **kw) -> Message:
@@ -234,18 +235,22 @@ async def run_reminders() -> int:
             to_deliver += await _system_to(db, q.job_id, q.contractor_id, text_)
             mails.append((q.job.owner.email, q.job.owner.name, q.job.title, text_))
             sent += 1
-        jobs = (await db.scalars(select(Job).join(Payment, Payment.job_id == Job.id).where(
-            Job.status == JobStatus.in_progress, Job.work_done_at.is_not(None),
-            Job.work_done_at < now - timedelta(hours=settings.REMIND_CONFIRM_HOURS),
-            Payment.status == PaymentStatus.held, Payment.transfer_id.is_(None), Payment.refund_id.is_(None)))).all()
-        for j in jobs:
-            if not await _claim(db, f"confirm:{j.id}"):
+        auto_after = timedelta(days=settings.AUTO_CONFIRM_DAYS)
+        auto_jobs = []
+        for j in await _awaiting_confirmation(db, now - timedelta(hours=settings.REMIND_CONFIRM_HOURS)):
+            age = now - j.work_done_at
+            if age >= auto_after:
+                auto_jobs.append(j.id)  # handled below, one locked transaction per job
                 continue
-            pro_id = await db.scalar(select(Quote.contractor_id).where(Quote.job_id == j.id,
-                                                                       Quote.status == QuoteStatus.accepted))
-            text_ = ("⏰ Recordatorio: el profesional marcó la obra como terminada. Confírmala para liberar "
-                     "el pago o escríbele si falta algo.")
-            to_deliver += await _system_to(db, j.id, pro_id, text_)
+            final = age >= timedelta(hours=settings.REMIND_CONFIRM_FINAL_HOURS)
+            if not await _claim(db, f"{'confirm2' if final else 'confirm'}:{j.id}"):
+                continue
+            days_left = max(1, -(-(auto_after - age) // timedelta(days=1)))  # ceil
+            when = "mañana" if days_left == 1 else f"dentro de {days_left} días"
+            text_ = (("⏰ Último recordatorio" if final else "⏰ Recordatorio")
+                     + ": el profesional marcó la obra como terminada. Confírmala para liberar el pago, o abre "
+                     f"una disputa si algo no está bien. Si no respondes, se confirmará automáticamente {when}.")
+            to_deliver += await _system_to(db, j.id, await _hired(db, j.id), text_)
             mails.append((j.owner.email, j.owner.name, j.title, text_))
             sent += 1
         await db.commit()
@@ -253,7 +258,64 @@ async def run_reminders() -> int:
         await deliver(mid)
     for args in mails:
         await asyncio.to_thread(notifications.reminder, *args)
+    for job_id in auto_jobs:
+        try:
+            sent += await auto_confirm(job_id)
+        except Exception:  # one broken job must not stop the others
+            log.exception("auto-confirm of job %s failed", job_id)
     return sent
+
+
+def _confirmable():
+    """Held money, work marked done, nothing in flight, no open in-app dispute (a bank chargeback
+    has status 'disputed', so it is excluded by the status)."""
+    return (Job.status == JobStatus.in_progress, Job.work_done_at.is_not(None),
+            Payment.status == PaymentStatus.held, Payment.transfer_id.is_(None), Payment.refund_id.is_(None),
+            Payment.charge_id.is_not(None),
+            or_(Payment.dispute_opened_at.is_(None), Payment.dispute_resolved_at.is_not(None)))
+
+
+async def _awaiting_confirmation(db, done_before: datetime) -> list[Job]:
+    return list((await db.scalars(select(Job).join(Payment, Payment.job_id == Job.id)
+                                  .where(*_confirmable(), Job.work_done_at < done_before))).all())
+
+
+async def _hired(db, job_id: int) -> int | None:
+    return await db.scalar(select(Quote.contractor_id).where(Quote.job_id == job_id,
+                                                             Quote.status == QuoteStatus.accepted))
+
+
+async def auto_confirm(job_id: int) -> int:
+    """AUTO_CONFIRM_DAYS after "done" without confirmation or dispute → transfer like a client confirm.
+    Idempotent: row locks + re-check (transfer_id set in the same commit) + the transfer's idempotency key.
+    A Stripe error is stored on the payment and retried on the next run. Returns 1 if a transfer started."""
+    from app.api.jobs import lock_job  # late import: api depends on this module
+    from app.api.payments import _locked_payment, contractor_ready, start_transfer
+
+    async with dbmod.SessionLocal() as db:
+        job = await lock_job(db, job_id)
+        p = await _locked_payment(db, job_id)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=settings.AUTO_CONFIRM_DAYS)
+        if not (p and await db.scalar(select(Job.id).join(Payment, Payment.job_id == Job.id)
+                                      .where(Job.id == job_id, *_confirmable(), Job.work_done_at < cutoff))):
+            return 0  # confirmed, disputed or cancelled meanwhile
+        prof = await contractor_ready(db, p.contractor_id)
+        if not prof:
+            p.transfer_error = "La cuenta de cobro del profesional no está activa. El dinero sigue reservado."
+            await db.commit()
+            return 0
+        try:
+            await start_transfer(db, p, prof)
+        except stripe.StripeError:
+            await db.commit()  # error + next idempotency attempt are kept; retried on the next run
+            return 0
+        ids = await _system_to(db, job.id, p.contractor_id,
+                               f"🤖 Han pasado {settings.AUTO_CONFIRM_DAYS} días sin respuesta del cliente: la obra "
+                               "se ha confirmado automáticamente. Transfiriendo el pago al profesional…")
+        await db.commit()
+    for mid in ids:
+        await deliver(mid)
+    return 1
 
 
 async def _system_to(db, job_id: int, contractor_id: int | None, text_: str) -> list[int]:

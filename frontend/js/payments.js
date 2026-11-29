@@ -6,6 +6,7 @@ import { esc, money, toast, toastError } from "./ui.js";
 const PAY_LABEL = {
   pending: "Pendiente de pago", held: "Pagado · reservado por ObraMap", released: "Transferido al profesional",
   refunded: "Reembolsado", failed: "Pago fallido", cancelled: "Pago cancelado",
+  disputed: "Disputa bancaria abierta",
 };
 
 /** Poll (max ~30 s) until the webhook moved the payment out of "pending". */
@@ -39,17 +40,26 @@ export function clientJobHtml(job, p) {
       body = "⏳ Transfiriendo el pago al profesional…";
     } else if (p.status === "held" && p.refunding) {
       body = "⏳ Reembolso en curso…";
+    } else if (p.status === "held" && p.dispute_open) {
+      body = "⚖️ Disputa abierta: el pago está congelado hasta que ObraMap la resuelva.";
     } else if (p.status === "held") {
       body = `Tienes ${money(p.amount_cents, true)} reservados. Confirma cuando el trabajo esté terminado.`;
+      if (p.auto_confirm_at) body += ` Si no respondes, se confirmará automáticamente el ${new Date(p.auto_confirm_at).toLocaleDateString("es-ES")}.`;
+      if (p.transfer_error) body += ` ${p.transfer_error}`;
       btns = `<button class="btn btn-primary btn-sm" data-pay-act="confirm" data-job="${job.id}">✅ Confirmar obra terminada</button>` +
-        cancel("Cancelar y reembolsar");
+        // after "done" the client cannot refund himself: a dispute freezes the money and ObraMap decides
+        (p.work_done ? `<button class="btn btn-danger btn-sm" data-pay-act="dispute" data-job="${job.id}">⚖️ Abrir disputa</button>`
+                     : cancel("Cancelar y reembolsar"));
+    } else if (p.status === "disputed") {
+      body = "Tu banco ha abierto una disputa sobre este pago. El dinero queda congelado hasta que se resuelva.";
     }
   } else if (job.status === "cancelled" && p?.status === "held") {
     body = p.refunding ? "⏳ Reembolso en curso…" : "El reembolso falló. El dinero sigue reservado: vuelve a intentarlo.";
     if (!p.refunding) btns = cancel("Reintentar reembolso");
   } else if (p) {
-    body = p.status === "released" ? `Pagado ${money(p.amount_cents, true)}.` :
-      p.status === "refunded" ? `Se devolvieron ${money(p.amount_cents, true)} a tu tarjeta.` : "";
+    body = p.status === "released" ? (p.refunding ? "⏳ Reembolso en curso…" : `Pagado ${money(p.amount_cents, true)}.`) :
+      p.status === "refunded" ? `Se devolvieron ${money(p.amount_cents, true)} a tu tarjeta.` :
+      p.status === "disputed" ? "Tu banco ha abierto una disputa sobre este pago. Stripe la está resolviendo." : "";
   }
   if (!body && !st) return "";
   return `<div class="contact-box" style="margin-top:14px"><div class="row" style="justify-content:space-between">
@@ -72,6 +82,14 @@ export async function clientAction(act, jobId, conversationId = null) {
       toast("¡Gracias! Transfiriendo el pago al profesional.", "success");
       return true;
     }
+    if (act === "dispute") {
+      const reason = prompt("¿Qué problema hay con la obra? ObraMap revisará el caso y decidirá sobre el pago.");
+      if (reason == null) return false;
+      if (reason.trim().length < 5) { toast("Describe el problema (mínimo 5 caracteres).", "error"); return false; }
+      await api.post(`/payments/jobs/${jobId}/dispute`, { reason: reason.trim() });
+      toast("Disputa abierta. El pago queda congelado.", "success");
+      return true;
+    }
     if (act === "cancel") {
       if (!confirm("¿Cancelar la obra o reintentar el reembolso? Si ya pagaste, te devolveremos el dinero.")) return false;
       await api.post(`/payments/jobs/${jobId}/cancel`);
@@ -87,7 +105,7 @@ export async function renderPayoutBox(el) {
   if (!el) return;
   try {
     const [st, pays] = await Promise.all([api.get("/payments/connect/status"), api.get("/payments/mine")]);
-    const mine = pays.filter(p => p.status === "released" || p.status === "held");
+    const mine = pays.filter(p => ["released", "held", "disputed"].includes(p.status));
     const total = mine.filter(p => p.status === "released").reduce((s, p) => s + p.payout_cents, 0);
     el.innerHTML = st.ready
       ? `<div class="row" style="justify-content:space-between"><div><span class="tag tag-st-open">✓ Cobros activos</span>

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.jobs import expire_stale, lock_job
 from app.core.db import get_db
 from app.core.deps import get_current_user, require_contractor
+from app.core.security import message_limiter
 from app.models.contractor_profile import ContractorProfile
 from app.models.job import Job, JobStatus
 from app.models.quote import Quote, QuoteStatus
@@ -61,6 +62,7 @@ async def submit_quote(db: AsyncSession, user: User, job_id: int, data: QuoteIn)
 @router.post("/jobs/{job_id}/quotes", response_model=QuoteOut, status_code=201)
 async def create_quote(job_id: int, data: QuoteIn, bg: BackgroundTasks,
                        user: User = Depends(require_contractor), db: AsyncSession = Depends(get_db)):
+    message_limiter.check(f"u{user.id}")  # same per-account limit as the chat proposal card
     q, prof = await submit_quote(db, user, job_id, data)
     await db.commit()
     q = await db.get(Quote, q.id, populate_existing=True)  # load job/owner eagerly (no lazy IO)

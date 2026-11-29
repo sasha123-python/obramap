@@ -4,6 +4,8 @@ Flow — "separate charges and transfers":
   2. funds stay in the platform balance (held)
   3. client confirms → Transfer(amount - fee, destination=connected account, source_transaction=charge)
   4. cancel before transfer → Refund(payment_intent)
+  5. refund after the transfer → TransferReversal first (with separate charges a refund never touches the
+     transfer and `reverse_transfer` only applies to destination charges), then Refund
 """
 import hashlib
 from functools import lru_cache
@@ -26,8 +28,12 @@ def client() -> stripe.StripeClient:
     return stripe.StripeClient(settings.STRIPE_SECRET_KEY)
 
 
+MIN_CHARGE_CENTS = 50  # Stripe minimum charge for EUR (docs.stripe.com/currencies#minimum-and-maximum-charge-amounts)
+
+
 def fee_for(amount_cents: int) -> int:
-    """Platform fee in whole cents, rounded half-up. Integer math only; always < amount."""
+    """Platform fee in whole cents: amount × PLATFORM_FEE_PERCENT / 100 rounded half-up
+    (3333 → 333, 55 → 6, 54 → 5). The contractor gets the rest. Integer math only; always < amount."""
     return min((amount_cents * settings.PLATFORM_FEE_PERCENT + 50) // 100, amount_cents - 1)
 
 
@@ -125,9 +131,17 @@ def charge_of(payment_intent_id: str) -> str | None:
     return ch.get("id") if isinstance(ch, dict) else ch
 
 
-def checkout_status(session_id: str) -> str:
-    """'open' | 'complete' | 'expired'"""
-    return client().v1.checkout.sessions.retrieve(session_id).status
+def intent_metadata(payment_intent_id: str) -> dict:
+    """Our metadata on a PaymentIntent (payment_id, job_id, env). Used when an event about the charge
+    (e.g. a chargeback) arrives before checkout.session.completed linked the intent to the payment."""
+    return client().v1.payment_intents.retrieve(payment_intent_id).to_dict().get("metadata") or {}
+
+
+def checkout_state(session_id: str) -> tuple[str, str | None]:
+    """(status, url): status is 'open' | 'complete' | 'expired'; the url only while the session is open.
+    A failed async payment also leaves the session 'complete'."""
+    s = client().v1.checkout.sessions.retrieve(session_id)
+    return s.status, (s.url if s.status == "open" else None)
 
 
 def expire_checkout(session_id: str) -> None:
@@ -137,7 +151,11 @@ def expire_checkout(session_id: str) -> None:
         pass  # already completed or expired
 
 
-def create_transfer(*, payment_id: int, job_id: int, amount_cents: int, destination: str, charge_id: str) -> str:
+def create_transfer(*, payment_id: int, job_id: int, amount_cents: int, destination: str, charge_id: str,
+                    attempt: int = 0) -> str:
+    """`attempt` > 0 only after a definitive Stripe error (that error is cached under the old key).
+    After a network error the outcome is unknown: the caller keeps the attempt, so Stripe dedupes."""
+    key = f"{env_tag()}-transfer-{payment_id}" + (f"-r{attempt}" if attempt else "")
     t = client().v1.transfers.create({
         "amount": amount_cents,
         "currency": settings.CURRENCY,
@@ -145,8 +163,17 @@ def create_transfer(*, payment_id: int, job_id: int, amount_cents: int, destinat
         "transfer_group": transfer_group(job_id),
         "source_transaction": charge_id,  # runs once the charge funds are available
         "metadata": {"payment_id": str(payment_id), "job_id": str(job_id), "env": env_tag()},
-    }, {"idempotency_key": f"{env_tag()}-transfer-{payment_id}"})
+    }, {"idempotency_key": key})
     return t.id
+
+
+def reverse_transfer(*, payment_id: int, transfer_id: str) -> str:
+    """Full reversal: money back from the contractor's balance to the platform (fails if they already
+    paid it out and have no balance — the caller reports the Stripe error)."""
+    r = client().v1.transfers.reversals.create(transfer_id, {
+        "metadata": {"payment_id": str(payment_id), "env": env_tag()},
+    }, {"idempotency_key": f"{env_tag()}-reversal-{transfer_id}"})
+    return r.id
 
 
 def create_refund(*, payment_id: int, payment_intent_id: str, attempt: str = "1") -> str:

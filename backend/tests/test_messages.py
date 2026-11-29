@@ -14,7 +14,7 @@ from tests.conftest import job_body, make_job, make_pro, make_user, profile_body
 from tests.test_jobs import new_client
 from tests.test_payments import fake_stripe, send_event  # noqa: F401  (autouse: Stripe is mocked here too)
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
+from tests.conftest import PNG  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -127,7 +127,8 @@ async def test_photo_type_and_size(client):
     r = await client.post(f"/api/conversations/{cid}/photos", files={"file": ("x.png", PNG)}, data={"text": "Mira"})
     assert r.status_code == 201 and r.json()["kind"] == "photo"
     url = r.json()["photo_url"]
-    assert (await pro.get(url)).content == PNG
+    got = (await pro.get(url)).content
+    assert got.startswith(b"\x89PNG\r\n\x1a\n") and len(got) > 20  # re-encoded copy, still a PNG
     eve = new_client()
     await make_user(eve, email="eve@test.es", name="Eve")
     assert (await eve.get(url)).status_code == 404
@@ -210,7 +211,7 @@ async def test_quote_card_reject_then_reoffer(client):
     pro, me, job = await setup_pair(client)
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"], text="Presupuesto?"))["id"]
     assert (await client.post(f"/api/conversations/{cid}/quote",
-                              json={"price_cents": 1000, "message": "No soy pro pero..."})).status_code == 403
+                              json={"price_cents": 100000, "message": "No soy pro pero..."})).status_code == 403
     card = (await pro.post(f"/api/conversations/{cid}/quote",
                            json={"price_cents": 180000, "days": 5, "message": "Incluye material y limpieza"})).json()
     assert card["kind"] == "quote" and card["quote"]["price_cents"] == 180000 and card["quote"]["status"] == "pending"

@@ -1,4 +1,5 @@
 """Email + password auth: register, login (lockout after N fails), logout, me."""
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -25,8 +26,8 @@ _INVALID = HTTPException(status.HTTP_401_UNAUTHORIZED, "Email o contraseña inco
 async def register(data: RegisterIn, response: Response, db: AsyncSession = Depends(get_db)):
     if await db.scalar(select(User.id).where(User.email == data.email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe una cuenta con este email")
-    user = User(email=data.email, name=data.name.strip(), role=Role(data.role),
-                password_hash=hash_password(data.password))
+    user = User(email=data.email, name=data.name, role=Role(data.role),
+                password_hash=await asyncio.to_thread(hash_password, data.password))
     db.add(user)
     await db.commit()
     set_auth_cookie(response, user.id, user.role.value)
@@ -35,14 +36,16 @@ async def register(data: RegisterIn, response: Response, db: AsyncSession = Depe
 
 @router.post("/login", response_model=UserOut, dependencies=[Depends(login_limiter)])
 async def login(data: LoginIn, response: Response, db: AsyncSession = Depends(get_db)):
-    user = await db.scalar(select(User).where(User.email == data.email))
+    # row lock: parallel wrong passwords must not lose increments of failed_logins (lockout bypass)
+    user = await db.scalar(select(User).where(User.email == data.email).with_for_update())
     now = datetime.now(timezone.utc)
 
     if user and user.locked_until and user.locked_until > now:
         raise HTTPException(status.HTTP_423_LOCKED,
                             "Cuenta bloqueada temporalmente por intentos fallidos. Inténtalo más tarde.")
 
-    ok = verify_password(data.password, user.password_hash if user else None)
+    # argon2 is CPU-heavy: off the event loop, so a login flood does not freeze chat and the rest of the API
+    ok = await asyncio.to_thread(verify_password, data.password, user.password_hash if user else None)
     if not user or not user.is_active:
         raise _INVALID
     if not ok:

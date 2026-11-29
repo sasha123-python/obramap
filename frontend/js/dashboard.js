@@ -5,7 +5,7 @@ import { getUser, loadMe, onAuthChange, openAuth } from "./auth.js";
 import * as payments from "./payments.js";
 import { acceptQuote, quoteTag, quotesHtml, withdrawQuote } from "./quotes.js";
 import * as reviews from "./reviews.js";
-import { $, STATUS_LABEL, busy, cat, esc, fmtDate, hideLoading, money, toast, toastError } from "./ui.js";
+import { $, STATUS_LABEL, busy, cat, errorState, esc, fmtDate, hideLoading, money, toast, toastError } from "./ui.js";
 
 const ext = { payments, reviews };
 
@@ -40,7 +40,7 @@ async function render() {
   try {
     if (u.role === "client") await renderClient();
     else await renderPro();
-  } catch (e) { toastError(e); }
+  } catch (e) { errorState($("#dashBody"), e, render); }
 }
 
 // ── client ──
@@ -81,8 +81,8 @@ function jobHtml(j, pay) {
         <div class="card-title" style="font-size:16px">${esc(j.title)}</div>
         <div class="muted" style="font-size:12px;margin-top:4px">${esc(j.address)} · publicada el ${fmtDate(j.created_at)}</div>
       </div>
-      <div style="text-align:right"><div class="card-price" style="font-size:16px">${money(j.budget_cents)}</div>
-        <button class="btn btn-ghost btn-sm" style="margin-top:8px" data-toggle="${j.id}">💬 Presupuestos${j.quotes_count ? ` (${j.quotes_count})` : ""}</button></div>
+      <div class="job-side"><div class="card-price" style="font-size:16px">${money(j.budget_cents)}</div>
+        <button class="btn btn-ghost btn-sm" data-toggle="${j.id}">💬 Presupuestos${j.quotes_count ? ` (${j.quotes_count})` : ""}</button></div>
     </div>
     ${ext.payments ? ext.payments.clientJobHtml(j, pay) : ""}
     ${ext.reviews && j.status === "completed" ? ext.reviews.reviewSlotHtml(j) : ""}

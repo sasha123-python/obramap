@@ -39,7 +39,11 @@ class Settings(BaseSettings):
     STRIPE_WEBHOOK_SECRET: str = ""
     STRIPE_CONNECT_WEBHOOK_SECRET: str = ""  # only if Connect events use a separate endpoint
     PLATFORM_FEE_PERCENT: int = Field(default=10, ge=0, le=50)
+    # smallest proposal / payment: with 10 % the fee (2,00 €) always covers Stripe's card fee (~1,5 % + 0,25 €)
+    MIN_PAYMENT_CENTS: int = Field(default=2000, ge=50)  # never below Stripe's own 0,50 € minimum
     CURRENCY: str = "eur"
+    # who may resolve disputes (GET /api/payments/admin/disputes); comma-separated, compared lowercase
+    ADMIN_EMAILS: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
@@ -60,6 +64,8 @@ class Settings(BaseSettings):
     # messenger
     REMIND_QUOTE_HOURS: int = 48       # pending proposal → reminder to the client
     REMIND_CONFIRM_HOURS: int = 72     # work marked done but not confirmed → reminder
+    REMIND_CONFIRM_FINAL_HOURS: int = 144  # second reminder ("se confirmará automáticamente mañana")
+    AUTO_CONFIRM_DAYS: int = 7         # no confirmation and no dispute → auto-confirm + transfer
     REMINDER_EVERY_S: int = 600
     RUN_REMINDERS: bool = True  # false in the web container: a separate worker runs the loop
     RESPONSE_STATS_MIN_THREADS: int = 1  # chats needed before "suele responder en…" is shown
@@ -73,10 +79,27 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS must list explicit origins, '*' is not allowed")
         return v
 
+    @field_validator("ADMIN_EMAILS", mode="before")
+    @classmethod
+    def _split_admins(cls, v):
+        if isinstance(v, str):
+            v = v.split(",")
+        return [e.strip().lower() for e in v if e.strip()]
+
+    @field_validator("JWT_ALGORITHM")
+    @classmethod
+    def _hmac_only(cls, v: str) -> str:
+        # the secret is a shared key: only HMAC algorithms make sense (never "none" or an asymmetric alg)
+        if v not in ("HS256", "HS384", "HS512"):
+            raise ValueError("JWT_ALGORITHM must be HS256, HS384 or HS512")
+        return v
+
     @model_validator(mode="after")
     def _strong_secret(self):
         if not self.DEBUG and (len(self.JWT_SECRET) < 32 or self.JWT_SECRET == "change-me"):
             raise ValueError("JWT_SECRET must be at least 32 chars outside DEBUG")
+        if self.PUBLIC_URL.startswith("https://"):
+            self.COOKIE_SECURE = True  # a site served over HTTPS never sends the session over plain HTTP
         return self
 
     @property

@@ -43,10 +43,10 @@ class JobCreate(_Loc):
     district: str | None = Field(default=None, max_length=80)
     contact_phone: str | None = Field(default=None, max_length=30, pattern=r"^[0-9+ ()-]*$")
 
-    @field_validator("title", "description", "address")
+    @field_validator("title", "description", "address", "district")
     @classmethod
-    def _strip(cls, v: str, info) -> str:
-        return clean_text(v, single_line=info.field_name != "description")
+    def _strip(cls, v: str | None, info) -> str | None:
+        return clean_text(v, single_line=info.field_name != "description") if v is not None else None
 
 
 class JobUpdate(BaseModel):
@@ -65,7 +65,7 @@ class JobUpdate(BaseModel):
         for f in ("title", "description", "category", "address"):
             if f in self.model_fields_set and getattr(self, f) is None:
                 raise ValueError(f"{f} no puede ser null")
-        for f in ("title", "description", "address"):
+        for f in ("title", "description", "address", "district"):
             if getattr(self, f) is not None:
                 setattr(self, f, clean_text(getattr(self, f), single_line=f != "description"))
         if (self.lat is None) != (self.lng is None):

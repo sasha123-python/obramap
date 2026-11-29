@@ -13,13 +13,13 @@ from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.contractors import MAX_BYTES, _ext
+from app.api.contractors import MAX_BYTES, clean_image
 from app.api.quotes import submit_quote
 from app.core import db as dbmod
 from app.core.config import CHAT_UPLOAD_DIR, settings
 from app.core.db import get_db
 from app.core.deps import get_current_user
-from app.core.security import chat_start_limiter, decode_token, message_limiter
+from app.core.security import chat_start_limiter, decode_token, message_limiter, upload_limiter
 from app.models.contractor_profile import ContractorProfile
 from app.models.conversation import ChatReport, Conversation, Message, MessageKind, RequestStatus
 from app.models.job import Job, JobStatus
@@ -157,7 +157,9 @@ async def _detail(db: AsyncSession, c: Conversation, user: User) -> Conversation
         hired=hired, quote_id=q.id if q else None, quote_status=q.status.value if q else None,
         can_quote=role == "contractor" and job_open and c.blocked_by is None and c.request_status != RequestStatus.declined
                   and (q is None or q.status in (QuoteStatus.withdrawn, QuoteStatus.rejected)),
-        protected=bool(pay and hired and pay.status in (PaymentStatus.held, PaymentStatus.released)),
+        protected=bool(pay and hired and pay.status in (PaymentStatus.held, PaymentStatus.released,
+                                                                PaymentStatus.disputed)),
+        dispute_open=bool(pay and hired and pay.dispute_open),
     )
 
 
@@ -323,12 +325,11 @@ async def send_photo(conv_id: int, file: UploadFile, bg: BackgroundTasks, text: 
     c = await _load(db, conv_id, user, lock=True)
     _check_can_write(c)
     message_limiter.check(f"u{user.id}")
+    upload_limiter.check(f"u{user.id}")
     data = await file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "La foto supera 5 MB")
-    ext = _ext(data[:12])  # real file signature, never the browser's content-type
-    if not ext:
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Solo JPG, PNG o WEBP")
+    data, ext = await clean_image(data)  # decoded + re-encoded, never the browser's content-type
     name = f"c{c.id}_{secrets.token_hex(12)}{ext}"
     CHAT_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     (CHAT_UPLOAD_DIR / name).write_bytes(data)

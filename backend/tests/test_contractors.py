@@ -4,7 +4,7 @@ from app.models.contractor_profile import ContractorProfile
 from tests.conftest import BADALONA, BARCELONETA, SAGRADA, make_pro, make_user, profile_body
 from tests.test_jobs import new_client
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+from tests.conftest import PNG  # noqa: E402
 
 
 async def test_session_endpoint(client):

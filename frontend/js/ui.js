@@ -101,6 +101,47 @@ export function categoryOptions(selected = "") {
     .map(([k, c]) => `<option value="${k}"${k === selected ? " selected" : ""}>${c.emoji} ${c.label}</option>`).join("");
 }
 
+// ── Site footer: legal links, one list for every page. Pages mark the slot with
+// <footer class="site-foot" data-site-footer></footer>; root paths because 404.html is served at any depth.
+export const LEGAL_LINKS = [
+  ["/aviso-legal.html", "Aviso legal"],
+  ["/privacidad.html", "Privacidad"],
+  ["/cookies.html", "Cookies"],
+  ["/terminos.html", "Términos"],
+];
+function renderFooters() {
+  for (const el of $$("[data-site-footer]")) {
+    el.innerHTML = `<span>© ${new Date().getFullYear()} ObraMap</span>` +
+      LEGAL_LINKS.map(([href, label]) => `<a href="${href}">${label}</a>`).join("");
+  }
+}
+// ── Cookie notice: ObraMap only sets technical cookies (LSSI-CE 22.2 → no consent needed), so this is a
+// one-time informational note, not a consent wall. The "seen" flag is a per-browser convenience.
+const COOKIE_FLAG = "obramap_cookies_ok";
+function showCookieNote() {
+  try { if (localStorage.getItem(COOKIE_FLAG)) return; } catch { return; }
+  const el = document.createElement("div");
+  el.className = "cookie-note"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Aviso de cookies");
+  el.innerHTML = `<span>Solo usamos cookies técnicas para mantener tu sesión. Sin publicidad ni analítica.
+    <a href="/cookies.html">Más información</a></span><button class="btn btn-primary btn-sm" type="button">Entendido</button>`;
+  el.querySelector("button").addEventListener("click", () => {
+    try { localStorage.setItem(COOKIE_FLAG, "1"); } catch { /* private mode: just hide it */ }
+    el.remove();
+  });
+  document.body.append(el);
+}
+function initChrome() { renderFooters(); showCookieNote(); }
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initChrome);
+else initChrome();
+
+/** Broken state inside a block: what failed + a retry button (instead of an endless spinner or a blank list). */
+export function errorState(el, err, retry) {
+  el.innerHTML = `<div class="empty"><div class="empty-icon">⚠️</div>
+    <div class="empty-txt">No se pudo cargar. ${esc(err?.message || "")}</div>
+    <button class="btn btn-ghost btn-sm" type="button" style="margin-top:12px">↻ Reintentar</button></div>`;
+  el.querySelector("button").addEventListener("click", (e) => busy(e.currentTarget, retry));
+}
+
 export function hideLoading() {
   const el = $("#loading");
   if (!el) return;

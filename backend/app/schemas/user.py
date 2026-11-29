@@ -12,11 +12,26 @@ class _EmailNorm(BaseModel):
         return v.strip().lower()
 
 
+def _clean_name(v):
+    from app.schemas.job import clean_text
+    if v is None:
+        return v
+    v = clean_text(v, single_line=True)  # no NUL/control chars (NUL also crashes PostgreSQL text)
+    if len(v) < 2:
+        raise ValueError("El nombre es demasiado corto")
+    return v
+
+
 class RegisterIn(_EmailNorm):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     name: str = Field(min_length=2, max_length=80)
     role: RoleStr = "client"
+
+    @field_validator("name")
+    @classmethod
+    def _clean_name_field(cls, v):
+        return _clean_name(v)
 
 
 class LoginIn(_EmailNorm):
@@ -28,6 +43,11 @@ class UserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=80)
     phone: str | None = Field(default=None, max_length=30, pattern=r"^[0-9+ ()-]*$")
     role: RoleStr | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _clean_name_field(cls, v):
+        return _clean_name(v)
 
     @model_validator(mode="after")
     def _no_null(self):

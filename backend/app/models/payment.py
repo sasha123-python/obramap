@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, func
+from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, TimestampMixin
@@ -14,6 +14,7 @@ class PaymentStatus(str, enum.Enum):
     refunded = "refunded"    # refunded to the client (job cancelled)
     failed = "failed"        # async payment failed
     cancelled = "cancelled"  # checkout expired / abandoned
+    disputed = "disputed"    # bank chargeback open (charge.dispute.created): no transfer until Stripe closes it
 
 
 class Payment(TimestampMixin, Base):
@@ -35,6 +36,18 @@ class Payment(TimestampMixin, Base):
     charge_id: Mapped[str | None] = mapped_column(String(255))
     transfer_id: Mapped[str | None] = mapped_column(String(255))
     refund_id: Mapped[str | None] = mapped_column(String(255))
+    # transfer retries: a definitive Stripe error is cached under its idempotency key → next try uses a new one
+    transfer_attempt: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    transfer_error: Mapped[str | None] = mapped_column(String(255))  # last failed transfer (shown to the client)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # transfer.created received
+    # in-app dispute ("Abrir disputa"): freezes confirm/cancel/auto-confirm until an admin resolves it
+    dispute_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dispute_reason: Mapped[str | None] = mapped_column(Text)
+    dispute_resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dispute_resolution: Mapped[str | None] = mapped_column(String(20))  # refund | release
+    # bank chargeback (Stripe Dispute object)
+    stripe_dispute_id: Mapped[str | None] = mapped_column(String(255))
+    stripe_dispute_status: Mapped[str | None] = mapped_column(String(40))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now())
 
@@ -43,6 +56,10 @@ class Payment(TimestampMixin, Base):
     @property
     def payout_cents(self) -> int:
         return self.amount_cents - self.fee_cents
+
+    @property
+    def dispute_open(self) -> bool:
+        return self.dispute_opened_at is not None and self.dispute_resolved_at is None
 
     __table_args__ = (
         CheckConstraint("amount_cents > 0", name="amount_positive"),

@@ -6,6 +6,7 @@
   <title>ObraMap Barcelona — obras y profesionales en el mapa</title>
   <meta name="description" content="Publica tu obra en Barcelona y recibe presupuestos de profesionales cercanos.">
   <meta name="theme-color" content="#0f0f0f">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
@@ -57,6 +58,7 @@
     <div class="jobs-list" id="list" aria-live="polite">
       <div class="empty"><div class="empty-icon">🔍</div><div class="empty-txt">Cargando…</div></div>
     </div>
+    <footer class="site-foot" data-site-footer></footer>
   </aside>
 
   <div id="map" role="application" aria-label="Mapa de Barcelona"></div>
@@ -91,7 +93,7 @@
   <form class="modal" id="quoteForm" novalidate>
     <div class="modal-title">Enviar <span>presupuesto</span></div>
     <p class="muted" id="quoteJobTitle" style="margin-bottom:18px"></p>
-    <div class="fg"><label class="fl" for="qPrice">Precio total (€)</label><input class="fi" type="number" id="qPrice" min="1" step="0.01" required></div>
+    <div class="fg"><label class="fl" for="qPrice">Precio total (€)</label><input class="fi" type="number" id="qPrice" min="20" step="0.01" required><div class="hint">Mínimo 20 €</div></div>
     <div class="fg"><label class="fl" for="qDays">Plazo estimado (días)</label><input class="fi" type="number" id="qDays" min="1" max="365" placeholder="7"></div>
     <div class="fg"><label class="fl" for="qMsg">Mensaje</label><textarea class="fi" id="qMsg" rows="4" maxlength="2000" placeholder="Preséntate y explica qué incluye tu precio…" required></textarea></div>
     <div class="mf">

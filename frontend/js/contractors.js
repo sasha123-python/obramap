@@ -4,14 +4,14 @@ import { api, ApiError } from "./api.js";
 import { getUser, loadMe, onAuthChange } from "./auth.js";
 import { addTiles } from "./map.js";
 import {
-  $, CATEGORIES, attachAddressAutocomplete, busy, cat, esc, hideLoading, initials, money, stars,
+  $, CATEGORIES, attachAddressAutocomplete, busy, cat, errorState, esc, hideLoading, initials, money, stars,
   toCents, toast, toastError,
 } from "./ui.js";
 
 const catTags = (list) => list.map(k => `<span class="tag tag-cat">${cat(k).emoji} ${cat(k).label}</span>`).join("");
-// "Escribir al maestro": handled by inbox.js (login first if needed). Hidden for contractors.
+// "Escribir al profesional": handled by inbox.js (login first if needed). Hidden for contractors.
 const writeBtn = (p, cls = "btn-ghost btn-sm") => getUser()?.role === "contractor" ? ""
-  : `<button class="btn ${cls}" data-chat-pro="${p.id}">💬 Escribir al maestro</button>`;
+  : `<button class="btn ${cls}" data-chat-pro="${p.id}">💬 Escribir al profesional</button>`;
 const fast = (p) => p.response_hours != null && p.response_hours <= 4 ? `<span class="tag tag-fast">⚡ Responde rápido</span>` : "";
 const replyTags = (p) => [
   p.response_hours != null && `<span class="tag tag-meta">⏱ Suele responder en ${p.response_hours < 1 ? "< 1 h" : `${Math.round(p.response_hours)} h`}</span>`,
@@ -78,7 +78,7 @@ export async function initContractorPage() {
     try {
       profile = own ? await api.get("/contractors/me") : id ? await api.get(`/contractors/${id}`) : null;
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 404)) return toastError(e);
+      if (!(e instanceof ApiError && e.status === 404)) return errorState($("#content"), e, render);
     }
     if (!profile && !own) {
       $("#content").innerHTML = `<div class="empty"><div class="empty-icon">👷</div><div class="empty-txt">Este profesional no existe o aún no ha creado su perfil.</div></div>`;

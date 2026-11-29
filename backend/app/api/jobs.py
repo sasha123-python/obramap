@@ -93,8 +93,10 @@ async def list_jobs(
     if max_budget is not None:
         stmt = stmt.where(Job.budget_cents <= max_budget)
     if q:
-        like = f"%{q.strip()}%"
-        stmt = stmt.where(Job.title.ilike(like) | Job.description.ilike(like))
+        # % and _ from the user are literal characters, not LIKE wildcards
+        term = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{term}%"
+        stmt = stmt.where(Job.title.ilike(like, escape="\\") | Job.description.ilike(like, escape="\\"))
     rows = (await db.execute(stmt.limit(limit))).all()
     return [_out(*r) for r in rows]
 

@@ -40,8 +40,10 @@ async def create_review(job_id: int, data: ReviewIn, user: User = Depends(get_cu
     if job.status != JobStatus.completed:
         raise HTTPException(status.HTTP_409_CONFLICT, "Podrás valorar cuando la obra esté completada")
     q = await db.scalar(select(Quote).where(Quote.job_id == job.id, Quote.status == QuoteStatus.accepted))
+    if not q:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esta obra no tiene un profesional contratado")
     r = Review(job_id=job.id, client_id=user.id, contractor_id=q.contractor_id,
-               rating=data.rating, comment=data.comment.strip())
+               rating=data.rating, comment=data.comment)
     db.add(r)
     try:
         await db.flush()

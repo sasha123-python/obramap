@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.job import clean_text
+from app.schemas.quote import check_min_price
 
 MAX_TEXT = 2000
 
@@ -131,6 +132,7 @@ class ConversationDetail(ConversationOut):
     quote_status: str | None
     can_quote: bool
     protected: bool             # paid inside ObraMap → no contact warning
+    dispute_open: bool = False  # client opened an in-app dispute → deal frozen until an admin decides
 
 
 class UnreadOut(BaseModel):
@@ -166,9 +168,11 @@ class RepliesOut(BaseModel):
 
 class TemplateIn(BaseModel):
     title: str = Field(min_length=2, max_length=80)
-    price_cents: int = Field(ge=50, le=100_000_000)
+    price_cents: int = Field(le=100_000_000)  # ≥ settings.MIN_PAYMENT_CENTS, see check_min_price
     days: int | None = Field(default=None, ge=1, le=365)
     message: str = Field(min_length=10, max_length=2000)
+
+    _min_price = field_validator("price_cents")(check_min_price)
 
     @field_validator("title", "message")
     @classmethod
@@ -176,8 +180,12 @@ class TemplateIn(BaseModel):
         return clean_text(v)
 
 
-class TemplateOut(TemplateIn):
+class TemplateOut(BaseModel):  # not TemplateIn: old templates under the current minimum must still list
     id: int
+    title: str
+    price_cents: int
+    days: int | None
+    message: str
 
 
 class AutoReplyIO(BaseModel):
@@ -216,7 +224,7 @@ class InfoAnswerIn(BaseModel):
     elevator: bool | None = None
     access: str | None = Field(default=None, max_length=300)
     dates: str | None = Field(default=None, max_length=200)
-    budget_cents: int | None = Field(default=None, ge=0)
+    budget_cents: int | None = Field(default=None, ge=0, le=100_000_000)  # same cap as JobCreate
     note: str | None = Field(default=None, max_length=1000)
 
     @field_validator("access", "dates", "note")

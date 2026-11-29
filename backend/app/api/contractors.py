@@ -1,14 +1,18 @@
 """Contractor profiles: upsert own profile, work photos, search on map/list (category, radius, rating)."""
+import asyncio
+import io
 import secrets
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from PIL import Image, ImageOps
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import UPLOAD_DIR
 from app.core.db import get_db
 from app.core.deps import require_contractor
+from app.core.security import upload_limiter
 from app.models.contractor_profile import ContractorProfile as CP
 from app.models.job import Category
 from app.models.user import Role, User
@@ -20,16 +24,34 @@ router = APIRouter(prefix="/contractors", tags=["contractors"])
 _LAT, _LNG = geo.lat_lng_cols(CP.base_location)
 
 MAX_PHOTOS, MAX_BYTES = 8, 5 * 1024 * 1024
-_MAGIC = {b"\xff\xd8\xff": ".jpg", b"\x89PNG\r\n\x1a\n": ".png"}
+MAX_PIXELS = 40_000_000  # ~8000×5000; a small file decoding to more is a decompression bomb
+_FORMATS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
 
 
-def _ext(head: bytes) -> str | None:
-    for sig, ext in _MAGIC.items():
-        if head.startswith(sig):
-            return ext
-    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
-        return ".webp"
-    return None
+def _reencode(data: bytes) -> tuple[bytes, str] | None:
+    """Decode the upload with Pillow and save a fresh copy: drops EXIF (GPS, camera) and anything hidden
+    after a valid header (HTML/JS polyglots). The format comes from the decoded image, never the browser."""
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            fmt = im.format
+            if fmt not in _FORMATS or im.width * im.height > MAX_PIXELS:
+                return None
+            im = ImageOps.exif_transpose(im)  # keep the photo upright once the orientation tag is gone
+            if fmt == "JPEG" and im.mode not in ("RGB", "L"):
+                im = im.convert("RGB")
+            out = io.BytesIO()
+            im.save(out, fmt, **({"quality": 85, "optimize": True} if fmt == "JPEG" else {}))
+            return out.getvalue(), _FORMATS[fmt]
+    except (OSError, ValueError, Image.DecompressionBombError, SyntaxError):
+        return None
+
+
+async def clean_image(data: bytes) -> tuple[bytes, str]:
+    """Shared by profile and chat photos. CPU-bound → worker thread, the event loop keeps serving."""
+    res = await asyncio.to_thread(_reencode, data)
+    if not res:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Solo fotos JPG, PNG o WEBP")
+    return res
 
 
 def _out(p: CP, lat: float, lng: float, dist_m: float | None = None, me=False, stats: dict | None = None):
@@ -132,12 +154,11 @@ async def add_photo(file: UploadFile, user: User = Depends(require_contractor),
     p, _, _ = await _load(db, user.id)
     if len(p.photos) >= MAX_PHOTOS:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Máximo {MAX_PHOTOS} fotos")
+    upload_limiter.check(f"u{user.id}")  # add/delete loops cannot hammer the disk
     data = await file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "La foto supera 5 MB")
-    ext = _ext(data[:12])
-    if not ext:
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Solo JPG, PNG o WEBP")
+    data, ext = await clean_image(data)
     name = f"{user.id}_{secrets.token_hex(8)}{ext}"
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     (UPLOAD_DIR / name).write_bytes(data)
