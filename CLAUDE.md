@@ -73,7 +73,7 @@ ObraMap2.0/
 ## Сервер (продакшн)
 - Сайт: https://165.22.27.210.sslip.io, DigitalOcean droplet (Ubuntu 24.04, 2 GB, FRA1). AWS / Lightsail / Oracle не використовуємо.
 - Вхід: `ssh obramap` (тільки ключ). Код у `/opt/obramap`, секрети в `/opt/obramap/.env` (600). Ключі й паролі в чат і логи не виводити, максимум перші 8 символів.
-- Працює: реєстрація, карта, роботи, майстри, месенджер (wss), пропозиції, Stripe Connect + Checkout + вебхуки + повернення (test mode). Не працює: пошта (DO блокує SMTP), Google-вхід (немає домену). Решта — `TODO.md`.
+- Працює: реєстрація з підтвердженням email (лист через Brevo API), карта, роботи, майстри, месенджер (wss), пропозиції, Stripe Connect + Checkout + вебхуки + повернення (test mode), «Mi cuenta» (зміна email, експорт, видалення), адмін-сторінка спорів `/admin.html` (тільки `ADMIN_EMAILS` з підтвердженим email). Не працює: SMTP (DO блокує, тому Brevo), Google-вхід (немає домену). Решта — `TODO.md`.
 - Деплой: `git push prod master`, потім `ssh obramap /opt/obramap/deploy/deploy.sh` (git pull → build → alembic → restart → /api/health). Зміни на сервері — тільки після мого «так».
 - Відновити базу: `ssh obramap /opt/obramap/deploy/backup.sh restore /var/backups/obramap/db-….dump` (щоденний бекап о 03:30 UTC, 7 останніх).
 - Логи: `ssh obramap "cd /opt/obramap && docker compose -f docker-compose.prod.yml logs --tail 200 api"` (також worker, caddy, db).
