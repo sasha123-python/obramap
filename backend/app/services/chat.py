@@ -149,8 +149,8 @@ async def deliver(message_id: int) -> None:
         if m.sender_id is None or m.is_auto:
             return  # system events have their own emails; auto-replies answer someone who is online
         to = other_id(c, m.sender_id)
-        if hub.online(to):
-            return
+        if hub.online(to) or not (c.client if to == c.client_id else c.contractor).notify_messages:
+            return  # online, or switched new-message emails off in «Mi cuenta»
         col = Conversation.client_emailed_at if to == c.client_id else Conversation.contractor_emailed_at
         now = datetime.now(timezone.utc)
         won = await db.scalar(update(Conversation).where(Conversation.id == c.id,
@@ -249,7 +249,8 @@ async def run_reminders() -> int:
             text_ = (f"⏰ Recordatorio: la propuesta de {q.contractor.name} ({notifications.eur(q.price_cents)}) "
                      "sigue pendiente. Acéptala o recházala para que sepa a qué atenerse.")
             to_deliver += await _system_to(db, q.job_id, q.contractor_id, text_)
-            mails.append((q.job.owner.email, q.job.owner.name, q.job.title, text_))
+            if q.job.owner.notify_reminders:  # «Mi cuenta» → Recordatorios
+                mails.append((q.job.owner.email, q.job.owner.name, q.job.title, text_))
             sent += 1
         auto_after = timedelta(days=settings.AUTO_CONFIRM_DAYS)
         auto_jobs = []
@@ -267,7 +268,8 @@ async def run_reminders() -> int:
                      + ": el profesional marcó la obra como terminada. Confírmala para liberar el pago, o abre "
                      f"una disputa si algo no está bien. Si no respondes, se confirmará automáticamente {when}.")
             to_deliver += await _system_to(db, j.id, await _hired(db, j.id), text_)
-            mails.append((j.owner.email, j.owner.name, j.title, text_))
+            if j.owner.notify_reminders:
+                mails.append((j.owner.email, j.owner.name, j.title, text_))
             sent += 1
         await db.commit()
     for mid in to_deliver:

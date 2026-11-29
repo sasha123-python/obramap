@@ -1,7 +1,7 @@
 """Application settings. `.env` is resolved from the project root, never from CWD."""
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -46,14 +46,19 @@ class Settings(BaseSettings):
     # who may resolve disputes (GET /api/payments/admin/disputes); comma-separated, compared lowercase
     ADMIN_EMAILS: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
+    # mail: "brevo" (HTTPS API, production) or "smtp" (Gmail, local dev)
+    EMAIL_PROVIDER: Literal["smtp", "brevo"] = "smtp"
+    BREVO_API_KEY: str = ""
+    EMAIL_TIMEOUT_S: float = 15
+    EMAIL_RETRIES: int = 3
+    EMAIL_RETRY_PAUSE_S: float = 5
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
-    SMTP_FROM: str = "ObraMap <no-reply@obramap.local>"  # Gmail: must be the SMTP_USER address
+    # sender for both providers. Gmail SMTP: the SMTP_USER address; Brevo: a verified sender in Brevo
+    SMTP_FROM: str = "ObraMap <no-reply@obramap.local>"
     SMTP_REPLY_TO: str = ""
-    SMTP_RETRIES: int = 3
-    SMTP_RETRY_PAUSE_S: float = 5
 
     NOMINATIM_URL: str = "https://nominatim.openstreetmap.org"
     NOMINATIM_USER_AGENT: str = "ObraMap/2.0 (dev)"

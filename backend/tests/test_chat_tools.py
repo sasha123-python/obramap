@@ -154,7 +154,7 @@ def test_email_retries_then_465(monkeypatch):
     monkeypatch.setattr(em.settings, "SMTP_USER", "a@gmail.com")
     monkeypatch.setattr(em.settings, "SMTP_PASSWORD", "secretpassword16")
     monkeypatch.setattr(em.settings, "SMTP_REPLY_TO", "a@gmail.com")
-    monkeypatch.setattr(em.settings, "SMTP_RETRY_PAUSE_S", 0)
+    monkeypatch.setattr(em.settings, "EMAIL_RETRY_PAUSE_S", 0)
     sent = []
 
     def fake_send(msg, port):
@@ -162,7 +162,7 @@ def test_email_retries_then_465(monkeypatch):
         if len(ports) < 3:
             raise OSError("timed out")
         sent.append(msg)
-    monkeypatch.setattr(em, "_send", fake_send)
+    monkeypatch.setattr(em, "_send_smtp", fake_send)
     em.send_email("b@test.es", "Nuevo mensaje de José 💬", "<p>Hola, ¿qué tal?</p>")
     assert ports == [587, 587, 465]
     m = sent[0]

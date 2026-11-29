@@ -66,8 +66,9 @@ async def create_quote(job_id: int, data: QuoteIn, bg: BackgroundTasks,
     q, prof = await submit_quote(db, user, job_id, data)
     await db.commit()
     q = await db.get(Quote, q.id, populate_existing=True)  # load job/owner eagerly (no lazy IO)
-    bg.add_task(notifications.new_quote, q.job.owner.email, q.job.owner.name, q.job.title,
-                user.name, q.price_cents, q.job_id)
+    if q.job.owner.notify_messages:
+        bg.add_task(notifications.new_quote, q.job.owner.email, q.job.owner.name, q.job.title,
+                    user.name, q.price_cents, q.job_id)
     return quote_out(q, prof)
 
 

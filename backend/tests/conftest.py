@@ -43,10 +43,12 @@ async def _schema():
 @pytest.fixture(autouse=True)
 async def _clean():
     from app.core.security import ALL_LIMITERS
+    from app.services.chat import hub
     from app.services.email import OUTBOX
     for lim in ALL_LIMITERS:
         lim.reset()
     OUTBOX.clear()
+    hub.reset()  # ids restart every test: "online" state must not leak into the next one
     yield
     tables = [t.name for t in dbmod.Base.metadata.sorted_tables]
     if tables:

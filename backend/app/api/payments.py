@@ -189,6 +189,8 @@ async def mark_done(job_id: int, bg: BackgroundTasks, user: User = Depends(requi
                                 f"liberar el pago. Si hay un problema, abre una disputa. Sin respuesta en "
                                 f"{settings.AUTO_CONFIRM_DAYS} días se confirmará automáticamente.")
     await db.commit()
+    bg.add_task(notifications.work_done, job.owner.email, job.owner.name, job.title, user.name,
+                settings.AUTO_CONFIRM_DAYS)
     await db.refresh(p)
     return payment_out(p)
 
@@ -281,6 +283,9 @@ async def open_dispute(job_id: int, data: DisputeIn, bg: BackgroundTasks, user: 
                            text=f"⚖️ {user.name} ha abierto una disputa: «{data.reason[:300]}». El pago queda "
                                 "congelado hasta que ObraMap la resuelva.")
     await db.commit()
+    pro = await db.get(User, p.contractor_id)
+    bg.add_task(notifications.dispute_opened, user.email, user.name, job.title, data.reason, for_client=True)
+    bg.add_task(notifications.dispute_opened, pro.email, pro.name, job.title, data.reason, for_client=False)
     await db.refresh(p)
     return payment_out(p)
 
@@ -342,6 +347,9 @@ async def admin_resolve(payment_id: int, data: ResolveIn, bg: BackgroundTasks, _
     await chat.post_system(db, bg, job_id=job_id, contractor_id=p.contractor_id, text=text)
     await db.commit()
     await db.refresh(p)
+    for uid in (p.client_id, p.contractor_id):
+        u = await db.get(User, uid)
+        bg.add_task(notifications.dispute_resolved, u.email, u.name, p.job.title, data.action)
     return admin_out(p)
 
 

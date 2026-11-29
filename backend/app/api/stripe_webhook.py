@@ -106,6 +106,8 @@ async def on_checkout_paid(db, session, bg):
                            text=f"💳 Pago de {eur(p.amount_cents)} reservado en ObraMap. El profesional ya puede "
                                 "empezar; el dinero se libera cuando el cliente confirme la obra.")
     bg.add_task(notifications.payment_held, pro.email, pro.name, job.title, p.amount_cents)
+    client = await db.get(User, p.client_id)
+    bg.add_task(notifications.payment_held_client, client.email, client.name, job.title, p.amount_cents)
 
 
 async def on_checkout_failed(db, session, bg):
