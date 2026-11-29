@@ -27,6 +27,7 @@ PUBLIC = {
     ("GET", "/api/contractors"), ("GET", "/api/contractors/{user_id}"),
     ("GET", "/api/contractors/{contractor_id}/reviews"),
     ("POST", "/api/stripe/webhook"),
+    ("POST", "/api/consent"),  # cookie banner: anonymous visitors get 204 and nothing is stored
 }
 
 

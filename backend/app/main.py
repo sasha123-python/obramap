@@ -19,7 +19,7 @@ from app.core import db as dbmod
 from app.core.config import FRONTEND_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
 from app.services import chat
-from app.api import auth, chat_tools, contractors, conversations, google, jobs, payments, quotes, reviews, stripe_webhook
+from app.api import account, auth, chat_tools, contractors, conversations, google, jobs, payments, quotes, reviews, stripe_webhook
 
 
 @asynccontextmanager
@@ -104,7 +104,7 @@ async def public_config():
     return {"google_login": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)}
 
 
-for r in (auth.router, google.router, jobs.router, jobs.geo_router, contractors.router, quotes.router,
+for r in (auth.router, account.router, google.router, jobs.router, jobs.geo_router, contractors.router, quotes.router,
           payments.router, stripe_webhook.router, reviews.router, conversations.router, conversations.ws_router,
           chat_tools.router):
     api.include_router(r)

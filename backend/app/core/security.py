@@ -95,5 +95,6 @@ geo_limiter = RateLimiter(30, 60, "geo")
 message_limiter = RateLimiter(20, 60, "message")         # per account
 chat_start_limiter = RateLimiter(20, 3600, "chat-start")  # new conversations per account
 upload_limiter = RateLimiter(30, 3600, "upload")          # photos (profile + chat) per account: disk filling
+consent_limiter = RateLimiter(30, 60, "consent")
 ALL_LIMITERS = (login_limiter, register_limiter, contact_limiter, contact_user_limiter, geo_limiter,
-                message_limiter, chat_start_limiter, upload_limiter)
+                message_limiter, chat_start_limiter, upload_limiter, consent_limiter)

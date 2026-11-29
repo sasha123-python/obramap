@@ -7,14 +7,11 @@
   <meta name="theme-color" content="#0f0f0f">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <meta name="robots" content="noindex">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
 </head>
-<body class="app">
+<body class="app" data-page="dashboard">
 
 <div class="loading" id="loading"><div class="spin"></div><div class="loading-txt">Cargando tu panel…</div></div>
 
@@ -36,9 +33,6 @@
   </form>
 </div>
 
-<script type="module">
-  import { initDashboard } from "./js/dashboard.js";
-  initDashboard();
-</script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

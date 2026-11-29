@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import stripe
 from fastapi import BackgroundTasks, WebSocket
-from sqlalchemy import or_, select, text, update
+from sqlalchemy import delete, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core import db as dbmod
@@ -330,10 +330,20 @@ async def _system_to(db, job_id: int, contractor_id: int | None, text_: str) -> 
     return ids
 
 
+async def purge_old_consents() -> None:
+    """Consent proofs are kept CONSENT_LOG_RETENTION_DAYS (stated in privacidad.html), then deleted."""
+    from app.models.user import ConsentLog
+    async with dbmod.SessionLocal() as db:
+        await db.execute(delete(ConsentLog).where(
+            ConsentLog.created_at < datetime.now(timezone.utc) - timedelta(days=settings.CONSENT_LOG_RETENTION_DAYS)))
+        await db.commit()
+
+
 async def reminder_loop() -> None:
     while True:
         try:
             await run_reminders()
+            await purge_old_consents()
         except Exception:  # never let the loop die
             log.exception("reminders failed")
         await asyncio.sleep(settings.REMINDER_EVERY_S)

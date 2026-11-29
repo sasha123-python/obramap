@@ -249,16 +249,28 @@
 .legal-links { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 13px; color: var(--dimmer); }
 
 /* ── Cookie notice (informational: only technical cookies, so no consent buttons are needed) ── */
-.cookie-note {
-  position: fixed; left: 16px; bottom: 16px; z-index: 1200; max-width: 380px;
-  display: flex; gap: 12px; align-items: center;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r);
-  box-shadow: var(--shadow); padding: 12px 14px; font-size: 12px; line-height: 1.5; color: var(--dim);
+/* Cookie banner + settings (consent.js). «Rechazar todo» and «Aceptar todo» share one style (AEPD) */
+.cookie-banner {
+  position: fixed; left: 16px; bottom: 16px; z-index: 1200; width: min(460px, calc(100vw - 32px));
+  background: var(--surface); border: 1px solid var(--accent); border-radius: var(--r);
+  box-shadow: var(--shadow); padding: 14px 16px; font-size: 13px; line-height: 1.5; color: var(--dim);
 }
-.cookie-note a { color: var(--accent); }
-.cookie-note .btn { flex-shrink: 0; min-height: 40px; }
+.cookie-banner b { color: var(--text); }
+.cookie-banner a { color: var(--accent); }
+.cookie-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cookie-actions .btn { flex: 1 1 110px; min-height: 42px; justify-content: center; }
+.ck-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; cursor: pointer; }
+.ck-row input { width: 20px; height: 20px; margin-top: 2px; flex-shrink: 0; accent-color: var(--accent); }
+.ck-row input:disabled { opacity: .6; }
+#cookieOverlay .hint { margin-top: 10px; }
+#cookieOverlay .mf { flex-wrap: wrap; }
+#cookieOverlay .mf .btn { flex: 1 1 120px; justify-content: center; }
+.link-btn { background: none; border: 0; color: var(--dim); font-size: inherit; cursor: pointer; padding: 4px 0; }
+.link-btn:hover { color: var(--accent); }
+.legal .link-btn { color: var(--accent); padding: 0; }
 @media (max-width: 768px) {
-  .cookie-note { left: 8px; right: 8px; max-width: none; bottom: max(8px, env(safe-area-inset-bottom)); }
+  .cookie-banner { left: 8px; right: 8px; width: auto; bottom: max(8px, env(safe-area-inset-bottom)); }
+  .site-foot .link-btn { min-height: 40px; }
 }
 
 /* ── Error pages (404 / 500) ── */
@@ -273,6 +285,13 @@
 .wrap { max-width: 1000px; margin: 0 auto; padding: 28px 20px 60px; }
 .h1 { font-family: var(--fh); font-size: 26px; font-weight: 800; margin-bottom: 6px; }
 .h2 { font-family: var(--fh); font-size: 16px; font-weight: 700; margin: 26px 0 12px; }
+.h3 { font-size: 13px; font-weight: 600; margin: 18px 0 4px; }
+.account-box .ck-row:last-of-type { border-bottom: 0; }
+.account-actions { margin-top: 10px; }
+.account-actions .btn { flex: 1 1 200px; justify-content: center; }
+.consent-row { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-size: 12px; line-height: 1.5; color: var(--dim); cursor: pointer; }
+.consent-row input { width: 18px; height: 18px; margin-top: 1px; flex-shrink: 0; accent-color: var(--accent); }
+.consent-row a { color: var(--accent); }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

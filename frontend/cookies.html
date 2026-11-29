@@ -6,9 +6,6 @@
   <title>Política de cookies — ObraMap</title>
   <meta name="theme-color" content="#0f0f0f">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
@@ -22,34 +19,45 @@
 <main class="page"><article class="wrap legal">
   <p class="legal-draft">Versión de demostración. Texto pendiente de revisión por un abogado antes del lanzamiento.</p>
   <h1>Política de cookies</h1>
-  <p class="legal-updated">Última actualización: 29 de noviembre de 2026</p>
+  <p class="legal-updated">Última actualización: 29 de noviembre de 2026 · versión 2026-11-29</p>
 
   <p>Conforme al artículo 22.2 de la LSSI-CE, al RGPD y a la Guía sobre el uso de las cookies de la AEPD, te informamos de las cookies y tecnologías similares que usa ObraMap.</p>
 
   <h2>1. Qué son</h2>
   <p>Las cookies son pequeños archivos que un sitio web guarda en tu navegador. También existen tecnologías equivalentes, como el almacenamiento local del navegador (localStorage), que sirven para mantener la sesión o recordar preferencias.</p>
 
-  <h2>2. Qué usa ObraMap</h2>
-  <p>ObraMap usa <strong>solo cookies técnicas</strong>, imprescindibles para que el sitio funcione. <strong>No usamos cookies de análisis ni de publicidad.</strong> Las cookies técnicas no necesitan tu consentimiento (art. 22.2 LSSI-CE), por eso no mostramos un banner de aceptación; solo un aviso informativo la primera vez.</p>
+  <h2>2. Tu elección</h2>
+  <p>La primera vez que visitas ObraMap te mostramos un aviso con tres opciones del mismo nivel: <strong>«Aceptar todo»</strong>, <strong>«Rechazar todo»</strong> y <strong>«Configurar»</strong>. Las cookies se agrupan en cuatro categorías:</p>
+  <ul>
+    <li><strong>Necesarias</strong> (siempre activas): imprescindibles para que el sitio funcione. No requieren consentimiento (art. 22.2 LSSI-CE).</li>
+    <li><strong>Preferencias</strong>, <strong>Analíticas</strong> y <strong>Marketing</strong>: desactivadas por defecto. <strong>Hoy ObraMap no usa ninguna cookie de estas categorías.</strong> Si en el futuro las usamos, solo se instalarán después de que las aceptes.</li>
+  </ul>
+  <p>Guardamos tu elección durante 12 meses. Pasado ese plazo, o si cambiamos esta política, te volveremos a preguntar. Puedes cambiarla o retirar tu consentimiento en cualquier momento desde <button type="button" class="link-btn" data-consent="settings">«Configurar cookies»</button>, al pie de cada página; al retirarlo, borramos las cookies de las categorías que desactives. Si tienes una cuenta y has iniciado sesión, registramos tu elección como prueba del consentimiento (ver la <a href="privacidad.html">Política de privacidad</a>).</p>
 
+  <h2>3. Cookies que usa ObraMap</h2>
   <div class="legal-table-wrap">
   <table class="legal-table">
-    <thead><tr><th>Nombre</th><th>Titular</th><th>Finalidad</th><th>Duración</th></tr></thead>
+    <thead><tr><th>Nombre</th><th>Propia / de terceros</th><th>Finalidad</th><th>Duración</th><th>Categoría</th></tr></thead>
     <tbody>
-      <tr><td><code>obramap_session</code></td><td>ObraMap (cookie HttpOnly)</td><td>Mantener la sesión iniciada y autenticarte</td><td>2 horas o hasta cerrar sesión</td></tr>
-      <tr><td><code>obramap_oauth</code></td><td>ObraMap</td><td>Proteger el inicio de sesión con Google frente a falsificaciones (solo durante ese proceso)</td><td>10 minutos</td></tr>
-      <tr><td><code>obramap_cookies_ok</code></td><td>ObraMap (localStorage)</td><td>Recordar que ya has visto el aviso de cookies</td><td>Hasta que lo borres</td></tr>
-      <tr><td>Cookies de Stripe</td><td>Stripe (stripe.com)</td><td>Prevenir el fraude en la página de pago, solo al pagar</td><td>Según <a href="https://stripe.com/es/legal/cookies-policy" rel="noopener">la política de Stripe</a></td></tr>
-      <tr><td>Cookies de Google</td><td>Google (google.com)</td><td>Solo si eliges «Entrar con Google»</td><td>Según <a href="https://policies.google.com/technologies/cookies?hl=es" rel="noopener">la política de Google</a></td></tr>
+      <tr><td><code>obramap_session</code></td><td>Propia (HttpOnly, no accesible desde JavaScript)</td><td>Mantener la sesión iniciada y autenticarte</td><td>Hasta cerrar el navegador; 30 días si marcas «Recordarme». Se invalida al cerrar sesión</td><td>Necesaria</td></tr>
+      <tr><td><code>obramap_oauth</code></td><td>Propia</td><td>Proteger el inicio de sesión con Google frente a falsificaciones (solo durante ese proceso)</td><td>10 minutos</td><td>Necesaria</td></tr>
+      <tr><td><code>obramap_consent</code></td><td>Propia</td><td>Recordar tu elección sobre cookies (versión de la política, fecha y categorías aceptadas)</td><td>12 meses</td><td>Necesaria</td></tr>
+      <tr><td>Cookies de Stripe (p. ej. <code>__stripe_mid</code>, <code>__stripe_sid</code>, <code>m</code>)</td><td>De terceros: Stripe, en checkout.stripe.com / connect.stripe.com</td><td>Prevenir el fraude y procesar el pago. Solo en las páginas de Stripe, cuando pulsas «Pagar» o activas los cobros; nunca en ObraMap</td><td>Según <a href="https://stripe.com/es/legal/cookies-policy" rel="noopener">la política de Stripe</a></td><td>Necesaria para el pago</td></tr>
+      <tr><td>Cookies de Google</td><td>De terceros: Google, en accounts.google.com</td><td>Solo si eliges «Entrar con Google», en la ventana de Google</td><td>Según <a href="https://policies.google.com/technologies/cookies?hl=es" rel="noopener">la política de Google</a></td><td>Necesaria para ese inicio de sesión</td></tr>
     </tbody>
   </table>
   </div>
+  <p>ObraMap no usa localStorage ni sessionStorage. Las cookies de Stripe y de Google se guardan en sus propios dominios: ObraMap no puede leerlas ni borrarlas; puedes eliminarlas desde tu navegador.</p>
 
-  <h2>3. Mapas y fuentes</h2>
-  <p>Para mostrar el mapa y las fuentes, tu navegador descarga recursos de OpenStreetMap y Google Fonts, que reciben tu dirección IP. Estos recursos no instalan cookies a través de ObraMap.</p>
+  <h2>4. Recursos de terceros sin cookies</h2>
+  <p>Las fuentes tipográficas y la librería del mapa (Leaflet) se sirven desde nuestro propio servidor: no se descarga nada de Google Fonts ni de otros CDN. El único recurso externo que se carga antes de que elijas es:</p>
+  <ul>
+    <li><strong>Teselas del mapa</strong> de OpenStreetMap (tile.openstreetmap.org), en la página principal y en los perfiles de profesionales. Tu navegador envía tu dirección IP a la OpenStreetMap Foundation para descargar las imágenes del mapa; estas peticiones no instalan cookies. Es necesario para mostrar el mapa, la función principal del servicio.</li>
+  </ul>
+  <p>La búsqueda de direcciones (Nominatim) la hace nuestro servidor: tu IP no se envía a OpenStreetMap en ese caso.</p>
 
-  <h2>4. Cómo gestionarlas</h2>
-  <p>Puedes bloquear o borrar las cookies desde tu navegador:</p>
+  <h2>5. Cómo gestionarlas en el navegador</h2>
+  <p>Además del panel «Configurar cookies», puedes bloquear o borrar las cookies desde tu navegador:</p>
   <ul>
     <li>Google Chrome: Configuración → Privacidad y seguridad → Cookies y otros datos de sitios.</li>
     <li>Mozilla Firefox: Ajustes → Privacidad y seguridad → Cookies y datos del sitio.</li>
@@ -58,10 +66,11 @@
   </ul>
   <p>Si bloqueas la cookie <code>obramap_session</code>, no podrás iniciar sesión ni usar el chat.</p>
 
-  <h2>5. Cambios</h2>
-  <p>Si en el futuro añadimos cookies de análisis u otras no técnicas, actualizaremos esta política y te pediremos el consentimiento antes de instalarlas. Para cualquier duda, escribe a <a href="mailto:info@obramap.eu">info@obramap.eu</a>.</p>
+  <h2>6. Cambios</h2>
+  <p>Si añadimos cookies de preferencias, análisis o marketing, actualizaremos esta tabla y la versión de la política, y te pediremos el consentimiento antes de instalarlas. Para cualquier duda, escribe a <a href="mailto:info@obramap.eu">info@obramap.eu</a>.</p>
 
   <p class="legal-links"><a href="aviso-legal.html">Aviso legal</a> · <a href="privacidad.html">Política de privacidad</a> · <a href="terminos.html">Términos y condiciones</a></p>
-</article></main>
+</article><footer class="site-foot" data-site-footer></footer></main>
+<script type="module" src="js/ui.js"></script>
 </body>
 </html>

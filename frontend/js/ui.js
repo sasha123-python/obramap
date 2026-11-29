@@ -1,5 +1,6 @@
 // Shared UI helpers: toast, modals, formatting, categories, escaping, debounce.
 import { api } from "./api.js";
+import { initConsent } from "./consent.js";
 export const CATEGORIES = {
   renovation: { label: "Reformas",     emoji: "🏗" },
   electrical: { label: "Electricidad", emoji: "⚡" },
@@ -112,25 +113,11 @@ export const LEGAL_LINKS = [
 function renderFooters() {
   for (const el of $$("[data-site-footer]")) {
     el.innerHTML = `<span>© ${new Date().getFullYear()} ObraMap</span>` +
-      LEGAL_LINKS.map(([href, label]) => `<a href="${href}">${label}</a>`).join("");
+      LEGAL_LINKS.map(([href, label]) => `<a href="${href}">${label}</a>`).join("") +
+      `<button type="button" class="link-btn" data-consent="settings">Configurar cookies</button>`;
   }
 }
-// ── Cookie notice: ObraMap only sets technical cookies (LSSI-CE 22.2 → no consent needed), so this is a
-// one-time informational note, not a consent wall. The "seen" flag is a per-browser convenience.
-const COOKIE_FLAG = "obramap_cookies_ok";
-function showCookieNote() {
-  try { if (localStorage.getItem(COOKIE_FLAG)) return; } catch { return; }
-  const el = document.createElement("div");
-  el.className = "cookie-note"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Aviso de cookies");
-  el.innerHTML = `<span>Solo usamos cookies técnicas para mantener tu sesión. Sin publicidad ni analítica.
-    <a href="/cookies.html">Más información</a></span><button class="btn btn-primary btn-sm" type="button">Entendido</button>`;
-  el.querySelector("button").addEventListener("click", () => {
-    try { localStorage.setItem(COOKIE_FLAG, "1"); } catch { /* private mode: just hide it */ }
-    el.remove();
-  });
-  document.body.append(el);
-}
-function initChrome() { renderFooters(); showCookieNote(); }
+function initChrome() { renderFooters(); initConsent(); }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initChrome);
 else initChrome();
 

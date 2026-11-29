@@ -2,10 +2,11 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.account import log_consent_from_cookie
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import get_current_user, get_optional_user
@@ -23,19 +24,21 @@ _INVALID = HTTPException(status.HTTP_401_UNAUTHORIZED, "Email o contraseña inco
 
 @router.post("/register", response_model=UserOut, status_code=201,
              dependencies=[Depends(register_limiter)])
-async def register(data: RegisterIn, response: Response, db: AsyncSession = Depends(get_db)):
+async def register(data: RegisterIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     if await db.scalar(select(User.id).where(User.email == data.email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe una cuenta con este email")
     user = User(email=data.email, name=data.name, role=Role(data.role),
                 password_hash=await asyncio.to_thread(hash_password, data.password))
     db.add(user)
+    await db.flush()
+    await log_consent_from_cookie(db, request, user.id)
     await db.commit()
     set_auth_cookie(response, user.id, user.role.value)
     return UserOut.of(user)
 
 
 @router.post("/login", response_model=UserOut, dependencies=[Depends(login_limiter)])
-async def login(data: LoginIn, response: Response, db: AsyncSession = Depends(get_db)):
+async def login(data: LoginIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     # row lock: parallel wrong passwords must not lose increments of failed_logins (lockout bypass)
     user = await db.scalar(select(User).where(User.email == data.email).with_for_update())
     now = datetime.now(timezone.utc)
@@ -57,6 +60,7 @@ async def login(data: LoginIn, response: Response, db: AsyncSession = Depends(ge
         raise _INVALID
 
     user.failed_logins, user.locked_until = 0, None
+    await log_consent_from_cookie(db, request, user.id)
     await db.commit()
     set_auth_cookie(response, user.id, user.role.value)
     return UserOut.of(user)

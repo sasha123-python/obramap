@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.account import log_consent_from_cookie
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.security import set_auth_cookie
@@ -68,6 +69,8 @@ async def google_callback(request: Request, db: AsyncSession = Depends(get_db)):
             is_new = True
     if not user.is_active:
         return _popup_result(False, error="Cuenta desactivada")
+    await db.flush()
+    await log_consent_from_cookie(db, request, user.id)
     await db.commit()
 
     resp = _popup_result(True, is_new=is_new)

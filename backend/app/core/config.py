@@ -57,6 +57,11 @@ class Settings(BaseSettings):
     NOMINATIM_URL: str = "https://nominatim.openstreetmap.org"
     NOMINATIM_USER_AGENT: str = "ObraMap/2.0 (dev)"
 
+    # privacy: bump a version → the cookie banner (frontend/js/consent.js POLICY_VERSION) / terms consent again
+    COOKIE_POLICY_VERSION: str = "2026-11-29"
+    TERMS_VERSION: str = "2026-11-29"  # Términos + Privacidad accepted at sign-up
+    CONSENT_LOG_RETENTION_DAYS: int = 3 * 365
+
     LOGIN_MAX_FAILS: int = 5
     LOGIN_LOCK_MINUTES: int = 15
     JOB_EXPIRE_DAYS: int = 30

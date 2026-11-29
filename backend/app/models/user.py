@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, Integer, String
+from sqlalchemy import ARRAY, Boolean, DateTime, Enum, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, TimestampMixin
@@ -25,3 +25,18 @@ class User(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ConsentLog(Base):
+    """Proof of cookie consent (RGPD art. 7.1) for logged-in users. IP without its last octet.
+    Kept CONSENT_LOG_RETENTION_DAYS; on account deletion user_id becomes NULL (the proof stays anonymous)."""
+    __tablename__ = "consent_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    policy_version: Mapped[str] = mapped_column(String(20))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(String(20)), default=list)
+    consented_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # when the visitor chose
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    user_agent: Mapped[str | None] = mapped_column(String(255))
+    ip_truncated: Mapped[str | None] = mapped_column(String(45))
