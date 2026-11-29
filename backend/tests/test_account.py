@@ -263,3 +263,17 @@ async def test_new_endpoints_need_auth_and_act_only_on_self(client, db):
             ).status_code == 204
     assert (await victim.get("/api/auth/me")).status_code == 200
     await victim.aclose()
+
+
+async def test_worker_purges_expired_revocations_and_old_consents(client, db):
+    from datetime import datetime, timedelta, timezone
+    from app.services import chat
+    now = datetime.now(timezone.utc)
+    db.add_all([RevokedToken(jti="old", expires_at=now - timedelta(minutes=1)),
+                RevokedToken(jti="live", expires_at=now + timedelta(hours=1)),
+                ConsentLog(policy_version="x", categories=[], consented_at=now,
+                           created_at=now - timedelta(days=settings.CONSENT_LOG_RETENTION_DAYS + 1))])
+    await db.commit()
+    await chat.purge_old_consents()
+    assert (await db.scalars(select(RevokedToken.jti))).all() == ["live"]
+    assert (await db.scalars(select(ConsentLog.id))).all() == []

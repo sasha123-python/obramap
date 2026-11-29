@@ -152,6 +152,15 @@ def deal(client_api, pro_api):
 
 
 # ── browser ──
+def consent_cookie(categories="", version=None):
+    """The banner's choice ("necessary only" by default) as the browser would store it."""
+    from urllib.parse import quote
+    from app.core.config import settings
+    v = version or settings.COOKIE_POLICY_VERSION
+    return {"name": "obramap_consent", "value": quote(f"v={v}&t={int(time.time())}&c={categories}"),
+            "domain": urlparse(BASE).hostname, "path": "/"}
+
+
 @pytest.fixture
 def console_errors():
     return []
@@ -159,7 +168,7 @@ def console_errors():
 
 def _ctx(browser, api, errors, label):
     ctx = browser.new_context(locale="es-ES", viewport={"width": 1280, "height": 900})
-    ctx.add_cookies(api.cookies_for_browser())
+    ctx.add_cookies(api.cookies_for_browser() + [consent_cookie()])  # the cookie banner would cover buttons
 
     def hook(page):
         # confirm("¿Confirmas…?") / prompt(reason) in payments.js and messages.js

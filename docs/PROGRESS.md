@@ -32,3 +32,9 @@
 - Відписка: `notify_messages` (повідомлення + пропозиції), `notify_reminders`; оплата/спори — завжди.
 - Знайдено: стан «онлайн» у хабі протікав між тестами (id перезапускаються) → `hub.reset()` у фікстурі.
 - Тести: `tests/test_email.py` (11). Разом 211 passed.
+
+## Блок 5 — Фінальні тести ✅
+- pytest: 212 passed (було 167). E2E (локальний сервер + `stripe listen`, test mode): 20 passed = 14 оплати + 6 нових приватності (`tests/e2e/test_privacy_e2e.py`). `stripe listen` і сервер після тестів зупинені.
+- E2E-контексти оплати отримують cookie згоди, інакше банер перекривав би кнопки.
+- Worker чистить прострочені `revoked_tokens` і старі `consent_logs`.
+- Оновлено `docs/PAYMENT_TESTS.md`, `TODO.md`.

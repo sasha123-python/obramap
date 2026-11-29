@@ -350,10 +350,12 @@ async def _system_to(db, job_id: int, contractor_id: int | None, text_: str) -> 
 
 async def purge_old_consents() -> None:
     """Consent proofs are kept CONSENT_LOG_RETENTION_DAYS (stated in privacidad.html), then deleted."""
-    from app.models.user import ConsentLog
+    from app.models.user import ConsentLog, RevokedToken
+    now = datetime.now(timezone.utc)
     async with dbmod.SessionLocal() as db:
         await db.execute(delete(ConsentLog).where(
-            ConsentLog.created_at < datetime.now(timezone.utc) - timedelta(days=settings.CONSENT_LOG_RETENTION_DAYS)))
+            ConsentLog.created_at < now - timedelta(days=settings.CONSENT_LOG_RETENTION_DAYS)))
+        await db.execute(delete(RevokedToken).where(RevokedToken.expires_at < now))  # expired anyway
         await db.commit()
 
 
