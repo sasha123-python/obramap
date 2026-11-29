@@ -38,3 +38,10 @@
 - E2E-контексти оплати отримують cookie згоди, інакше банер перекривав би кнопки.
 - Worker чистить прострочені `revoked_tokens` і старі `consent_logs`.
 - Оновлено `docs/PAYMENT_TESTS.md`, `TODO.md`.
+
+## Блок 6 — Деплой ✅ (76f2d07, 29.11.2026 18:45 UTC)
+- Ключ Brevo перенесено в `/opt/obramap/.env` через stdin (не в командному рядку): довжина 89 = 89, sha256 збігається; `EMAIL_PROVIDER=brevo`; `.env` 600; бекап `.env.bak-YYYYMMDD-HHMM` поруч (теж 600).
+- `deploy.sh`: міграції 0012–0013, health ok (одна 502 під час старту контейнера).
+- Тестовий лист з контейнера api через Brevo: HTTP 201, у Gmail — у «Вхідних» (не спам), відправник `…@…brevosend.com` від імені Gmail.
+- Smoke: усі сторінки 200, 404 для неіснуючої; CSP/HSTS/nosniff/Permissions-Policy/Referrer-Policy у відповіді; 0 запитів до Google Fonts/unpkg; банер на першому візиті, до згоди лише тайли OSM; консоль наших сторінок без помилок; /api/auth/me, /api/account/export без cookie → 401; підроблений токен → 401; WS без cookie → 403; реєстрація без згоди → 422; Google login → сторінка Google з правильним redirect_uri. Контейнери без рестартів, api 107 MiB / 512.
+- Не перевірено на проді (потрібен вхід паролем або Google у твоєму акаунті): вхід, вихід зі старим токеном, чат — покрито pytest + E2E локально.
