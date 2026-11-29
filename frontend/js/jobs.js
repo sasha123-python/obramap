@@ -4,13 +4,13 @@ import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
 import { createMap } from "./map.js";
 import {
-  $, $$, CATEGORIES, attachAddressAutocomplete, busy, cat, categoryOptions, closeModal, debounce, errorState, esc, fmtDate,
-  haversineKm, hideLoading, initSheet, money, openModal, toCents, toast, toastError,
+  $, $$, CATEGORIES, attachAddressAutocomplete, busy, catLabel, categoryOptions, closeModal, debounce, errorState, esc,
+  fmtDate, haversineKm, hideLoading, icon, initFilterScroll, initSheet, revealPill, money, openModal, plural, toCents, toast, toastError,
 } from "./ui.js";
 
 // ── Jobs mode ──
 export const jobsMode = {
-  key: "jobs", kind: "job", label: "Obras activas", unit: " trabajos",
+  key: "jobs", kind: "job", label: "Obras activas", unit: ["trabajo", "trabajos"],
   extraOptions: `<option value="">Cualquier presupuesto</option><option value="50000">≥ 500 €</option>
     <option value="200000">≥ 2.000 €</option><option value="1000000">≥ 10.000 €</option>`,
   items: [],
@@ -22,31 +22,30 @@ export const jobsMode = {
     return true;
   },
   card(j) {
-    const c = cat(j.category);
     return `<div class="card-top"><div class="card-title">${esc(j.title)}</div><div class="card-price">${money(j.budget_cents)}</div></div>
-      <div class="card-tags"><span class="tag tag-cat">${c.emoji} ${c.label}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
+      <div class="card-tags"><span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
       <p class="card-desc">${esc(j.description)}</p>
       <div class="card-date">Publicado el ${fmtDate(j.created_at)}${j._km != null ? ` · a ${j._km.toFixed(1)} km` : ""}</div>`;
   },
   detail(j) {
-    const c = cat(j.category), u = getUser();
+    const u = getUser();
     const owner = u && u.id === j.owner_id, pro = u?.role === "contractor";
     let actions = "";
     if (owner) {
-      actions = `<div class="btn-pair"><a class="btn btn-ghost" href="dashboard.html#job-${j.id}">📋 Ver presupuestos en mi panel</a>
-        <a class="btn btn-ghost" href="messages.html?job=${j.id}">💬 Mensajes</a></div>
+      actions = `<div class="btn-pair"><a class="btn btn-ghost" href="dashboard.html#job-${j.id}">${icon("mi-panel")} Ver presupuestos en mi panel</a>
+        <a class="btn btn-ghost" href="messages.html?job=${j.id}">${icon("mensajes")} Mensajes</a></div>
         <button class="btn btn-danger" data-act="delete">🗑 Eliminar obra</button>`;
     } else if (pro) {
       actions = `<button class="btn btn-primary" data-act="quote">💶 Enviar presupuesto</button>
-        <button class="btn btn-ghost" data-chat-job="${j.id}">💬 Mensajes</button>
+        <button class="btn btn-ghost" data-chat-job="${j.id}">${icon("mensajes")} Mensajes</button>
         <button class="btn btn-ghost" data-act="contact">📞 Ver contacto del cliente</button>`;
     } else if (!u) {
       actions = `<button class="btn btn-primary" data-act="login-pro">💶 Accede como profesional para ofertar</button>
-        <button class="btn btn-ghost" data-chat-job="${j.id}" data-job-owner="${j.owner_id}">💬 Mensajes</button>`;
+        <button class="btn btn-ghost" data-chat-job="${j.id}" data-job-owner="${j.owner_id}">${icon("mensajes")} Mensajes</button>`;
     } else {
       actions = `<p class="muted">Solo los profesionales pueden enviar presupuestos.</p>`;
     }
-    return `<div class="detail-cat">${c.emoji} ${c.label}</div>
+    return `<div class="detail-cat">${catLabel(j.category, 20)}</div>
       <h2 class="detail-title">${esc(j.title)}</h2>
       <div class="detail-price">${money(j.budget_cents)} ${j.budget_cents != null ? "<small>presupuesto</small>" : ""}</div>
       <p class="detail-desc">${esc(j.description)}</p>
@@ -93,7 +92,8 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
   let selected = null, cardEls = new Map(), visibleItems = [];
 
   $("#filters").insertAdjacentHTML("beforeend", Object.entries(CATEGORIES).map(([k, c]) =>
-    `<button class="filter-btn" data-cat="${k}">${c.emoji} ${c.label}</button>`).join(""));
+    `<button class="filter-btn" data-cat="${k}">${catLabel(k)}</button>`).join(""));
+  initFilterScroll($("#filters"));
   const mapCtl = createMap("map", { onSelect: (kind, id) => select(id, { fromMap: true }) });
   const sheet = initSheet($("#sidebar"));
   if (modes.length < 2) $("#modeSeg").hidden = true;
@@ -132,6 +132,7 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
 
   function renderList() {
     $("#countNum").textContent = visibleItems.length;
+    $("#countUnit").textContent = ` ${plural(visibleItems.length, ...mode.unit)}`;
     const box = $("#list");
     if (!visibleItems.length) {
       box.innerHTML = `<div class="empty"><div class="empty-icon">🔍</div><div class="empty-txt">No hay resultados con estos filtros.</div></div>`;
@@ -174,7 +175,6 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
     closeDetail();
     $$("#modeSeg button").forEach(b => b.classList.toggle("active", b.dataset.mode === mode.key));
     $("#listLabel").textContent = mode.label;
-    $("#countUnit").textContent = mode.unit;
     $("#fExtra").innerHTML = mode.extraOptions;
     f.extra = "";
     if (push) history.replaceState(null, "", mode === modes[0] ? location.pathname : `?mode=${mode.key}`);
@@ -191,7 +191,11 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
   $("#filters").addEventListener("click", (e) => {
     const b = e.target.closest(".filter-btn");
     if (!b) return;
-    $$(".filter-btn").forEach(x => x.classList.toggle("active", x === b));
+    $$("#filters .filter-btn").forEach(x => {
+      x.classList.toggle("active", x === b);
+      x.setAttribute("aria-pressed", String(x === b));
+    });
+    revealPill($("#filters"), b); // the chosen category is never half-hidden
     f.category = b.dataset.cat;
     applyFilters();
   });

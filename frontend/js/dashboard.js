@@ -6,7 +6,9 @@ import { getUser, loadMe, onAuthChange, openAuth } from "./auth.js";
 import * as payments from "./payments.js";
 import { acceptQuote, quoteTag, quotesHtml, withdrawQuote } from "./quotes.js";
 import * as reviews from "./reviews.js";
-import { $, STATUS_LABEL, busy, cat, errorState, esc, fmtDate, hideLoading, money, toast, toastError } from "./ui.js";
+import {
+  $, STATUS_LABEL, busy, catLabel, count, errorState, esc, fmtDate, hideLoading, icon, money, toast, toastError,
+} from "./ui.js";
 
 const ext = { payments, reviews };
 
@@ -53,7 +55,7 @@ async function renderClient() {
   const [pays] = await Promise.all([ext.payments ? ext.payments.loadPayments() : {}, ext.reviews?.loadMine()]);
   const body = $("#dashBody");
   if (!jobs.length) {
-    body.innerHTML = `<div class="empty"><div class="empty-icon">🏗</div><div class="empty-txt">Aún no has publicado obras.</div>
+    body.innerHTML = `<div class="empty"><div class="empty-icon">${icon("obras", 64)}</div><div class="empty-txt">Aún no has publicado obras.</div>
       <a class="btn btn-primary" style="margin-top:14px" href="./">Publicar en el mapa</a></div>`;
     return;
   }
@@ -76,12 +78,11 @@ async function renderClient() {
 }
 
 function jobHtml(j, pay) {
-  const c = cat(j.category);
   return `<div class="panel" id="job-${j.id}" style="margin-bottom:12px">
     <div class="row" style="justify-content:space-between;align-items:flex-start">
       <div style="flex:1;min-width:220px">
         <div class="row" style="gap:6px;margin-bottom:6px"><span class="tag tag-st-${j.status}">${STATUS_LABEL[j.status]}</span>
-          <span class="tag tag-cat">${c.emoji} ${c.label}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
+          <span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
         <div class="card-title" style="font-size:16px">${esc(j.title)}</div>
         <div class="muted" style="font-size:12px;margin-top:4px">${esc(j.address)} · publicada el ${fmtDate(j.created_at)}</div>
       </div>
@@ -112,7 +113,7 @@ async function renderPro() {
     ${quotes.length ? quotes.map(q => `<div class="list-item">
       <div class="grow"><div class="row" style="gap:6px">${quoteTag(q.status)}<span class="tag tag-st-${q.job_status}">Obra: ${STATUS_LABEL[q.job_status]}</span></div>
         <div class="card-title" style="margin-top:6px">${esc(q.job_title)}</div>
-        <div class="muted" style="font-size:12px">${fmtDate(q.created_at)}${q.days ? ` · ${q.days} días` : ""}</div></div>
+        <div class="muted" style="font-size:12px">${fmtDate(q.created_at)}${q.days ? ` · ${count(q.days, "día", "días")}` : ""}</div></div>
       <div class="actions" style="flex-direction:column;align-items:flex-end">
         <div class="card-price">${money(q.price_cents, true)}</div>
         ${q.status === "pending" ? `<button class="btn btn-ghost btn-sm" data-withdraw="${q.id}">Retirar</button>` : ""}

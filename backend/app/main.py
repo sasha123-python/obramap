@@ -2,6 +2,7 @@
 import json
 import logging
 import asyncio
+import mimetypes
 from contextlib import asynccontextmanager, suppress
 
 import stripe
@@ -21,6 +22,9 @@ from app.core.config import FRONTEND_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
 from app.core.security import csp_limiter
 from app.services import chat
+# static icons (frontend/assets/icons): neither Windows nor the slim Docker image always know .webp
+mimetypes.add_type("image/webp", ".webp")
+
 from app.api import (account, admin, auth, chat_tools, contractors, conversations, google, jobs, payments, quotes,
                      reviews, stripe_webhook)
 

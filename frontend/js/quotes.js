@@ -1,6 +1,6 @@
 // Quotes: send (contractor, from the map), list + accept (client, dashboard), withdraw.
 import { api } from "./api.js";
-import { $, busy, closeModal, esc, fmtDate, money, openModal, stars, toCents, toast, toastError } from "./ui.js";
+import { $, busy, closeModal, count, esc, fmtDate, money, openModal, stars, toCents, toast, toastError } from "./ui.js";
 
 const QSTATUS = { pending: "Pendiente", accepted: "Aceptado", rejected: "No seleccionado", withdrawn: "Retirado" };
 const QTAG = { pending: "tag-st-in_progress", accepted: "tag-st-open", rejected: "tag-st-expired", withdrawn: "tag-st-expired" };
@@ -42,7 +42,7 @@ export function quotesHtml(job, quotes) {
         ${q.contractor_reviews ? `${stars(q.contractor_rating)} <span class="muted">(${q.contractor_reviews})</span>` : `<span class="muted">Nuevo</span>`}
         ${quoteTag(q.status)}</div>
       <p class="detail-desc" style="margin:6px 0 0">${esc(q.message)}</p>
-      <div class="muted" style="font-size:12px">${q.days ? `Plazo: ${q.days} días · ` : ""}${fmtDate(q.created_at)}</div>
+      <div class="muted" style="font-size:12px">${q.days ? `Plazo: ${count(q.days, "día", "días")} · ` : ""}${fmtDate(q.created_at)}</div>
     </div>
     <div class="actions" style="flex-direction:column;align-items:flex-end">
       <div class="card-price" style="font-size:18px">${money(q.price_cents, true)}</div>

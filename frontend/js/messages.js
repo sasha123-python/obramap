@@ -5,7 +5,10 @@ import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, openAuth } from "./auth.js";
 import { isLive, onChatEvent, sendTyping, setOpenConversation, setUnread } from "./inbox.js";
 import { clientAction, waitForWebhook } from "./payments.js";
-import { $, STATUS_LABEL, busy, closeModal, errorState, fmtDate, hideLoading, initials, money, openModal, toCents, toast, toastError } from "./ui.js";
+import {
+  $, STATUS_LABEL, busy, cat, closeModal, count, errorState, fmtDate, hideLoading, iconNode, initials, money, openModal, toCents,
+  toast, toastError,
+} from "./ui.js";
 
 const CONTACT_RE = /[\w.+-]+@[\w-]+(\.[\w-]+)+|(?<!\d)(?:\+?\d[\s.\-()]?){9,}/; // same idea as the server
 const QSTATUS = { pending: "Pendiente", accepted: "Aceptada", rejected: "Rechazada", withdrawn: "Retirada" };
@@ -97,8 +100,9 @@ function renderJobFilter() {
   const bar = $("#jobFilterBar");
   bar.hidden = !jobFilter;
   if (!jobFilter) return;
-  const title = convs.find(c => c.job)?.job.title || `Obra #${jobFilter}`;
-  bar.replaceChildren(h("span", { class: "grow" }, `🏗 ${title}`), h("a", { href: "messages.html" }, "Ver todas"));
+  const job = convs.find(c => c.job)?.job;
+  bar.replaceChildren(h("span", { class: "grow" }, iconNode(job ? cat(job.category).icon : "obras", 18),
+    job?.title || `Obra #${jobFilter}`), h("a", { href: "messages.html" }, "Ver todas"));
 }
 
 function previewOf(c) {
@@ -128,7 +132,7 @@ function renderList() {
   }
   if (!items.length) {
     const none = !convs.length;
-    $("#convList").replaceChildren(h("div", { class: "empty" }, h("div", { class: "empty-icon" }, "💬"),
+    $("#convList").replaceChildren(h("div", { class: "empty" }, h("div", { class: "empty-icon" }, iconNode("mensajes", 64)),
       h("div", { class: "empty-txt" }, !none ? "Sin resultados." :
         jobFilter ? "Aún no hay conversaciones sobre esta obra. Los profesionales que te escriban aparecerán aquí." :
           getUser().role === "client" ? "Aún no tienes conversaciones. Escribe a un profesional desde el mapa." :
@@ -142,7 +146,7 @@ function renderList() {
   h("span", { class: "conv-body" },
     h("span", { class: "conv-top" }, h("b", { class: "conv-name" }, c.other.name),
       h("small", { class: "conv-time" }, listTime(c.last_message?.created_at || c.last_message_at))),
-    c.job && h("span", { class: "conv-job" }, `🏗 ${c.job.title}`),
+    c.job && h("span", { class: "conv-job" }, iconNode(cat(c.job.category).icon, 16), c.job.title),
     typing.has(c.id) && !c.blocked ? h("span", { class: "conv-prev typing" }, "escribiendo…")
       : h("span", { class: "conv-prev" }, c.blocked ? "🚫 Bloqueada" : previewOf(c))),
   c.unread ? h("span", { class: "count-badge" }, c.unread > 99 ? "99+" : c.unread) : null)));
@@ -204,7 +208,8 @@ function renderHead() {
   const sub = $("#chatSub");
   sub.replaceChildren(...[
     c.job ? h("span", { class: `tag tag-st-${c.job.status}` }, STATUS_LABEL[c.job.status] || c.job.status) : h("span", { class: "tag tag-meta" }, "Consulta"),
-    " ", c.job ? c.job.title : (c.other.role === "contractor" ? "Profesional" : "Cliente"),
+    " ", c.job && iconNode(cat(c.job.category).icon, 16, "ic-inline"),
+    c.job ? c.job.title : (c.other.role === "contractor" ? "Profesional" : "Cliente"),
     c.payment_status && h("span", { class: "tag tag-meta", style: "margin-left:6px" }, `💳 ${PAY[c.payment_status]}`),
   ].filter(Boolean));
   $("#chatMenu").querySelector("[data-menu=block]").hidden = c.blocked;
@@ -424,7 +429,7 @@ function quoteNode(m) {
       h("div", { class: "quote-head" }, h("span", { class: "detail-cat" }, "💶 Propuesta"),
         q && h("span", { class: `tag ${q.status === "accepted" ? "tag-st-open" : q.status === "pending" ? "tag-st-in_progress" : "tag-st-expired"}` }, QSTATUS[q.status])),
       h("div", { class: "quote-price" }, q ? money(q.price_cents, true) : "—"),
-      q?.days && h("div", { class: "muted" }, `Plazo: ${q.days} días`),
+      q?.days && h("div", { class: "muted" }, `Plazo: ${count(q.days, "día", "días")}`),
       h("div", { class: "msg-text", style: "margin-top:8px" }, q?.message ?? m.text),
       canAnswer && h("div", { class: "row", style: "margin-top:12px;gap:6px" },
         h("button", { class: "btn btn-primary btn-sm", type: "button", "data-quote-accept": q.id }, "Aceptar y pagar"),
@@ -682,7 +687,7 @@ function renderPop() {
       h("div", { class: "tpl-grid" }, templates.map(t => h("div", { class: "pop-row" },
         h("button", { class: "tpl-card", type: "button", "data-send-tpl": t.id, disabled: !can, title: t.message },
           h("b", {}, t.title), h("span", { class: "tpl-price" }, money(t.price_cents, true)),
-          t.days && h("small", { class: "muted" }, `${t.days} días`)),
+          t.days && h("small", { class: "muted" }, count(t.days, "día", "días"))),
         h("button", { class: "pop-del", type: "button", "data-del-tpl": t.id, "aria-label": "Eliminar plantilla", title: "Eliminar" }, "✕")))),
       h("div", { class: "pop-foot" },
         h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-new-tpl": "1" }, "＋ Nueva plantilla"))].filter(Boolean));

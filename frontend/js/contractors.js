@@ -4,14 +4,14 @@ import { api, ApiError } from "./api.js";
 import { getUser, loadMe, onAuthChange } from "./auth.js";
 import { addTiles } from "./map.js";
 import {
-  $, CATEGORIES, attachAddressAutocomplete, busy, cat, errorState, esc, hideLoading, initials, money, stars,
-  toCents, toast, toastError,
+  $, CATEGORIES, attachAddressAutocomplete, busy, catLabel, count, errorState, esc, hideLoading, icon, initials, money,
+  stars, toCents, toast, toastError,
 } from "./ui.js";
 
-const catTags = (list) => list.map(k => `<span class="tag tag-cat">${cat(k).emoji} ${cat(k).label}</span>`).join("");
+const catTags = (list) => list.map(k => `<span class="tag tag-cat">${catLabel(k)}</span>`).join("");
 // "Escribir al profesional": handled by inbox.js (login first if needed). Hidden for contractors.
 const writeBtn = (p, cls = "btn-ghost btn-sm") => getUser()?.role === "contractor" ? ""
-  : `<button class="btn ${cls}" data-chat-pro="${p.id}">💬 Escribir al profesional</button>`;
+  : `<button class="btn ${cls}" data-chat-pro="${p.id}">${icon("mensajes")} Escribir al profesional</button>`;
 const fast = (p) => p.response_hours != null && p.response_hours <= 4 ? `<span class="tag tag-fast">⚡ Responde rápido</span>` : "";
 const replyTags = (p) => [
   p.response_hours != null && `<span class="tag tag-meta">⏱ Suele responder en ${p.response_hours < 1 ? "< 1 h" : `${Math.round(p.response_hours)} h`}</span>`,
@@ -23,7 +23,7 @@ const rating = (p) => p.rating_count
 
 // ── Map page mode ──
 export const prosMode = {
-  key: "pros", kind: "pro", label: "Profesionales", unit: " profesionales",
+  key: "pros", kind: "pro", label: "Profesionales", unit: ["profesional", "profesionales"],
   extraOptions: `<option value="">Cualquier valoración</option><option value="3">★ 3 o más</option>
     <option value="4">★ 4 o más</option><option value="4.5">★ 4,5 o más</option>`,
   items: [],
@@ -48,7 +48,7 @@ export const prosMode = {
       <div class="card-actions">${writeBtn(p)}</div></div></div>`;
   },
   detail(p) {
-    return `<div class="detail-cat">👷 Profesional${p.payouts_enabled ? " · ✓ Pagos verificados" : ""}</div>
+    return `<div class="detail-cat">${icon("profesionales", 20)}<span>Profesional${p.payouts_enabled ? " · ✓ Pagos verificados" : ""}</span></div>
       <h2 class="detail-title">${esc(p.name)}</h2>
       <div style="margin-bottom:12px">${rating(p)}</div>
       ${p.headline ? `<p class="detail-desc" style="margin-bottom:10px;color:var(--text)">${esc(p.headline)}</p>` : ""}
@@ -56,7 +56,7 @@ export const prosMode = {
       <div class="detail-meta">${catTags(p.categories)}
         ${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}
         <span class="tag tag-meta">🎯 ${p.service_radius_km} km</span>
-        ${p.jobs_completed ? `<span class="tag tag-meta">✅ ${p.jobs_completed} obras</span>` : ""}${replyTags(p)}</div>
+        ${p.jobs_completed ? `<span class="tag tag-meta">✅ ${count(p.jobs_completed, "obra", "obras")}</span>` : ""}${replyTags(p)}</div>
       <div class="detail-actions">${writeBtn(p, "btn-primary")}<a class="btn btn-ghost" href="contractor.html?id=${p.id}">Ver perfil completo</a>
         <button class="btn btn-ghost btn-sm" data-act="center">🗺 Centrar en el mapa</button></div>`;
   },
@@ -81,7 +81,7 @@ export async function initContractorPage() {
       if (!(e instanceof ApiError && e.status === 404)) return errorState($("#content"), e, render);
     }
     if (!profile && !own) {
-      $("#content").innerHTML = `<div class="empty"><div class="empty-icon">👷</div><div class="empty-txt">Este profesional no existe o aún no ha creado su perfil.</div></div>`;
+      $("#content").innerHTML = `<div class="empty"><div class="empty-icon">${icon("profesionales", 64)}</div><div class="empty-txt">Este profesional no existe o aún no ha creado su perfil.</div></div>`;
       return;
     }
     document.title = `${profile?.name || me.name} — ObraMap`;
@@ -116,8 +116,8 @@ function viewHtml(p, own) {
           ${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}
           <span class="tag tag-meta">🎯 Trabaja hasta ${p.service_radius_km} km</span>
           ${p.hourly_rate_cents != null ? `<span class="tag tag-meta">💶 ${money(p.hourly_rate_cents)}/h</span>` : ""}
-          ${p.years_experience != null ? `<span class="tag tag-meta">🛠 ${p.years_experience} años</span>` : ""}
-          <span class="tag tag-meta">✅ ${p.jobs_completed} obras completadas</span>
+          ${p.years_experience != null ? `<span class="tag tag-meta">🛠 ${count(p.years_experience, "año", "años")}</span>` : ""}
+          <span class="tag tag-meta">✅ ${count(p.jobs_completed, "obra completada", "obras completadas")}</span>
           ${replyTags(p)}
         </div>
       </div>
@@ -143,8 +143,8 @@ function editHtml(p) {
   <form class="panel" id="profileForm" novalidate>
     <div class="fg"><label class="fl" for="eHead">Titular</label><input class="fi" id="eHead" maxlength="120" value="${esc(p?.headline || "")}" placeholder="Ej: Electricista autorizado, boletines y reformas"></div>
     <div class="fg"><label class="fl" for="eBio">Sobre ti</label><textarea class="fi" id="eBio" rows="4" maxlength="3000">${esc(p?.bio || "")}</textarea></div>
-    <div class="fg"><span class="fl">Categorías</span><div class="chips">${Object.entries(CATEGORIES).map(([k, c]) =>
-      `<label class="chip-check"><input type="checkbox" name="cat" value="${k}"${sel.has(k) ? " checked" : ""}>${c.emoji} ${c.label}</label>`).join("")}</div></div>
+    <div class="fg"><span class="fl">Categorías</span><div class="chips">${Object.keys(CATEGORIES).map(k =>
+      `<label class="chip-check"><input type="checkbox" name="cat" value="${k}"${sel.has(k) ? " checked" : ""}>${catLabel(k)}</label>`).join("")}</div></div>
     <div class="fg"><label class="fl" for="eAddr">Dirección base (no se muestra en público)</label><input class="fi" id="eAddr" value="${esc(p?.base_address || "")}" placeholder="Calle, número, Barcelona"><div class="hint" id="eAddrHint">${p ? "✓ Ubicación guardada" : "Escribe y elige una sugerencia"}</div></div>
     <div class="form-row">
       <div class="fg"><label class="fl" for="eRadius">Radio de trabajo (km)</label><input class="fi" id="eRadius" type="number" min="1" max="50" value="${p?.service_radius_km ?? 10}"></div>

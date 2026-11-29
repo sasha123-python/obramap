@@ -2,7 +2,9 @@
 // server, so only on click), per-payment and global action journal, resolve (refund / release) with exact amounts.
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, refreshAdminBadge, requireAuth } from "./auth.js";
-import { $, busy, closeModal, debounce, errorState, esc, fmtDate, hideLoading, money, openModal, toast, toastError } from "./ui.js";
+import {
+  $, ICON_SRC, busy, closeModal, debounce, errorState, esc, fmtDate, hideLoading, money, openModal, toast, toastError,
+} from "./ui.js";
 
 const FILTERS = [["open", "Abiertas"], ["resolved", "Resueltas"], ["chargebacks", "Contracargos"], ["all", "Todas"]];
 const KIND = {
@@ -42,7 +44,9 @@ const REVERSAL = {
   failed:     ["bad",  "Recuperación fallida: revisar a mano (README → Chargeback)"],
   not_needed: ["dim",  "No hacía falta recuperar la transferencia"],
 };
-const TL_ICON = { job: "🏗", quote: "💬", checkout: "💳", stripe: "⚡", done: "✅", dispute: "⚠️", resolved: "⚖️", transfer: "💸", admin: "🛡" };
+const tlImg = (name) => `<img class="ic" src="${ICON_SRC(name)}" alt="" width="16" height="16">`;
+const TL_ICON = { job: tlImg("obras"), quote: tlImg("mensajes"), checkout: "💳", stripe: "⚡", done: "✅", dispute: "⚠️",
+  resolved: "⚖️", transfer: "💸", admin: tlImg("admin") };
 const JOURNAL_ACTION = { refund: "Devolución al cliente", release: "Pago al profesional", view_chat: "Consulta del chat" };
 
 const st = {
@@ -190,7 +194,9 @@ function statsHtml(s) {
 function renderList() {
   const box = $("#admList");
   if (!st.items.length) {
-    box.innerHTML = `<div class="empty"><div class="empty-icon">${st.filter === "open" ? "🎉" : "🗂"}</div>
+    box.innerHTML = `<div class="empty"><div class="empty-icon">${st.filter === "open"
+      ? `<img class="ic" src="${ICON_SRC("sin-disputas")}" srcset="/assets/icons/sin-disputas@2x.webp 2x" alt="" width="64" height="64">`
+      : "🗂"}</div>
       <div class="empty-txt">${st.filter === "open" ? "No hay disputas abiertas" : "No hay disputas"}</div></div>`;
     return;
   }

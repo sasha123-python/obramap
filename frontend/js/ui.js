@@ -1,18 +1,93 @@
 // Shared UI helpers: toast, modals, formatting, categories, escaping, debounce.
 import { api } from "./api.js";
 import { initConsent } from "./consent.js";
+// The one category table: label + icon file in /assets/icons (64 px WebP, shown at 18–32 px)
 export const CATEGORIES = {
-  renovation: { label: "Reformas",     emoji: "🏗" },
-  electrical: { label: "Electricidad", emoji: "⚡" },
-  plumbing:   { label: "Fontanería",   emoji: "🔧" },
-  painting:   { label: "Pintura",      emoji: "🎨" },
-  carpentry:  { label: "Carpintería",  emoji: "🪵" },
-  tiling:     { label: "Suelos",       emoji: "🪟" },
-  roofing:    { label: "Cubiertas",    emoji: "🏠" },
-  demolition: { label: "Demolición",   emoji: "⛏" },
-  other:      { label: "Otros",        emoji: "🔩" },
+  renovation: { label: "Reformas",     icon: "reformas" },
+  electrical: { label: "Electricidad", icon: "electricidad" },
+  plumbing:   { label: "Fontanería",   icon: "fontaneria" },
+  painting:   { label: "Pintura",      icon: "pintura" },
+  carpentry:  { label: "Carpintería",  icon: "carpinteria" },
+  tiling:     { label: "Suelos",       icon: "suelos" },
+  roofing:    { label: "Cubiertas",    icon: "cubiertas" },
+  demolition: { label: "Demolición",   icon: "demolicion" },
+  other:      { label: "Otros",        icon: "otros" },
 };
 export const cat = (k) => CATEGORIES[k] || CATEGORIES.other;
+
+// ── Icons: decorative (alt="", the text is next to them), fixed size so nothing jumps while loading ──
+const ICON_DIR = "/assets/icons/";
+export const ICON_SRC = (name) => `${ICON_DIR}${name}.webp`;
+export function icon(name, size = 18, cls = "") {
+  return `<img class="ic${cls ? ` ${cls}` : ""}" src="${ICON_SRC(name)}" alt="" width="${size}" height="${size}" decoding="async">`;
+}
+/** Same as icon() as a DOM node (for pages that build elements, e.g. messages.js). */
+export function iconNode(name, size = 18, cls = "") {
+  const img = Object.assign(document.createElement("img"),
+    { className: `ic${cls ? ` ${cls}` : ""}`, src: ICON_SRC(name), alt: "", width: size, height: size, decoding: "async" });
+  return img;
+}
+export const catIcon = (k, size = 18) => icon(cat(k).icon, size);
+/** Icon + label, e.g. inside a tag or a filter pill. */
+export const catLabel = (k, size = 18) => `${catIcon(k, size)}<span>${cat(k).label}</span>`;
+
+/** Horizontal pill strip (category filters): hidden scrollbar, fades + ‹ › only on the sides that have more,
+ * mouse wheel scrolls sideways, ← → / Home / End move the focus between pills. No network, no re-render. */
+export function initFilterScroll(strip) {
+  const wrap = document.createElement("div");
+  wrap.className = "filters-wrap";
+  strip.before(wrap);
+  const arrow = (dir) => {
+    const b = Object.assign(document.createElement("button"), {
+      type: "button", className: `filters-arrow ${dir}`, textContent: dir === "prev" ? "‹" : "›", tabIndex: -1 });
+    b.setAttribute("aria-label", dir === "prev" ? "Categorías anteriores" : "Más categorías");
+    return b;
+  };
+  const prev = arrow("prev"), next = arrow("next");
+  wrap.append(prev, strip, next);
+
+  const sync = () => {
+    const max = strip.scrollWidth - strip.clientWidth;
+    wrap.classList.toggle("can-prev", strip.scrollLeft > 2);
+    wrap.classList.toggle("can-next", strip.scrollLeft < max - 2);
+  };
+  const page = (sign) => strip.scrollBy({ left: sign * strip.clientWidth * 0.7, behavior: "smooth" });
+  prev.addEventListener("click", () => page(-1));
+  next.addEventListener("click", () => page(1));
+  strip.addEventListener("scroll", sync, { passive: true });
+  strip.addEventListener("wheel", (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || strip.scrollWidth <= strip.clientWidth) return;
+    e.preventDefault();
+    strip.scrollLeft += e.deltaY;
+  }, { passive: false });
+  strip.addEventListener("keydown", (e) => {
+    const pills = [...strip.querySelectorAll(".filter-btn")];
+    const i = pills.indexOf(document.activeElement);
+    if (i < 0) return;
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: pills.length - 1 }[e.key];
+    if (to == null || !pills[to]) return;
+    e.preventDefault();
+    pills[to].focus({ preventScroll: true });
+    revealPill(strip, pills[to], "auto");
+  });
+  strip.addEventListener("focusin", (e) => e.target.closest?.(".filter-btn") && revealPill(strip, e.target, "auto"));
+  new ResizeObserver(sync).observe(strip);
+  sync();
+}
+
+/** Scroll the strip just enough that `pill` is fully visible outside the fades (the active category). */
+export function revealPill(strip, pill, behavior = "smooth") {
+  const pad = 44; // fade + arrow
+  const left = pill.offsetLeft - strip.offsetLeft, right = left + pill.offsetWidth;
+  let to = null;
+  if (left - pad < strip.scrollLeft) to = left - pad;
+  else if (right + pad > strip.scrollLeft + strip.clientWidth) to = right + pad - strip.clientWidth;
+  if (to != null) strip.scrollTo({ left: Math.max(0, to), behavior });
+}
+
+/** Spanish counters: 1 → singular, 0 and 2+ → plural. count(2, "trabajo", "trabajos") → "2 trabajos". */
+export const plural = (n, one, many) => (Math.abs(n) === 1 ? one : many);
+export const count = (n, one, many) => `${n} ${plural(n, one, many)}`;
 
 export const STATUS_LABEL = {
   open: "Abierta", in_progress: "En curso", completed: "Completada",
@@ -99,7 +174,7 @@ export async function busy(btn, fn) {
 
 export function categoryOptions(selected = "") {
   return Object.entries(CATEGORIES)
-    .map(([k, c]) => `<option value="${k}"${k === selected ? " selected" : ""}>${c.emoji} ${c.label}</option>`).join("");
+    .map(([k, c]) => `<option value="${k}"${k === selected ? " selected" : ""}>${c.label}</option>`).join(""); // no images in <option>
 }
 
 // ── Site footer: legal links, one list for every page. Pages mark the slot with

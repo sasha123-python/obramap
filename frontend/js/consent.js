@@ -90,8 +90,18 @@ function showBanner() {
       <button class="btn btn-primary" type="button" data-consent="accept">Aceptar todo</button>
     </div>`;
   document.body.append(el);
+  // --cookie-h: room the page keeps free under the banner (detail card, footers), so nothing hides behind it
+  const setH = () => document.documentElement.style.setProperty("--cookie-h", `${el.offsetHeight + 24}px`);
+  setH(); // at once (layout is forced), then on every resize / text wrap
+  bannerRO = new ResizeObserver(setH);
+  bannerRO.observe(el);
 }
-function hideBanner() { document.getElementById("cookieBanner")?.remove(); }
+let bannerRO = null;
+function hideBanner() {
+  document.getElementById("cookieBanner")?.remove();
+  bannerRO?.disconnect(); bannerRO = null;
+  document.documentElement.style.removeProperty("--cookie-h");
+}
 
 // ── Settings modal («Configurar» and «Configurar cookies» in the footer) ──
 export function openCookieSettings() {

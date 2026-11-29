@@ -1,6 +1,6 @@
 // Session state, auth modal (injected once on every page), Google popup, topbar actions.
 import { API_BASE, api } from "./api.js";
-import { $, $$, busy, closeModal, esc, initials, openModal, toast, toastError } from "./ui.js";
+import { $, $$, busy, closeModal, esc, icon, initials, openModal, toast, toastError } from "./ui.js";
 
 let user = null;
 const listeners = new Set();
@@ -213,11 +213,11 @@ function renderTopbar() {
   }
   const isPro = user.role === "contractor";
   box.innerHTML = `
-    ${isPro ? `<a class="btn btn-ghost" href="contractor.html?id=${user.id}" title="Mi perfil">👷<span class="lbl"> Mi perfil</span></a>`
+    ${isPro ? `<a class="btn btn-ghost" href="contractor.html?id=${user.id}" title="Mi perfil">${icon("profesionales", 20)}<span class="lbl"> Mi perfil</span></a>`
             : `<button class="btn btn-ghost" data-act="post" title="Publicar obra">+<span class="lbl"> Publicar obra</span></button>`}
-    <a class="btn btn-ghost" href="dashboard.html" title="Mi panel">📋<span class="lbl"> Mi panel</span></a>
-    ${user.is_admin ? `<a class="btn btn-ghost msg-btn" href="admin.html" title="Admin: disputas">⚖️<span class="lbl"> Admin</span><span class="count-badge" id="adminBadge" hidden></span></a>` : ""}
-    <a class="btn btn-ghost msg-btn" href="messages.html" title="Mensajes" aria-label="Mensajes">💬<span class="lbl"> Mensajes</span><span class="count-badge" id="msgBadge" hidden></span></a>
+    <a class="btn btn-ghost" href="dashboard.html" title="Mi panel">${icon("mi-panel", 20)}<span class="lbl"> Mi panel</span></a>
+    ${user.is_admin ? `<a class="btn btn-ghost msg-btn" href="admin.html" title="Admin: disputas">${icon("admin", 20)}<span class="lbl"> Admin</span><span class="count-badge" id="adminBadge" hidden></span></a>` : ""}
+    <a class="btn btn-ghost msg-btn" href="messages.html" title="Mensajes" aria-label="Mensajes">${icon("mensajes", 20)}<span class="lbl"> Mensajes</span><span class="count-badge" id="msgBadge" hidden></span></a>
     <span class="user-badge" title="${esc(user.email)}"><span class="avatar">${esc(initials(user.name))}</span><span class="uname">${esc(user.name)}</span></span>
     <button class="btn btn-ghost btn-sm" data-act="logout" title="Cerrar sesión" aria-label="Cerrar sesión">⎋</button>`;
   if (user.is_admin) refreshAdminBadge();

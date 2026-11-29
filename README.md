@@ -194,5 +194,6 @@ frontend/             index.html (карта), contractor.html, dashboard.html, 
 - `backend/tests/e2e/` + `backend/requirements-dev.txt` — E2E оплати в браузері (Playwright), не входять у прод-образ;
 - `frontend/aviso-legal.html`, `privacidad.html`, `cookies.html`, `terminos.html` — юридичні сторінки (Іспанія: LSSI-CE, RGPD); посилання у футері з `ui.js`;
 - `frontend/404.html`, `500.html`, `favicon.svg` — сторінки помилок і іконка;
+- `frontend/assets/icons/` — іконки категорій і розділів (WebP 64 px); відповідність категорія → іконка тільки в `CATEGORIES` у `js/ui.js`;
 - `frontend/verificar.html` + `js/verify.js` — результат посилання з листа; `backend/app/services/verification.py` — токени й ліміти (спільні для реєстрації, «Reenviar» і зміни email);
 - `frontend/admin.html` + `js/admin.js` + `css/admin.css`, `backend/app/api/admin.py`, `schemas/admin.py` — сторінка спорів (окремий домен з власними правами доступу).
