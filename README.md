@@ -66,6 +66,10 @@ cd backend
 - **Після «terminada»** клієнт не може сам повернути гроші, тільки «⚖️ Abrir disputa». Спір вирішує адмін (`ADMIN_EMAILS`): `GET /api/payments/admin/disputes`, `POST /api/payments/admin/{payment_id}/resolve {"action": "refund"|"release"}`. Refund після transfer спершу робить transfer reversal.
 - **Автопідтвердження:** нагадування через `REMIND_CONFIRM_HOURS` (72) і `REMIND_CONFIRM_FINAL_HOURS` (144), на `AUTO_CONFIRM_DAYS` (7) — transfer майстру, якщо немає спору. Працює у worker.
 - **Чарджбек** (`charge.dispute.*`) → статус `disputed`, повідомлення в чаті, transfer заблоковано; won → назад у `held`, lost → `refunded`.
+- **Програний чарджбек після transfer:** вебхук `charge.dispute.closed` (`lost`) сам робить transfer reversal (той самий ключ ідемпотентності, що й у адмінського refund, тож двічі не спрацює). Якщо Stripe відмовив (на балансі майстра нема грошей), у лозі буде `Chargeback lost on payment N: reversal of tr_… failed`. Тоді вручну:
+  1. `ssh obramap "cd /opt/obramap && docker compose -f docker-compose.prod.yml logs api | grep 'Chargeback lost'"` — знайди `payment` і `tr_…`.
+  2. Stripe Dashboard (test mode) → Connect → акаунт майстра → Transfers → `tr_…` → **Reverse transfer** на повну суму, коли на балансі з'являться кошти (або домовся з майстром).
+  3. Якщо повернути не вдається — збиток платформи; запиши в облік і за потреби заблокуй акаунт майстра.
 
 Усі сценарії й результати — у [docs/PAYMENT_TESTS.md](docs/PAYMENT_TESTS.md).
 
@@ -87,6 +91,14 @@ $env:E2E="1"; .\.venv\Scripts\python -m pytest tests/e2e -m e2e -v
 - Checkout з `transfer_group`; гроші лишаються на балансі платформи;
 - після підтвердження клієнтом іде Transfer з `source_transaction`; при скасуванні робиться Refund;
 - статус платежу змінює **тільки** вебхук із перевіркою підпису, повторні події відсікаються за `event.id`.
+
+## Приватність і безпека сесій
+
+- **Cookies:** банер (`js/consent.js`) з «Aceptar todo / Rechazar todo / Configurar», cookie `obramap_consent` на 12 міс., журнал згод `consent_logs` для авторизованих (3 роки). Нова версія політики: зміни `POLICY_VERSION` у `consent.js` **і** `COOKIE_POLICY_VERSION` у config (тест перевіряє, що вони рівні). Нові cookies спершу додай у `CATEGORIES` і `cookies.html`.
+- **Шрифти й Leaflet** — локально (`frontend/fonts`, `frontend/vendor`). До згоди сторонній запит лише до tile.openstreetmap.org.
+- **Сесії:** JWT з `jti` і `tv`. «Cerrar sesión» відкликає цей токен (`revoked_tokens`), «Cerrar todas las sesiones», зміна пароля й видалення акаунта збільшують `users.token_version`. Те саме перевіряється для WebSocket, відкриті сокети закриваються з кодом 4401. «Recordarme» = 30 днів, без нього — сесійна cookie (JWT 2 год).
+- **CSP** задає застосунок (`main.py`, однаковий для dev, тестів і проду; Caddy передає заголовок як є): `script-src 'self'` без inline-скриптів (сторінки вантажать `js/main.js`), стилі `'self' 'unsafe-inline'` (атрибути style у шаблонах і Leaflet), тайли OSM, `connect-src` = свій wss, `frame-ancestors 'none'`, `form-action` + Stripe Checkout і Google. Порушення летять у `/api/csp-report` (лог `obramap.csp`). `CSP_REPORT_ONLY=true` у `.env` вмикає режим Report-Only для перевірки нових сторінок.
+- **Мої дані:** `GET /api/account/export` (JSON, 5/год), `POST /api/account/delete` (пароль або «ELIMINAR»; блокується, поки є гроші в дорозі або спір).
 
 ## Месенджер
 

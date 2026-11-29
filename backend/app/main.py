@@ -1,4 +1,5 @@
 """FastAPI app: CORS, routers, static frontend, lifespan."""
+import json
 import logging
 import asyncio
 from contextlib import asynccontextmanager, suppress
@@ -9,7 +10,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.core import db as dbmod
 from app.core.config import FRONTEND_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
+from app.core.security import csp_limiter
 from app.services import chat
 from app.api import account, auth, chat_tools, contractors, conversations, google, jobs, payments, quotes, reviews, stripe_webhook
 
@@ -54,13 +56,42 @@ app.add_middleware(SessionMiddleware, secret_key=settings.JWT_SECRET, session_co
                    max_age=600, same_site="lax", https_only=settings.COOKIE_SECURE)
 
 
+def content_security_policy() -> str:
+    """Only our own scripts/styles/fonts (self-hosted, no inline scripts: pages load js/main.js), OSM tiles,
+    the chat socket on our own host. Stripe Checkout / Connect and Google sign-in are top-level navigations or a
+    popup on their own domains, so no Stripe/Google script or frame is allowed here. Inline style attributes stay
+    allowed ('unsafe-inline' in style-src: Leaflet and templates set style=; no script can run from them)."""
+    ws = settings.public_origin.replace("https://", "wss://").replace("http://", "ws://")
+    return "; ".join([
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: https://tile.openstreetmap.org",
+        "font-src 'self'",
+        f"connect-src 'self' {ws}",
+        "frame-src 'none'",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self' https://checkout.stripe.com https://accounts.google.com",
+        "report-uri /api/csp-report",
+    ])
+
+
+CSP = content_security_policy()
+CSP_HEADER = "Content-Security-Policy-Report-Only" if settings.CSP_REPORT_ONLY else "Content-Security-Policy"
+PERMISSIONS = "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), browsing-topics=()"
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     resp = await call_next(request)
     h = resp.headers
     h.setdefault("X-Content-Type-Options", "nosniff")  # uploads are never sniffed into HTML
-    h.setdefault("X-Frame-Options", "DENY")            # no clickjacking of the deal buttons
+    h.setdefault("X-Frame-Options", "DENY")            # no clickjacking of the deal buttons (old browsers)
     h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    h.setdefault(CSP_HEADER, CSP)
+    h.setdefault("Permissions-Policy", PERMISSIONS)
     if settings.COOKIE_SECURE:
         h.setdefault("Strict-Transport-Security", "max-age=31536000")
     path = request.url.path
@@ -102,6 +133,22 @@ async def health(db: AsyncSession = Depends(get_db)):
     except Exception:  # DB down or PostGIS missing
         return JSONResponse({"status": "degraded", "db": "error"}, status_code=503)
     return {"status": "ok", "db": "ok", "postgis": postgis}
+
+
+csp_log = logging.getLogger("obramap.csp")
+
+
+@api.post("/csp-report", status_code=204, include_in_schema=False, dependencies=[Depends(csp_limiter)])
+async def csp_report(request: Request):
+    """Browsers POST CSP violations here (report-uri). Logged, truncated; never stored."""
+    body = (await request.body())[:2000]
+    try:
+        rep = json.loads(body or b"{}").get("csp-report", {})
+        csp_log.warning("CSP %s: blocked=%s page=%s", rep.get("violated-directive") or rep.get("effective-directive"),
+                        str(rep.get("blocked-uri"))[:200], str(rep.get("document-uri"))[:200])
+    except (ValueError, AttributeError):
+        pass
+    return Response(status_code=204)
 
 
 @api.get("/config", tags=["meta"])

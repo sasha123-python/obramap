@@ -107,5 +107,6 @@ chat_start_limiter = RateLimiter(20, 3600, "chat-start")  # new conversations pe
 upload_limiter = RateLimiter(30, 3600, "upload")          # photos (profile + chat) per account: disk filling
 consent_limiter = RateLimiter(30, 60, "consent")
 export_limiter = RateLimiter(5, 3600, "export")  # «Descargar mis datos» per account: a full dump is heavy
+csp_limiter = RateLimiter(60, 60, "csp")
 ALL_LIMITERS = (login_limiter, register_limiter, contact_limiter, contact_user_limiter, geo_limiter,
-                message_limiter, chat_start_limiter, upload_limiter, consent_limiter, export_limiter)
+                message_limiter, chat_start_limiter, upload_limiter, consent_limiter, export_limiter, csp_limiter)

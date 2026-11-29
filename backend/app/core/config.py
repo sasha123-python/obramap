@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     TERMS_VERSION: str = "2026-11-29"  # Términos + Privacidad accepted at sign-up
     CONSENT_LOG_RETENTION_DAYS: int = 3 * 365
 
+    # true → Content-Security-Policy-Report-Only (violations only reported to /api/csp-report)
+    CSP_REPORT_ONLY: bool = False
+
     LOGIN_MAX_FAILS: int = 5
     LOGIN_LOCK_MINUTES: int = 15
     JOB_EXPIRE_DAYS: int = 30

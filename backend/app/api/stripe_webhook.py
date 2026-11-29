@@ -221,12 +221,20 @@ async def on_dispute_closed(db, dispute, bg):
     job = await db.get(Job, p.job_id)
     if st == "lost":  # the cardholder got the money back through the bank
         p.status = PaymentStatus.refunded
-        if p.released_at:
-            log.error("Chargeback lost on payment %s after transfer %s: recover it manually", p.id, p.transfer_id)
-        else:
+        text = "🏦 El banco ha resuelto la disputa a favor del cliente y le ha devuelto el pago."
+        if p.released_at and p.transfer_id:
+            # the platform paid the bank; the contractor's payout is pulled back (same reversal key as an admin
+            # refund, so it never happens twice). If their balance is empty Stripe refuses: README → «Chargeback».
+            try:
+                rev = await run_in_threadpool(ss.reverse_transfer, payment_id=p.id, transfer_id=p.transfer_id)
+                log.warning("Chargeback lost on payment %s: transfer %s reversed (%s)", p.id, p.transfer_id, rev)
+                text += " ObraMap ha recuperado la transferencia hecha al profesional."
+            except stripe.StripeError as e:
+                log.error("Chargeback lost on payment %s: reversal of %s failed (%s). Recover it manually.",
+                          p.id, p.transfer_id, e.user_message or type(e).__name__)
+        elif not p.released_at:
             job.status = JobStatus.cancelled
-        await chat.post_system(db, bg, job_id=job.id, contractor_id=p.contractor_id,
-                               text="🏦 El banco ha resuelto la disputa a favor del cliente y le ha devuelto el pago.")
+        await chat.post_system(db, bg, job_id=job.id, contractor_id=p.contractor_id, text=text)
         return
     # won / warning_closed / prevented: back to where it was
     await chat.post_system(db, bg, job_id=job.id, contractor_id=p.contractor_id,

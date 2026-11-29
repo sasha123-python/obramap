@@ -100,3 +100,38 @@ async def test_every_page_has_footer_with_cookie_settings():
         assert "data-site-footer" in p.read_text(encoding="utf-8"), p.name
     js = (FRONTEND_DIR / "js" / "ui.js").read_text(encoding="utf-8")
     assert 'data-consent="settings"' in js and "Configurar cookies" in js
+
+
+# ── security headers + CSP ──
+async def test_csp_and_security_headers_on_pages_and_api(client):
+    for url in ("/", "/dashboard.html", "/cookies.html", "/api/health", "/no-existe"):
+        r = await client.get(url)
+        h = r.headers
+        csp = h["content-security-policy"]
+        directives = dict(d.strip().split(" ", 1) for d in csp.split(";"))
+        assert directives["default-src"] == "'self'" and directives["script-src"] == "'self'", url
+        assert directives["frame-ancestors"] == "'none'" and directives["object-src"] == "'none'"
+        assert "https://tile.openstreetmap.org" in directives["img-src"]
+        assert "checkout.stripe.com" in directives["form-action"] and "accounts.google.com" in directives["form-action"]
+        assert "unsafe-eval" not in csp and "fonts.g" not in csp
+        assert h["x-content-type-options"] == "nosniff" and h["referrer-policy"] == "strict-origin-when-cross-origin"
+        assert "camera=()" in h["permissions-policy"] and "geolocation=(self)" in h["permissions-policy"]
+
+
+async def test_static_cache_headers(client):
+    assert (await client.get("/js/auth.js")).headers["cache-control"] == "no-cache"
+    assert "max-age" in (await client.get("/fonts/inter-latin.woff2")).headers["cache-control"]
+
+
+async def test_csp_report_endpoint(client, caplog):
+    body = {"csp-report": {"violated-directive": "img-src", "blocked-uri": "https://evil.example/x.png",
+                           "document-uri": "http://localhost:8000/"}}
+    r = await client.post("/api/csp-report", json=body, headers={"Content-Type": "application/csp-report"})
+    assert r.status_code == 204 and "evil.example" in caplog.text
+    assert (await client.post("/api/csp-report", content=b"not json")).status_code == 204
+
+
+async def test_google_popup_page_has_no_inline_script(client, monkeypatch):
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "")
+    r = await client.get("/api/auth/google/login")
+    assert "<script>" not in r.text and '<script src="/js/oauth-popup.js">' in r.text

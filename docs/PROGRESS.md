@@ -17,3 +17,10 @@
 - Відкликання JWT: `jti` + `tv` (token_version) у токені, таблиця `revoked_tokens`, одна перевірка `session_user()` для HTTP і WebSocket; logout → jti, logout-all / зміна пароля (`POST /api/auth/password`) / видалення → token_version+1; живі WS закриваються кодом 4401.
 - Знайдені баги: (1) `accept_terms` не перевірявся, якщо поле не передане (pydantic не валідує default) → `validate_default`; (2) екранування `<` у JSON popup Google губилось; (3) статика без Cache-Control → після деплою браузер міг тримати старий auth.js → тепер `no-cache` (ETag) для html/js/css.
 - Міграція 0013. Тести: `tests/test_account.py` (16), оновлені Google-тести.
+
+## Блок 3 — CSP, заголовки, чарджбек ✅
+- CSP у застосунку (`main.py`, один заголовок для dev/тестів/проду): `script-src 'self'`, `frame-ancestors 'none'`, тайли OSM, свій wss, `form-action` + checkout.stripe.com + accounts.google.com, `report-uri /api/csp-report`. Плюс Permissions-Policy, nosniff, Referrer-Policy, X-Frame-Options.
+- Перевірено локально: спершу `CSP_REPORT_ONLY=true` — обхід усіх сторінок (карта, профіль, панель, чат з WS, юридичні, 404, popup Google) → 0 звітів (тестове порушення доходить у лог); потім enforce → 0 помилок CSP у консолі.
+- Google popup без inline-скрипта (`js/oauth-popup.js`).
+- Програний чарджбек після transfer → автоматичний transfer reversal; якщо Stripe відмовив — `log.error` + ручна процедура в README.
+- Тести: CSP/заголовки/кеш/csp-report у `test_privacy.py`, 2 нові сценарії чарджбеку. Разом 200 passed.

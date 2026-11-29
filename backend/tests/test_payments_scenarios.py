@@ -456,6 +456,40 @@ async def test_chargeback_after_release(client, db):
     await adm.aclose()
 
 
+async def chargeback_lost_after_transfer(client, db):
+    job, pro = await deal(client, db)
+    p = await pay(client, job)
+    await client.post(f"/api/payments/jobs/{job['id']}/confirm")
+    await send_event(client, "transfer.created", {"id": "tr_1", "object": "transfer",
+                                                  "metadata": {"payment_id": str(p["id"])}})
+    await send_event(client, "charge.dispute.created", dispute())
+    await send_event(client, "charge.dispute.closed", dispute(status="lost"))
+    return job, pro
+
+
+async def test_chargeback_lost_after_transfer_reverses_it(client, db, fake_stripe):
+    job, pro = await chargeback_lost_after_transfer(client, db)
+    assert [c["transfer_id"] for c in calls(fake_stripe, "reversal")] == ["tr_1"]
+    assert (await mine(client))["status"] == "refunded"
+    assert any("recuperado la transferencia" in t for t in await system_texts(db, job["id"]))
+    # a replayed event does not reverse twice
+    await send_event(client, "charge.dispute.closed", dispute(status="lost"))
+    assert len(calls(fake_stripe, "reversal")) == 1
+    await pro.aclose()
+
+
+async def test_chargeback_lost_reversal_failure_is_logged(client, db, monkeypatch, caplog):
+    import stripe
+
+    def boom(**kw):
+        raise stripe.InvalidRequestError("Insufficient funds in the connected account", None)
+    monkeypatch.setattr(ss, "reverse_transfer", boom)
+    job, pro = await chargeback_lost_after_transfer(client, db)
+    assert (await mine(client))["status"] == "refunded"  # the webhook itself still succeeds
+    assert "Recover it manually" in caplog.text
+    await pro.aclose()
+
+
 async def test_transfer_created_during_chargeback(client, db):
     """Transfer requested, then the bank dispute arrives before transfer.created: nothing gets lost."""
     job, pro = await deal(client, db)
