@@ -11,6 +11,7 @@ from sqlalchemy import func, select, update
 from app.core.config import settings
 from app.models.conversation import Conversation, Message, MessageKind, OfferTemplate
 from app.models.job import Job
+from app.models.payment import Payment
 from app.models.quote import Quote, QuoteStatus
 from app.services import chat
 from app.services import stripe_service as ss
@@ -76,6 +77,15 @@ async def admin_client():
     a = new_client()
     await make_user(a, email=ADMIN, name="Admin ObraMap")
     return a
+
+
+def resolve(adm, pid, action, comment="Revisadas las fotos y el chat con las dos partes.", password="Secret123"):
+    return adm.post(f"/api/admin/disputes/{pid}/resolve",
+                    json={"action": action, "comment": comment, "password": password})
+
+
+async def open_ids(adm):
+    return [d["payment_id"] for d in (await adm.get("/api/admin/disputes")).json()["items"]]
 
 
 # ── 1. success, fee rounding, Stripe minimum ──
@@ -267,23 +277,24 @@ async def test_after_done_client_opens_dispute_instead_of_refund(client, db, fak
     assert (await client.post(f"/api/payments/jobs/{job['id']}/cancel")).status_code == 409
 
     # admin API: only ADMIN_EMAILS
-    assert (await client.get("/api/payments/admin/disputes")).status_code == 403
-    assert (await pro.get("/api/payments/admin/disputes")).status_code == 403
-    assert (await pro.post(f"/api/payments/admin/{p['id']}/resolve", json={"action": "release"})).status_code == 403
-    assert (await new_client().get("/api/payments/admin/disputes")).status_code == 401
+    assert (await client.get("/api/admin/disputes")).status_code == 403
+    assert (await pro.get("/api/admin/disputes")).status_code == 403
+    assert (await resolve(pro, p["id"], "release")).status_code == 403
+    assert (await new_client().get("/api/admin/disputes")).status_code == 401
     adm = await admin_client()
-    lst = (await adm.get("/api/payments/admin/disputes")).json()
-    assert [d["id"] for d in lst] == [p["id"]] and lst[0]["dispute_reason"] == "Faltan los azulejos del baño"
-    assert (await adm.post(f"/api/payments/admin/{p['id']}/resolve", json={"action": "steal"})).status_code == 422
-    r = await adm.post(f"/api/payments/admin/{p['id']}/resolve", json={"action": "refund"})
-    assert r.status_code == 200 and r.json()["refunding"] is True and r.json()["dispute_open"] is False
+    lst = (await adm.get("/api/admin/disputes")).json()["items"]
+    assert [d["payment_id"] for d in lst] == [p["id"]] and lst[0]["reason"] == "Faltan los azulejos del baño"
+    assert (await resolve(adm, p["id"], "steal")).status_code == 422
+    r = await resolve(adm, p["id"], "refund")
+    assert r.status_code == 200 and r.json()["row"]["refund_requested"] is True
+    assert r.json()["row"]["state"] == "resolved_client" and r.json()["actions"]["refund"] is False
     assert calls(fake_stripe, "refund")[0]["payment_intent_id"] == "pi_1"
-    assert (await adm.post(f"/api/payments/admin/{p['id']}/resolve", json={"action": "release"})).status_code == 409
+    assert (await resolve(adm, p["id"], "release")).status_code == 409
     await send_event(client, "charge.refunded", {"id": "ch_1", "object": "charge", "refunded": True,
                                                  "payment_intent": "pi_1"})
     p = await mine(client)
     assert p["status"] == "refunded" and p["job_status"] == "cancelled"
-    assert (await adm.get("/api/payments/admin/disputes")).json() == []
+    assert await open_ids(adm) == []
     for c in (pro, adm):
         await c.aclose()
 
@@ -294,8 +305,8 @@ async def test_admin_releases_disputed_payment(client, db, fake_stripe):
     await pro.post(f"/api/payments/jobs/{job['id']}/done")
     await client.post(f"/api/payments/jobs/{job['id']}/dispute", json={"reason": "No estoy conforme con el acabado"})
     adm = await admin_client()
-    r = await adm.post(f"/api/payments/admin/{p['id']}/resolve", json={"action": "release"})
-    assert r.status_code == 200 and r.json()["releasing"] is True
+    r = await resolve(adm, p["id"], "release")
+    assert r.status_code == 200 and r.json()["row"]["transfer_state"] == "requested"
     assert calls(fake_stripe, "transfer")[0]["amount_cents"] == p["payout_cents"]
     await send_event(client, "transfer.created", {"id": "tr_1", "object": "transfer",
                                                   "metadata": {"payment_id": str(p["id"])}})
@@ -312,8 +323,15 @@ async def test_admin_refund_after_transfer_reverses_it(client, db, fake_stripe):
                                                   "metadata": {"payment_id": str(p["id"])}})
     assert (await client.post(f"/api/payments/jobs/{job['id']}/cancel")).status_code == 409
     adm = await admin_client()
-    assert (await adm.post(f"/api/payments/admin/{p['id']}/resolve", json={"action": "release"})).status_code == 409
-    r = await adm.post(f"/api/payments/admin/{p['id']}/resolve", json={"action": "refund"})
+    assert (await resolve(adm, p["id"], "refund")).status_code == 404  # no dispute: not an admin case
+    # support opened a dispute after the payout (e.g. the client complained by mail)
+    await db.execute(update(Payment).where(Payment.id == p["id"]).values(
+        dispute_opened_at=datetime.now(timezone.utc), dispute_reason="Reclamación por correo tras el pago"))
+    await db.commit()
+    assert (await resolve(adm, p["id"], "release")).status_code == 409
+    d = (await adm.get(f"/api/admin/disputes/{p['id']}")).json()
+    assert d["preview"]["refund"]["contractor_returns_cents"] == p["payout_cents"]
+    r = await resolve(adm, p["id"], "refund")
     assert r.status_code == 200
     names = [c[0] for c in fake_stripe if c[0] in ("reversal", "refund")]
     assert names == ["reversal", "refund"]  # money comes back from the contractor first
@@ -329,8 +347,8 @@ async def test_admin_cannot_resolve_without_dispute(client, db):
     job, pro = await deal(client, db)
     p = await pay(client, job)
     adm = await admin_client()
-    assert (await adm.post(f"/api/payments/admin/{p['id']}/resolve", json={"action": "refund"})).status_code == 409
-    assert (await adm.post("/api/payments/admin/9999/resolve", json={"action": "refund"})).status_code == 404
+    assert (await resolve(adm, p["id"], "refund")).status_code == 404
+    assert (await resolve(adm, 9999, "refund")).status_code == 404
     await pro.aclose()
     await adm.aclose()
 
@@ -448,7 +466,7 @@ async def test_chargeback_after_release(client, db):
     await send_event(client, "charge.dispute.created", dispute())
     assert (await mine(client))["status"] == "disputed"
     adm = await admin_client()
-    assert [d["id"] for d in (await adm.get("/api/payments/admin/disputes")).json()] == [p["id"]]
+    assert await open_ids(adm) == [p["id"]]
     await send_event(client, "charge.dispute.closed", dispute(status="won"))
     p = await mine(client)
     assert p["status"] == "released" and p["job_status"] == "completed"

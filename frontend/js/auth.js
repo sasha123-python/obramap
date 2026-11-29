@@ -11,7 +11,38 @@ export const onAuthChange = (fn) => { listeners.add(fn); return () => listeners.
 function setUser(u) {
   user = u;
   renderTopbar();
+  renderVerifyBanner();
   listeners.forEach(fn => fn(user));
+}
+
+// ── «Confirma tu email»: shown on every page until the address is confirmed (the server enforces it anyway) ──
+function renderVerifyBanner() {
+  let el = $("#verifyBanner");
+  const pending = user && (!user.email_verified || user.pending_email);
+  if (!pending) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "verifyBanner";
+    el.className = "verify-banner";
+    el.setAttribute("role", "status");
+    ($(".topbar") || document.body.firstElementChild)?.after(el);
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-resend]");
+      if (b) busy(b, resendVerification);
+    });
+  }
+  const to = user.pending_email || user.email;
+  el.innerHTML = `<span>✉️ <b>Confirma tu email.</b> ${user.email_verified
+      ? `Te hemos enviado un enlace a <b>${esc(to)}</b> para cambiar tu email.`
+      : `Te hemos enviado un enlace a <b>${esc(to)}</b>. Hasta entonces puedes ver el mapa y los perfiles, pero no publicar, escribir, enviar presupuestos ni pagar.`}</span>
+    <button class="btn btn-ghost btn-sm" type="button" data-resend>Reenviar</button>`;
+}
+
+export async function resendVerification() {
+  try {
+    const r = await api.post("/auth/verify-email/resend");
+    toast(`Enlace enviado a ${r.sent_to}. Revisa también la carpeta de spam.`, "success");
+  } catch (e) { toastError(e); }
 }
 
 export async function loadMe() {
@@ -157,7 +188,7 @@ function ensureModal() {
           password: $("#rPass").value, role: $("#rRole").value,
           accept_terms: $("#rTerms").checked, newsletter: $("#rNews").checked, remember: $("#rRemember").checked,
         });
-        finish(u, `¡Cuenta creada! Bienvenido, ${u.name}`);
+        finish(u, `¡Cuenta creada! Te hemos enviado un enlace a ${u.email} para confirmar tu email.`);
       } catch (err) { toastError(err); }
     });
   });
@@ -185,9 +216,19 @@ function renderTopbar() {
     ${isPro ? `<a class="btn btn-ghost" href="contractor.html?id=${user.id}" title="Mi perfil">👷<span class="lbl"> Mi perfil</span></a>`
             : `<button class="btn btn-ghost" data-act="post" title="Publicar obra">+<span class="lbl"> Publicar obra</span></button>`}
     <a class="btn btn-ghost" href="dashboard.html" title="Mi panel">📋<span class="lbl"> Mi panel</span></a>
+    ${user.is_admin ? `<a class="btn btn-ghost msg-btn" href="admin.html" title="Admin: disputas">⚖️<span class="lbl"> Admin</span><span class="count-badge" id="adminBadge" hidden></span></a>` : ""}
     <a class="btn btn-ghost msg-btn" href="messages.html" title="Mensajes" aria-label="Mensajes">💬<span class="lbl"> Mensajes</span><span class="count-badge" id="msgBadge" hidden></span></a>
     <span class="user-badge" title="${esc(user.email)}"><span class="avatar">${esc(initials(user.name))}</span><span class="uname">${esc(user.name)}</span></span>
     <button class="btn btn-ghost btn-sm" data-act="logout" title="Cerrar sesión" aria-label="Cerrar sesión">⎋</button>`;
+  if (user.is_admin) refreshAdminBadge();
+}
+
+/** Open disputes next to «Admin»: one request per page load / login (admin.js calls it after a decision). */
+export function refreshAdminBadge() {
+  api.get("/admin/summary").then(({ open }) => {
+    const b = $("#adminBadge");
+    if (b) { b.textContent = open > 99 ? "99+" : String(open); b.hidden = !open; }
+  }).catch(() => {});
 }
 
 document.addEventListener("click", (e) => {

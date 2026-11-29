@@ -14,11 +14,11 @@ from app.core.db import get_db
 from app.core.deps import get_current_user, get_optional_user, session_user
 from app.core.security import (
     clear_auth_cookie, hash_password, login_limiter, register_limiter,
-    set_auth_cookie, verify_password,
+    set_auth_cookie, verify_limiter, verify_password,
 )
 from app.models.user import RevokedToken, Role, User
 from app.schemas.user import LoginIn, RegisterIn, UserOut, UserUpdate
-from app.services import chat, notifications
+from app.services import chat, notifications, verification
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -38,10 +38,77 @@ async def register(data: RegisterIn, request: Request, response: Response, bg: B
     db.add(user)
     await db.flush()
     await log_consent_from_cookie(db, request, user.id)
+    await verification.issue(db, bg, user, verification.VERIFY)  # welcome + «Confirmar mi email»
     await db.commit()
     set_auth_cookie(response, user, data.remember)
-    bg.add_task(notifications.welcome, user.email, user.name, user.role.value)
     return UserOut.of(user)
+
+
+# ── email confirmation (link from the mail → verificar.html → POST here; a GET would be "clicked" by mail
+#    scanners and burn the one-time token) ──
+class TokenIn(BaseModel):
+    token: str = Field(min_length=10, max_length=100)
+
+
+class ResendIn(BaseModel):
+    token: str | None = Field(default=None, max_length=100)  # an expired link: resend without being logged in
+
+
+@router.post("/verify-email", dependencies=[Depends(verify_limiter)])
+async def verify_email(data: TokenIn, bg: BackgroundTasks, db: AsyncSession = Depends(get_db)):
+    """200 {purpose, email} · 410 expired (verificar.html offers «Enviar un enlace nuevo») · 400 invalid / used."""
+    t = await verification.find(db, data.token, lock=True)
+    if not t or t.used_at:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
+    user = await db.scalar(select(User).where(User.id == t.user_id).with_for_update())
+    if not user or user.deleted_at is not None or not user.is_active:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
+    if t.purpose == verification.CHANGE and t.email != user.pending_email:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Este enlace ya no es válido: el cambio de email se canceló "
+                                                         "o se pidió otro.")
+    if t.purpose == verification.VERIFY and t.email != user.email:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
+    if verification.expired(t):
+        raise HTTPException(status.HTTP_410_GONE, "El enlace ha caducado.")
+    now = datetime.now(timezone.utc)
+    t.used_at = now
+    old = user.email
+    if t.purpose == verification.CHANGE:
+        if await db.scalar(select(User.id).where(User.email == t.email, User.id != user.id)):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe otra cuenta con este email.")
+        user.email, user.pending_email = t.email, None
+    if t.purpose == verification.CHANGE or user.email_verified_at is None:
+        user.email_verified_at = now  # the new address is proven too
+    await db.commit()
+    if t.purpose == verification.CHANGE:
+        bg.add_task(notifications.email_changed, old, user.name, user.email)
+    return {"purpose": t.purpose, "email": user.email}
+
+
+@router.post("/verify-email/resend", status_code=202, dependencies=[Depends(verify_limiter)])
+async def resend_verification(bg: BackgroundTasks, data: ResendIn | None = None,
+                              user: User | None = Depends(get_optional_user), db: AsyncSession = Depends(get_db)):
+    """«Reenviar»: logged in → a link for whatever is pending (sign-up address or new address);
+    from an expired link (not logged in) → a fresh link of the same kind. 1 per 2 min, 5 per day."""
+    purpose = None
+    if user is None and data and data.token:
+        t = await verification.find(db, data.token)
+        if not t or t.used_at:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
+        user, purpose = await db.get(User, t.user_id), t.purpose
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Inicia sesión para pedir un enlace nuevo")
+    user = await db.scalar(select(User).where(User.id == user.id).with_for_update())  # serialises double clicks
+    if purpose is None:  # a pending new address wins: confirming it also confirms the account (typo fix)
+        purpose = verification.CHANGE if user.pending_email else verification.VERIFY
+    if purpose == verification.VERIFY and user.email_verified_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Tu email ya está confirmado")
+    if purpose == verification.CHANGE and not user.pending_email:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No hay ningún cambio de email pendiente")
+    await verification.check_resend_limit(db, user.id)
+    await verification.issue(db, bg, user, purpose)
+    await db.commit()
+    return {"sent_to": user.email if purpose == verification.VERIFY else user.pending_email}
 
 
 @router.post("/login", response_model=UserOut, dependencies=[Depends(login_limiter)])

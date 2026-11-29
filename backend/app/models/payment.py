@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, Text, func
+from sqlalchemy import DDL, CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, Text, event, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, TimestampMixin
@@ -48,6 +48,8 @@ class Payment(TimestampMixin, Base):
     # bank chargeback (Stripe Dispute object)
     stripe_dispute_id: Mapped[str | None] = mapped_column(String(255))
     stripe_dispute_status: Mapped[str | None] = mapped_column(String(40))
+    stripe_dispute_reason: Mapped[str | None] = mapped_column(String(40))
+    stripe_dispute_due_by: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # evidence deadline
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now())
 
@@ -74,3 +76,31 @@ class StripeEvent(Base):
     id: Mapped[str] = mapped_column(String(255), primary_key=True)
     type: Mapped[str] = mapped_column(String(100))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # which payment the handler touched (admin timeline); NULL for foreign / unrelated events
+    payment_id: Mapped[int | None] = mapped_column(ForeignKey("payments.id", ondelete="SET NULL"), index=True)
+
+
+class AdminAction(Base):
+    """Append-only admin journal (who, what, when, amount, comment). A DB trigger (migration 0014) refuses
+    UPDATE and DELETE, so not even the app can rewrite it."""
+    __tablename__ = "admin_actions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    admin_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    admin_email: Mapped[str] = mapped_column(String(254))  # as it was at that moment
+    action: Mapped[str] = mapped_column(String(30))        # refund | release | view_chat
+    payment_id: Mapped[int | None] = mapped_column(ForeignKey("payments.id", ondelete="RESTRICT"), index=True)
+    amount_cents: Mapped[int | None] = mapped_column(Integer)
+    comment: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# the same SQL runs in migration 0014 and in create_all (tests)
+ADMIN_ACTIONS_IMMUTABLE = [
+    """CREATE OR REPLACE FUNCTION admin_actions_immutable() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'admin_actions is append-only'; END $$ LANGUAGE plpgsql""",
+    """CREATE TRIGGER admin_actions_no_change BEFORE UPDATE OR DELETE ON admin_actions
+FOR EACH ROW EXECUTE FUNCTION admin_actions_immutable()""",
+]
+for _sql in ADMIN_ACTIONS_IMMUTABLE:
+    event.listen(AdminAction.__table__, "after_create", DDL(_sql))

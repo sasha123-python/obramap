@@ -137,6 +137,20 @@ def intent_metadata(payment_intent_id: str) -> dict:
     return client().v1.payment_intents.retrieve(payment_intent_id).to_dict().get("metadata") or {}
 
 
+def charge_fee(charge_id: str) -> int | None:
+    """Stripe's processing fee for the charge in cents (balance transaction), None while it is not known.
+    Stripe keeps it on refunds too, so the platform always pays it (admin.html shows it before deciding)."""
+    ch = client().v1.charges.retrieve(charge_id, {"expand": ["balance_transaction"]}).to_dict()
+    bt = ch.get("balance_transaction")
+    return bt.get("fee") if isinstance(bt, dict) else None
+
+
+def transfer_reversed(transfer_id: str) -> tuple[int, int]:
+    """(amount_reversed, amount) of a transfer: the result of an automatic reversal after a lost chargeback."""
+    t = client().v1.transfers.retrieve(transfer_id).to_dict()
+    return t.get("amount_reversed") or 0, t.get("amount") or 0
+
+
 def checkout_state(session_id: str) -> tuple[str, str | None]:
     """(status, url): status is 'open' | 'complete' | 'expired'; the url only while the session is open.
     A failed async payment also leaves the session 'complete'."""

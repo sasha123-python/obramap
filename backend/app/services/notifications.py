@@ -63,6 +63,40 @@ def welcome(to: str, name: str, role: str) -> None:
            "Si no has sido tú, responde a este correo y la eliminaremos."], ("/", "Ir a ObraMap"))
 
 
+def verify_email(to: str, name: str, role: str, link: str, hours: int) -> None:
+    """Sign-up with email + password: welcome + the one-time confirmation link (always sent)."""
+    what = ("publicar obras, escribir a profesionales y pagar" if role == "client"
+            else "enviar presupuestos, escribir a clientes y cobrar")
+    _send(to, "Confirma tu email en ObraMap",
+          [f"Hola {name},", "Gracias por crear tu cuenta en ObraMap. Confirma que este correo es tuyo para poder "
+                            f"{what}.",
+           f"El enlace funciona una sola vez y caduca en {hours} horas. Si no has creado una cuenta, ignora este "
+           "correo."], (link, "Confirmar mi email"))
+
+
+def confirm_new_email(to: str, name: str, link: str, hours: int) -> None:
+    _send(to, "Confirma tu nuevo email en ObraMap",
+          [f"Hola {name},", "Has pedido usar este correo en tu cuenta de ObraMap. Hasta que lo confirmes seguirás "
+                            "usando el anterior.",
+           f"El enlace funciona una sola vez y caduca en {hours} horas. Si no lo has pedido tú, ignora este correo."],
+          (link, "Confirmar nuevo email"))
+
+
+def email_change_requested(to: str, name: str, new_email: str) -> None:
+    """To the OLD address: someone with the session asked to move the account elsewhere."""
+    _send(to, "Cambio de email solicitado en ObraMap",
+          [f"Hola {name},", f"Se ha pedido cambiar el email de tu cuenta a {new_email}. El cambio solo se hará si se "
+                            "confirma desde esa dirección.",
+           "Si no has sido tú, entra en ObraMap, cancela el cambio en «Mi cuenta» y cambia tu contraseña."],
+          (SETTINGS_PATH, "Ir a Mi cuenta"))
+
+
+def email_changed(to: str, name: str, new_email: str) -> None:
+    _send(to, "El email de tu cuenta de ObraMap ha cambiado",
+          [f"Hola {name},", f"Tu cuenta usa ahora {new_email}. A esta dirección ya no enviaremos avisos.",
+           "Si no has sido tú, responde a este correo enseguida."])
+
+
 # ── chat + proposals (notify_messages) ──
 def new_message(to: str, name: str, from_name: str, preview: str, conversation_id: int) -> None:
     _send(to, f"Nuevo mensaje de {from_name}", [f"Hola {name},", f"{from_name} te ha escrito en ObraMap:"],
@@ -145,8 +179,12 @@ def dispute_opened(to: str, name: str, job_title: str, reason: str, *, for_clien
           quote=reason[:300])
 
 
-def dispute_resolved(to: str, name: str, job_title: str, action: str) -> None:
-    what = ("a favor del cliente: se le devolverá el pago." if action == "refund"
-            else "a favor del profesional: el pago se le transferirá.")
-    _send(to, f"Disputa resuelta: «{job_title}»", [f"Hola {name},", f"ObraMap ha resuelto la disputa {what}"],
-          ("/dashboard.html", "Ir a mi panel"))
+def dispute_resolved(to: str, name: str, job_title: str, action: str, comment: str | None = None,
+                     amount_cents: int | None = None) -> None:
+    what = ("a favor del cliente: se le devolverá el pago" if action == "refund"
+            else "a favor del profesional: el pago se le transferirá")
+    if amount_cents is not None:
+        what += f" ({eur(amount_cents)})"
+    _send(to, f"Disputa resuelta: «{job_title}»", [f"Hola {name},", f"ObraMap ha resuelto la disputa {what}."]
+          + (["Decisión de ObraMap:"] if comment else []),
+          ("/dashboard.html", "Ir a mi panel"), quote=comment[:1000] if comment else None)

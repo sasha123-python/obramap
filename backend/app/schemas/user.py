@@ -83,11 +83,22 @@ class UserOut(BaseModel):
     notify_messages: bool = True
     notify_reminders: bool = True
     newsletter: bool = False
+    email_verified: bool = False
+    pending_email: str | None = None  # new address waiting for its confirmation link
+    is_admin: bool = False            # shows the «Admin» link; every admin endpoint checks again
 
     @classmethod
     def of(cls, u) -> "UserOut":
+        from app.core.deps import is_admin
         return cls(
             id=u.id, email=u.email, name=u.name, role=u.role.value, phone=u.phone,
             has_password=u.password_hash is not None, has_google=u.google_sub is not None,
             notify_messages=u.notify_messages, notify_reminders=u.notify_reminders, newsletter=u.newsletter,
+            email_verified=u.email_verified_at is not None, pending_email=u.pending_email, is_admin=is_admin(u),
         )
+
+
+class EmailChangeIn(_EmailNorm):
+    email: EmailStr
+    password: str | None = Field(default=None, max_length=128)
+    confirm: str | None = Field(default=None, max_length=20)  # Google-only accounts type CONFIRMAR

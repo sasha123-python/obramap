@@ -11,5 +11,9 @@ if (page === "index") {
   (await import("./dashboard.js")).initDashboard();
 } else if (page === "messages") {
   (await import("./messages.js")).initMessagesPage();
+} else if (page === "admin") {
+  (await import("./admin.js")).initAdminPage();
+} else if (page === "verify") {
+  (await import("./verify.js")).initVerifyPage();
 }
 // legal and error pages load ui.js directly (footer + cookie banner)

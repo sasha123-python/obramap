@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     # true → Content-Security-Policy-Report-Only (violations only reported to /api/csp-report)
     CSP_REPORT_ONLY: bool = False
 
+    # email confirmation links («Confirma tu email», «Cambiar email»)
+    EMAIL_TOKEN_HOURS: int = 24
+    EMAIL_RESEND_GAP_S: int = 120   # «Reenviar»: at most one link every 2 minutes…
+    EMAIL_RESEND_PER_DAY: int = 5   # …and 5 links a day per account (the sign-up mail counts)
+
     LOGIN_MAX_FAILS: int = 5
     LOGIN_LOCK_MINUTES: int = 15
     JOB_EXPIRE_DAYS: int = 30

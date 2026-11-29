@@ -27,12 +27,6 @@ class PaymentOut(BaseModel):
     updated_at: datetime
 
 
-class AdminPaymentOut(PaymentOut):
-    client_id: int
-    dispute_opened_at: datetime | None = None
-    stripe_dispute_status: str | None = None  # bank chargeback: needs_response, under_review, won, lost…
-
-
 class DisputeIn(BaseModel):
     reason: str = Field(min_length=5, max_length=2000)
 
@@ -40,10 +34,6 @@ class DisputeIn(BaseModel):
     @classmethod
     def _strip(cls, v: str) -> str:
         return v.strip()
-
-
-class ResolveIn(BaseModel):
-    action: Literal["refund", "release"]
 
 
 class RedirectOut(BaseModel):

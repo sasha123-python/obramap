@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.deps import get_current_user, get_optional_user, require_client, require_contractor
+from app.core.deps import get_current_user, get_optional_user, require_contractor, require_verified_client
 from app.core.security import contact_limiter, contact_user_limiter, geo_limiter
 from app.models.contractor_profile import ContractorProfile
 from app.models.job import Category, Job, JobStatus
@@ -110,7 +110,7 @@ async def my_jobs(user: User = Depends(get_current_user), db: AsyncSession = Dep
 
 
 @router.post("", response_model=JobOwnerOut, status_code=201)
-async def create_job(data: JobCreate, user: User = Depends(require_client),
+async def create_job(data: JobCreate, user: User = Depends(require_verified_client),
                      db: AsyncSession = Depends(get_db)):
     job = Job(
         owner_id=user.id, title=data.title, description=data.description,

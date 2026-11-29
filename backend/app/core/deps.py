@@ -1,4 +1,6 @@
-"""Shared FastAPI dependencies: current user from cookie, role guards."""
+"""Shared FastAPI dependencies: current user from cookie, role / verified-email / admin guards, re-auth."""
+import asyncio
+
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -6,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.security import decode_token
+from app.core.security import decode_token, verify_password
 from app.models.user import RevokedToken, Role, User
 
 
@@ -44,13 +46,53 @@ async def get_current_user(user: User | None = Depends(get_optional_user)) -> Us
     return user
 
 
-def require_role(role: Role):
+async def check_reauth(user: User, password: str | None, confirm: str | None, word: str) -> None:
+    """Second confirmation for sensitive actions inside a live session: the password, or for Google-only
+    accounts (no password) typing `word` (ELIMINAR, CONFIRMAR…)."""
+    if user.password_hash is not None:
+        if not password or not await asyncio.to_thread(verify_password, password, user.password_hash):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "La contraseña no es correcta")
+    elif (confirm or "").strip().upper() != word:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"Escribe {word} para confirmar")
+
+
+UNVERIFIED ="Confirma tu email para continuar. Te hemos enviado un enlace; puedes pedir otro desde el aviso de arriba."
+
+
+def check_verified(user: User) -> None:
+    """Publishing, chatting, proposals and payments need a confirmed email (browsing does not)."""
+    if user.email_verified_at is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, UNVERIFIED, headers={"X-Reason": "email_unverified"})
+
+
+async def require_verified(user: User = Depends(get_current_user)) -> User:
+    check_verified(user)
+    return user
+
+
+def require_role(role: Role, *, verified: bool = False):
     async def guard(user: User = Depends(get_current_user)) -> User:
         if user.role != role:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Acción no permitida para tu rol")
+        if verified:
+            check_verified(user)
         return user
     return guard
 
 
 require_client = require_role(Role.client)
 require_contractor = require_role(Role.contractor)
+require_verified_client = require_role(Role.client, verified=True)
+require_verified_contractor = require_role(Role.contractor, verified=True)
+
+
+def is_admin(user: User | None) -> bool:
+    """ADMIN_EMAILS only counts for a *confirmed* address: otherwise anyone could register the admin's email
+    before the admin does and resolve disputes (money)."""
+    return bool(user and user.email_verified_at is not None and user.email.lower() in settings.ADMIN_EMAILS)
+
+
+async def require_admin(user: User = Depends(get_current_user)) -> User:
+    if not is_admin(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo para administradores de ObraMap")
+    return user

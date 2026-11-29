@@ -64,9 +64,9 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
     user = await db.scalar(select(User).where(User.google_sub == sub))
     if not user:
         user = await db.scalar(select(User).where(User.email == email))
-        if user and user.password_hash is not None:
-            # Registration does not verify emails, so a password account with this address may have been
-            # created by someone else (account pre-hijacking). Never auto-link it.
+        if user and user.password_hash is not None and user.email_verified_at is None:
+            # an unconfirmed password account with this address may have been created by someone else
+            # (account pre-hijacking). Only a confirmed one is linked: then both sides proved the address.
             return _popup_result(False, error="Ya existe una cuenta con este email. Entra con tu contraseña.")
         if user:
             user.google_sub = sub
@@ -83,6 +83,8 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
             is_new = True
     if not user.is_active:
         return _popup_result(False, error="Cuenta desactivada")
+    if user.email_verified_at is None and user.email == email:
+        user.email_verified_at = datetime.now(timezone.utc)  # Google says email_verified for this address
     await db.flush()
     await log_consent_from_cookie(db, request, user.id)
     await db.commit()

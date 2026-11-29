@@ -67,6 +67,39 @@ def env_tag():
     return tag()
 
 
+def _dev_sql(sql: str, **params) -> None:
+    """Direct write to the dev DB the live server uses (only for states no button can reach)."""
+    import asyncio
+
+    from sqlalchemy import text
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.core.config import settings
+
+    async def run():
+        # own engine on the server's DB: tests/conftest.py rebinds app.core.db to obramap_test
+        engine = create_async_engine(settings.DATABASE_URL)
+        async with engine.begin() as conn:
+            res = await conn.execute(text(sql), params)
+            assert res.rowcount <= 1, sql
+        await engine.dispose()
+    # Playwright's sync API keeps an event loop running in this thread → a fresh loop in a worker thread
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(1) as ex:
+        ex.submit(asyncio.run, run()).result()
+
+
+def mark_verified(email: str) -> None:
+    """E2E accounts live on fake addresses; the server would mail the link to nowhere."""
+    _dev_sql("UPDATE users SET email_verified_at = now() WHERE email = :e AND email_verified_at IS NULL", e=email)
+
+
+def open_dispute_in_db(payment_id: int) -> None:
+    _dev_sql("UPDATE payments SET dispute_opened_at = now(), dispute_reason = 'E2E: reclamación tras el pago', "
+             "dispute_resolved_at = NULL, dispute_resolution = NULL WHERE id = :p", p=payment_id)
+
+
 class Api:
     """One logged-in user talking to the live server (httpx, cookie auth)."""
 
@@ -78,6 +111,9 @@ class Api:
                                                        "role": register_as, "accept_terms": True})
         assert r.status_code in (200, 201), f"login {email}: {r.status_code} {r.text}"
         self.me = r.json()
+        if not self.me.get("email_verified"):
+            mark_verified(email)  # the confirmation mail goes to a fake address: confirm in the dev DB
+            self.me = self.get("/auth/me")
 
     def post(self, path, json=None, ok=(200, 201)):
         r = self.http.post(path, json=json)
@@ -127,7 +163,7 @@ def pro_api(stripe_client):
 @pytest.fixture(scope="session")
 def admin_api(stripe_client):
     a = Api(ADMIN_EMAIL, register_as="client")
-    r = a.http.get("/payments/admin/disputes")
+    r = a.http.get("/admin/disputes")
     if r.status_code != 200:
         pytest.exit(f"start the server with ADMIN_EMAILS={ADMIN_EMAIL} (got {r.status_code})")
     return a
@@ -166,8 +202,9 @@ def console_errors():
     return []
 
 
-def _ctx(browser, api, errors, label):
-    ctx = browser.new_context(locale="es-ES", viewport={"width": 1280, "height": 900})
+def _ctx(browser, api, errors, label, viewport=None):
+    ctx = browser.new_context(locale="es-ES", viewport=viewport or {"width": 1280, "height": 900},
+                              is_mobile=bool(viewport and viewport["width"] < 768), has_touch=bool(viewport))
     ctx.add_cookies(api.cookies_for_browser() + [consent_cookie()])  # the cookie banner would cover buttons
 
     def hook(page):
@@ -182,6 +219,14 @@ def _ctx(browser, api, errors, label):
 @pytest.fixture
 def client_ctx(browser, client_api, console_errors):
     ctx = _ctx(browser, client_api, console_errors, "client")
+    yield ctx
+    ctx.close()
+
+
+@pytest.fixture
+def admin_phone_ctx(browser, admin_api, console_errors):
+    """The admin deciding disputes from a phone (375 px)."""
+    ctx = _ctx(browser, admin_api, console_errors, "admin", viewport={"width": 375, "height": 812})
     yield ctx
     ctx.close()
 

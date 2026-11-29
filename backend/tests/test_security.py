@@ -29,6 +29,8 @@ PUBLIC = {
     ("POST", "/api/stripe/webhook"),
     ("POST", "/api/csp-report"),
     ("POST", "/api/consent"),  # cookie banner: anonymous visitors get 204 and nothing is stored
+    ("POST", "/api/auth/verify-email"),         # the one-time token is the credential (opened on any device)
+    ("POST", "/api/auth/verify-email/resend"),  # anonymous only with an expired token, else 401
 }
 
 

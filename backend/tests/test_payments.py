@@ -43,6 +43,8 @@ def fake_stripe(monkeypatch):
     monkeypatch.setattr(ss, "create_transfer", rec("transfer", "tr_1"))
     monkeypatch.setattr(ss, "create_refund", rec("refund", "re_1"))
     monkeypatch.setattr(ss, "reverse_transfer", rec("reversal", "trr_1"))
+    monkeypatch.setattr(ss, "charge_fee", rec("charge_fee", 210))           # Stripe's card fee on the charge
+    monkeypatch.setattr(ss, "transfer_reversed", rec("reversed", (0, 0)))  # tests that need a reversal override it
     return calls
 
 

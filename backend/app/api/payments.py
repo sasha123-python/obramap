@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.deps import get_current_user, require_contractor
+from app.core.deps import get_current_user, require_contractor, require_verified, require_verified_contractor
 from app.models.contractor_profile import ContractorProfile
 from app.models.conversation import Conversation
 from app.models.job import JobStatus
@@ -24,7 +24,7 @@ from app.schemas.quote import min_price_text
 from app.models.quote import Quote, QuoteStatus
 from app.models.user import User
 from app.api.jobs import lock_job
-from app.schemas.payment import AdminPaymentOut, ConnectStatus, DisputeIn, PaymentOut, RedirectOut, ResolveIn
+from app.schemas.payment import ConnectStatus, DisputeIn, PaymentOut, RedirectOut
 from app.services import chat, notifications
 from app.services import stripe_service as ss
 
@@ -110,7 +110,7 @@ async def my_payments(user: User = Depends(get_current_user), db: AsyncSession =
 
 
 @router.post("/jobs/{job_id}/checkout", response_model=RedirectOut)
-async def checkout(job_id: int, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+async def checkout(job_id: int, user: User = Depends(require_verified), db: AsyncSession = Depends(get_db),
                    conversation_id: int | None = Query(None)):
     """The amount always comes from the accepted quote in the DB, never from the browser.
     `conversation_id` only changes where Stripe sends the user back (the chat instead of the dashboard).
@@ -169,7 +169,7 @@ async def checkout(job_id: int, user: User = Depends(get_current_user), db: Asyn
 
 
 @router.post("/jobs/{job_id}/done", response_model=PaymentOut)
-async def mark_done(job_id: int, bg: BackgroundTasks, user: User = Depends(require_contractor),
+async def mark_done(job_id: int, bg: BackgroundTasks, user: User = Depends(require_verified_contractor),
                     db: AsyncSession = Depends(get_db)):
     """The hired contractor says the work is finished; only the client's confirmation (or the automatic
     one after AUTO_CONFIRM_DAYS) releases the money."""
@@ -196,7 +196,7 @@ async def mark_done(job_id: int, bg: BackgroundTasks, user: User = Depends(requi
 
 
 @router.post("/jobs/{job_id}/confirm", response_model=PaymentOut)
-async def confirm_completion(job_id: int, bg: BackgroundTasks, user: User = Depends(get_current_user),
+async def confirm_completion(job_id: int, bg: BackgroundTasks, user: User = Depends(require_verified),
                              db: AsyncSession = Depends(get_db)):
     """Client confirms the work is done → transfer (amount − fee) to the contractor."""
     job = await lock_job(db, job_id, owner=user)
@@ -267,7 +267,7 @@ async def cancel_job(job_id: int, bg: BackgroundTasks, user: User = Depends(get_
 
 
 @router.post("/jobs/{job_id}/dispute", response_model=PaymentOut)
-async def open_dispute(job_id: int, data: DisputeIn, bg: BackgroundTasks, user: User = Depends(get_current_user),
+async def open_dispute(job_id: int, data: DisputeIn, bg: BackgroundTasks, user: User = Depends(require_verified),
                        db: AsyncSession = Depends(get_db)):
     """«Abrir disputa» (client): freezes the held money; an admin then refunds or releases it."""
     job = await lock_job(db, job_id, owner=user)
@@ -290,72 +290,11 @@ async def open_dispute(job_id: int, data: DisputeIn, bg: BackgroundTasks, user: 
     return payment_out(p)
 
 
-# ── admin: in-app disputes (ADMIN_EMAILS) ──
-async def require_admin(user: User = Depends(get_current_user)) -> User:
-    if user.email.lower() not in settings.ADMIN_EMAILS:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo para administradores de ObraMap")
-    return user
-
-
-def admin_out(p: Payment) -> AdminPaymentOut:
-    return AdminPaymentOut(**payment_out(p).model_dump(), client_id=p.client_id,
-                           dispute_opened_at=p.dispute_opened_at, stripe_dispute_status=p.stripe_dispute_status)
-
-
-@router.get("/admin/disputes", response_model=list[AdminPaymentOut])
-async def admin_disputes(_: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
-    """Open in-app disputes and bank chargebacks (the latter are only shown: Stripe/the bank decide)."""
-    rows = await db.scalars(select(Payment).where(or_(
-        (Payment.dispute_opened_at.is_not(None)) & (Payment.dispute_resolved_at.is_(None)),
-        Payment.status == PaymentStatus.disputed)).order_by(Payment.updated_at))
-    return [admin_out(p) for p in rows]
-
-
-@router.post("/admin/{payment_id}/resolve", response_model=AdminPaymentOut)
-async def admin_resolve(payment_id: int, data: ResolveIn, bg: BackgroundTasks, _: User = Depends(require_admin),
-                        db: AsyncSession = Depends(get_db)):
-    """refund: back to the client (reversing the transfer first if it already happened);
-    release: transfer to the contractor. Statuses still change only in the webhook."""
-    job_id = await db.scalar(select(Payment.job_id).where(Payment.id == payment_id))
-    if job_id is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Pago no encontrado")
-    await lock_job(db, job_id)
-    p = await _locked_payment(db, job_id)
-    if p.status == PaymentStatus.disputed:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Disputa bancaria: la resuelven el banco y Stripe")
-    frozen = p.dispute_open and p.status == PaymentStatus.held and not p.transfer_id and not p.refund_id
-    if data.action == "release":
-        if not frozen:
-            raise HTTPException(status.HTTP_409_CONFLICT, "No hay una disputa abierta con dinero reservado")
-        prof = await contractor_ready(db, p.contractor_id)
-        if not prof:
-            raise HTTPException(status.HTTP_409_CONFLICT, NOT_READY)
-        try:
-            await start_transfer(db, p, prof)
-        except stripe.StripeError:
-            await db.commit()
-            raise HTTPException(status.HTTP_502_BAD_GATEWAY, TRANSFER_FAILED)
-        text = "⚖️ ObraMap ha resuelto la disputa a favor del profesional. Transfiriendo el pago…"
-    else:
-        after_transfer = p.status == PaymentStatus.released and p.transfer_id and not p.refund_id
-        if not frozen and not after_transfer:
-            raise HTTPException(status.HTTP_409_CONFLICT, "No hay una disputa abierta sobre este pago")
-        await _refund(p, f"admin-{int(time.time())}")
-        text = "⚖️ ObraMap ha resuelto a favor del cliente: se le devolverá el pago."
-    if p.dispute_open:
-        p.dispute_resolved_at, p.dispute_resolution = datetime.now(timezone.utc), data.action
-    await chat.post_system(db, bg, job_id=job_id, contractor_id=p.contractor_id, text=text)
-    await db.commit()
-    await db.refresh(p)
-    for uid in (p.client_id, p.contractor_id):
-        u = await db.get(User, uid)
-        bg.add_task(notifications.dispute_resolved, u.email, u.name, p.job.title, data.action)
-    return admin_out(p)
-
+# admin dispute resolution (refund / release): app/api/admin.py
 
 # ── Connect onboarding (contractor) ──
 @router.post("/connect/onboard", response_model=RedirectOut)
-async def onboard(user: User = Depends(require_contractor), db: AsyncSession = Depends(get_db)):
+async def onboard(user: User = Depends(require_verified_contractor), db: AsyncSession = Depends(get_db)):
     prof = await db.get(ContractorProfile, user.id)
     if not prof:
         raise HTTPException(status.HTTP_409_CONFLICT, "Crea tu perfil antes de activar los cobros")

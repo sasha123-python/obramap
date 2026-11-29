@@ -139,16 +139,28 @@ async def test_google_remember_me_gives_30_day_cookie(client, monkeypatch):
 
 
 async def test_google_does_not_link_password_account(client, monkeypatch):
-    """Pre-hijacking: someone registered the victim's email with a password; Google must not merge it."""
+    """Pre-hijacking: someone registered the victim's email with a password and never confirmed it; Google must
+    not merge it. A confirmed password account is linked (both sides proved the address) and stays verified."""
     from app.api import google as g
 
     async def fake_token(request):
         return {"userinfo": {"sub": "g-777", "email": "ana@test.es", "email_verified": True}}
     monkeypatch.setattr(g.oauth.google, "authorize_access_token", fake_token)
-    await make_user(client)
+    await make_user(client, verified=False)
     client.cookies.clear()
     r = await client.get("/api/auth/google/callback")
     assert r.status_code == 400 and settings.COOKIE_NAME not in r.headers.get("set-cookie", "")
+
+    await make_user(client, email="bea@test.es", name="Bea")  # confirmed
+    client.cookies.clear()
+
+    async def fake_token2(request):
+        return {"userinfo": {"sub": "g-888", "email": "bea@test.es", "email_verified": True}}
+    monkeypatch.setattr(g.oauth.google, "authorize_access_token", fake_token2)
+    r = await client.get("/api/auth/google/callback")
+    assert r.status_code == 200
+    me = (await client.get("/api/auth/me")).json()
+    assert me["email"] == "bea@test.es" and me["has_google"] and me["has_password"] and me["email_verified"]
 
 
 async def test_google_error_param_not_reflected(client, monkeypatch):

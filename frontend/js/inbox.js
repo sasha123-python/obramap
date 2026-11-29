@@ -41,7 +41,7 @@ export const refreshUnread = () => api.get("/conversations/unread").then(r => se
 // ── socket with exponential backoff; while it is down the page polls ──
 function connect() {
   clearTimeout(reconnectT);
-  if (!getUser() || ws) return;
+  if (!getUser() || !getUser().email_verified || ws) return; // chat needs a confirmed email (server closes 4403)
   try { ws = new WebSocket(WS_URL); } catch { return scheduleReconnect(); }
   ws.onopen = () => {
     retry = 0; setLive(true);
@@ -58,6 +58,7 @@ function connect() {
     clearInterval(pingT); ws = null; setLive(false);
     // 4401: the session was revoked (logout elsewhere, password change) or expired → re-check, no reconnect loop
     if (e.code === 4401) { loadMe(); return; }
+    if (e.code === 4403) return; // email not confirmed: no socket until it is (no reconnect loop)
     startPolling();
     if (getUser()) scheduleReconnect();
   };

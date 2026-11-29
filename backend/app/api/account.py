@@ -7,23 +7,24 @@ from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import parse_qs, unquote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import CHAT_UPLOAD_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
-from app.core.deps import get_current_user, get_optional_user
-from app.core.security import clear_auth_cookie, consent_limiter, export_limiter, login_limiter, verify_password
+from app.core.deps import check_reauth, get_current_user, get_optional_user
+from app.core.security import clear_auth_cookie, consent_limiter, export_limiter, login_limiter
 from app.models.contractor_profile import ContractorProfile
 from app.models.conversation import Conversation, Message, MessageKind, OfferTemplate, SavedReply
 from app.models.job import Job, JobStatus
 from app.models.payment import Payment, PaymentStatus
 from app.models.quote import Quote, QuoteStatus
 from app.models.review import Review
-from app.models.user import ConsentLog, User
-from app.services import chat
+from app.models.user import ConsentLog, EmailToken, User
+from app.schemas.user import EmailChangeIn, UserOut
+from app.services import chat, notifications, verification
 
 router = APIRouter(tags=["account"])
 log = logging.getLogger("obramap.account")
@@ -190,6 +191,33 @@ async def export_my_data(user: User = Depends(get_current_user), db: AsyncSessio
                              "Cache-Control": "no-store"})
 
 
+# ── «Cambiar email»: the new address must be confirmed; until then the old one stays ──
+@router.post("/account/email", response_model=UserOut, dependencies=[Depends(login_limiter)])
+async def change_email(data: EmailChangeIn, bg: BackgroundTasks, user: User = Depends(get_current_user),
+                       db: AsyncSession = Depends(get_db)):
+    await check_reauth(user, data.password, data.confirm, "CONFIRMAR")
+    user = await db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if data.email == user.email:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ese ya es tu email")
+    if data.email.endswith(".invalid") or await db.scalar(select(User.id).where(User.email == data.email)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe una cuenta con este email")
+    await verification.check_resend_limit(db, user.id)
+    user.pending_email = data.email
+    await verification.issue(db, bg, user, verification.CHANGE)
+    await db.commit()
+    if user.email_verified_at is not None:  # an unverified (maybe mistyped) address gets nothing
+        bg.add_task(notifications.email_change_requested, user.email, user.name, data.email)
+    return UserOut.of(user)
+
+
+@router.delete("/account/email", response_model=UserOut)
+async def cancel_email_change(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """The pending address is dropped; links already sent to it stop working (they must match pending_email)."""
+    user.pending_email = None
+    await db.commit()
+    return UserOut.of(user)
+
+
 # ── «Eliminar mi cuenta» (RGPD art. 17) ──
 class DeleteIn(BaseModel):
     password: str | None = Field(default=None, max_length=128)
@@ -220,11 +248,7 @@ def _unlink(folder, names) -> None:
 @router.post("/account/delete", status_code=204, dependencies=[Depends(login_limiter)])
 async def delete_account(data: DeleteIn, response: Response, user: User = Depends(get_current_user),
                          db: AsyncSession = Depends(get_db)):
-    if user.password_hash is not None:
-        if not data.password or not await asyncio.to_thread(verify_password, data.password, user.password_hash):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "La contraseña no es correcta")
-    elif (data.confirm or "").strip().upper() != "ELIMINAR":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Escribe ELIMINAR para confirmar")
+    await check_reauth(user, data.password, data.confirm, "ELIMINAR")
     user = await db.scalar(select(User).where(User.id == user.id).with_for_update())
     if msg := await deletion_blocker(db, user.id):
         raise HTTPException(status.HTTP_409_CONFLICT, msg)
@@ -262,7 +286,8 @@ async def delete_account(data: DeleteIn, response: Response, user: User = Depend
     await db.execute(delete(OfferTemplate).where(OfferTemplate.user_id == uid))
     await db.execute(update(ConsentLog).where(ConsentLog.user_id == uid).values(user_id=None))
     # the account itself: no email can reach the address again, every session dies (token_version)
-    user.email = f"deleted-{uid}@deleted.invalid"
+    await db.execute(delete(EmailToken).where(EmailToken.user_id == uid))
+    user.email, user.pending_email = f"deleted-{uid}@deleted.invalid", None
     user.name, user.phone = "Usuario eliminado", None
     user.password_hash = user.google_sub = None
     user.is_active, user.deleted_at = False, now

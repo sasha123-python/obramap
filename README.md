@@ -63,7 +63,7 @@ cd backend
 Правила угоди:
 - **Мінімальна сума** `MIN_PAYMENT_CENTS` (2000 = 20 €), щоб 10% комісії завжди покривали комісію Stripe за картку. Перевіряється при пропозиції, у шаблонах і перед Checkout.
 - **Комісія** `fee = amount × PLATFORM_FEE_PERCENT / 100`, округлення half-up до цента (33,33 € → 3,33 €); майстер отримує решту; комісію Stripe несе платформа.
-- **Після «terminada»** клієнт не може сам повернути гроші, тільки «⚖️ Abrir disputa». Спір вирішує адмін (`ADMIN_EMAILS`): `GET /api/payments/admin/disputes`, `POST /api/payments/admin/{payment_id}/resolve {"action": "refund"|"release"}`. Refund після transfer спершу робить transfer reversal.
+- **Після «terminada»** клієнт не може сам повернути гроші, тільки «⚖️ Abrir disputa». Спір вирішує адмін на **`/admin.html`** (посилання «⚖️ Admin» у меню бачать тільки акаунти з `ADMIN_EMAILS` **з підтвердженим email**): «Devolver al cliente» (повне повернення; після transfer спершу reversal) або «Pagar al profesional» (сума − комісія). Перед дією — модалка з точними сумами, пароль (Google-акаунт: «CONFIRMAR») і обов'язковий коментар; рішення йде обом у чат і листом. Журнал `admin_actions` незмінний (тригер БД). Чарджбеки показані окремо, дії з грошима заблоковані, поки Stripe не закрив спір. API: `/api/admin/disputes`, `/api/admin/disputes/{payment_id}`, `…/messages`, `…/resolve`, `/api/admin/actions`.
 - **Автопідтвердження:** нагадування через `REMIND_CONFIRM_HOURS` (72) і `REMIND_CONFIRM_FINAL_HOURS` (144), на `AUTO_CONFIRM_DAYS` (7) — transfer майстру, якщо немає спору. Працює у worker.
 - **Чарджбек** (`charge.dispute.*`) → статус `disputed`, повідомлення в чаті, transfer заблоковано; won → назад у `held`, lost → `refunded`.
 - **Програний чарджбек після transfer:** вебхук `charge.dispute.closed` (`lost`) сам робить transfer reversal (той самий ключ ідемпотентності, що й у адмінського refund, тож двічі не спрацює). Якщо Stripe відмовив (на балансі майстра нема грошей), у лозі буде `Chargeback lost on payment N: reversal of tr_… failed`. Тоді вручну:
@@ -99,6 +99,12 @@ $env:E2E="1"; .\.venv\Scripts\python -m pytest tests/e2e -m e2e -v
 - **Сесії:** JWT з `jti` і `tv`. «Cerrar sesión» відкликає цей токен (`revoked_tokens`), «Cerrar todas las sesiones», зміна пароля й видалення акаунта збільшують `users.token_version`. Те саме перевіряється для WebSocket, відкриті сокети закриваються з кодом 4401. «Recordarme» = 30 днів, без нього — сесійна cookie (JWT 2 год).
 - **CSP** задає застосунок (`main.py`, однаковий для dev, тестів і проду; Caddy передає заголовок як є): `script-src 'self'` без inline-скриптів (сторінки вантажать `js/main.js`), стилі `'self' 'unsafe-inline'` (атрибути style у шаблонах і Leaflet), тайли OSM, `connect-src` = свій wss, `frame-ancestors 'none'`, `form-action` + Stripe Checkout і Google. Порушення летять у `/api/csp-report` (лог `obramap.csp`). `CSP_REPORT_ONLY=true` у `.env` вмикає режим Report-Only для перевірки нових сторінок.
 - **Мої дані:** `GET /api/account/export` (JSON, 5/год), `POST /api/account/delete` (пароль або «ELIMINAR»; блокується, поки є гроші в дорозі або спір).
+
+## Підтвердження email
+
+- Після реєстрації email+паролем іде лист з одноразовим посиланням `/verificar.html?token=…` (24 год, у БД тільки SHA-256). Google-акаунти підтверджені одразу.
+- Без підтвердження можна дивитись карту й профілі; публікація, чат (REST і WebSocket), пропозиції й оплата → 403. Банер «Confirma tu email» з «Reenviar» (раз на 2 хв, 5 на добу).
+- «Mi cuenta» → «Cambiar email»: новий адрес треба підтвердити, до того працює старий.
 
 ## Месенджер
 
@@ -168,7 +174,7 @@ backend/app/core      config, db, security (argon2, JWT, rate limit), deps
 backend/app/models    user, job, contractor_profile, quote, payment (+stripe_events), review, geocode_cache
 backend/app/api       auth, google, jobs (+geo), contractors, quotes, payments, stripe_webhook, reviews
 backend/app/services  geo (Nominatim + кеш), email, notifications, stripe_service
-backend/alembic       міграції 0001–0011
+backend/alembic       міграції 0001–0014
 backend/seed.py       демо-дані
 frontend/             index.html (карта), contractor.html, dashboard.html, css/, js/ (ES-модулі)
 ```
@@ -187,4 +193,6 @@ frontend/             index.html (карта), contractor.html, dashboard.html, 
 - `docs/PAYMENT_TESTS.md` — таблиця сценаріїв оплати (очікувано → факт → статус);
 - `backend/tests/e2e/` + `backend/requirements-dev.txt` — E2E оплати в браузері (Playwright), не входять у прод-образ;
 - `frontend/aviso-legal.html`, `privacidad.html`, `cookies.html`, `terminos.html` — юридичні сторінки (Іспанія: LSSI-CE, RGPD); посилання у футері з `ui.js`;
-- `frontend/404.html`, `500.html`, `favicon.svg` — сторінки помилок і іконка.
+- `frontend/404.html`, `500.html`, `favicon.svg` — сторінки помилок і іконка;
+- `frontend/verificar.html` + `js/verify.js` — результат посилання з листа; `backend/app/services/verification.py` — токени й ліміти (спільні для реєстрації, «Reenviar» і зміни email);
+- `frontend/admin.html` + `js/admin.js` + `css/admin.css`, `backend/app/api/admin.py`, `schemas/admin.py` — сторінка спорів (окремий домен з власними правами доступу).

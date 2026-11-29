@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.jobs import expire_stale, lock_job
 from app.core.db import get_db
-from app.core.deps import get_current_user, require_contractor
+from app.core.deps import get_current_user, require_contractor, require_verified, require_verified_contractor
 from app.core.security import message_limiter
 from app.models.contractor_profile import ContractorProfile
 from app.models.job import Job, JobStatus
@@ -61,7 +61,7 @@ async def submit_quote(db: AsyncSession, user: User, job_id: int, data: QuoteIn)
 
 @router.post("/jobs/{job_id}/quotes", response_model=QuoteOut, status_code=201)
 async def create_quote(job_id: int, data: QuoteIn, bg: BackgroundTasks,
-                       user: User = Depends(require_contractor), db: AsyncSession = Depends(get_db)):
+                       user: User = Depends(require_verified_contractor), db: AsyncSession = Depends(get_db)):
     message_limiter.check(f"u{user.id}")  # same per-account limit as the chat proposal card
     q, prof = await submit_quote(db, user, job_id, data)
     await db.commit()
@@ -93,7 +93,7 @@ async def my_quotes(user: User = Depends(require_contractor), db: AsyncSession =
 
 
 @router.post("/quotes/{quote_id}/accept", response_model=QuoteOut)
-async def accept_quote(quote_id: int, bg: BackgroundTasks, user: User = Depends(get_current_user),
+async def accept_quote(quote_id: int, bg: BackgroundTasks, user: User = Depends(require_verified),
                        db: AsyncSession = Depends(get_db)):
     q = await db.get(Quote, quote_id)
     if not q:

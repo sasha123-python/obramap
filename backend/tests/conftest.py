@@ -13,6 +13,10 @@ from app.core import db as dbmod
 from app.core.config import settings
 
 dbmod.configure_engine(settings.TEST_DATABASE_URL, poolclass=NullPool)
+# never real mail from tests (a dev .env may hold a Brevo key / Gmail password): everything goes to OUTBOX;
+# test_email.py switches a provider on with its own fake transport
+settings.BREVO_API_KEY = settings.SMTP_PASSWORD = settings.SMTP_USER = ""
+settings.EMAIL_PROVIDER = "smtp"
 
 from app.main import app  # noqa: E402
 
@@ -68,11 +72,31 @@ async def db():
         yield s
 
 
-async def make_user(client, email="ana@test.es", role="client", password="Secret123", name="Ana"):
-    """Registers a user; the returned client now carries the auth cookie."""
+def mailed_token(to: str) -> str:
+    """The one-time token from the newest confirmation mail sent to `to` (OUTBOX = mail not configured)."""
+    import re
+
+    from app.services.email import OUTBOX
+    to = to.strip().lower()
+    for msg in reversed(OUTBOX):
+        if msg["To"] == to:
+            body = msg.get_body(("plain",)).get_content()
+            m = re.search(r"verificar\.html\?token=([\w-]+)", body)
+            if m:
+                return m.group(1)
+    raise AssertionError(f"no confirmation mail to {to}")
+
+
+async def make_user(client, email="ana@test.es", role="client", password="Secret123", name="Ana", verified=True):
+    """Registers a user; the returned client now carries the auth cookie. `verified` opens the link from the
+    confirmation mail (the real flow), so the account may publish, chat, quote and pay."""
     r = await client.post("/api/auth/register",
                           json={"email": email, "password": password, "name": name, "role": role, "accept_terms": True})
     assert r.status_code == 201, r.text
+    if verified:
+        v = await client.post("/api/auth/verify-email", json={"token": mailed_token(email)})
+        assert v.status_code == 200, v.text
+        return (await client.get("/api/auth/me")).json()
     return r.json()
 
 

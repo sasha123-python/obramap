@@ -46,8 +46,12 @@ async def main() -> None:
 
     async with SessionLocal() as db:
         client = User(email="cliente@demo.es", name="Marta Puig", role=Role.client,
-                      password_hash=hash_password(PWD), phone="+34 600 111 222")
+                      password_hash=hash_password(PWD), phone="+34 600 111 222",
+                      email_verified_at=datetime.now(timezone.utc))
         db.add(client)
+        # resolves disputes on admin.html when the server runs with ADMIN_EMAILS=admin@demo.es
+        db.add(User(email="admin@demo.es", name="Admin ObraMap", role=Role.client, password_hash=hash_password(PWD),
+                    email_verified_at=datetime.now(timezone.utc)))
         await db.flush()
         now = datetime.now(timezone.utc)
         for i, (t, d, c, b, a, dist, lat, lng) in enumerate(JOBS):
@@ -75,7 +79,8 @@ PROS = [
 async def seed_contractors(db) -> None:
     from app.models.contractor_profile import ContractorProfile
     for email, name, head, cats, addr, dist, lat, lng, radius, rate, years, *_ in PROS:
-        u = User(email=email, name=name, role=Role.contractor, password_hash=hash_password(PWD))
+        u = User(email=email, name=name, role=Role.contractor, password_hash=hash_password(PWD),
+                 email_verified_at=datetime.now(timezone.utc))
         db.add(u)
         await db.flush()
         db.add(ContractorProfile(

@@ -594,3 +594,21 @@
   .deal-hint { padding: 8px 10px; }
   .composer { padding: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
 }
+
+/* ── «Confirma tu email» banner (auth.js): floats under the topbar, never pushes the full-screen map ── */
+.verify-banner {
+  position: fixed; top: calc(var(--topbar-h) + 8px); left: 50%; transform: translateX(-50%); z-index: 1150;
+  width: min(720px, calc(100vw - 32px)); display: flex; align-items: center; gap: 12px;
+  background: var(--surface); border: 1px solid var(--accent); border-radius: var(--r);
+  padding: 10px 12px; box-shadow: var(--shadow); font-size: 13px; line-height: 1.45;
+}
+.verify-banner span { flex: 1; }
+.verify-banner .btn { flex-shrink: 0; }
+@media (max-width: 768px) {
+  .verify-banner { top: calc(var(--topbar-h) + 6px); font-size: 12px; padding: 8px 10px; gap: 8px; }
+}
+
+/* ── verificar.html: result of the email link ── */
+.verify-box { max-width: 460px; margin: 48px auto; text-align: center; }
+.verify-box .empty-icon { font-size: 44px; margin-bottom: 8px; }
+.verify-box .row { justify-content: center; margin-top: 16px; flex-wrap: wrap; }

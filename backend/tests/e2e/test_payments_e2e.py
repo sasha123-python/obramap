@@ -14,7 +14,11 @@ import time
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.conftest import BASE, md, own_errors, sessions_for
+from tests.e2e.conftest import BASE, PWD, md, open_dispute_in_db, own_errors, sessions_for
+
+
+def decision(action):
+    return {"action": action, "comment": "E2E: decisión tras revisar el chat y las fotos.", "password": PWD}
 
 pytestmark = pytest.mark.e2e
 
@@ -354,17 +358,18 @@ def test_6d_admin_resolves_dispute_refund_and_release(deal, client_api, pro_api,
         pro_api.post(f"/payments/jobs/{d['job_id']}/done")
         client_api.post(f"/payments/jobs/{d['job_id']}/dispute", {"reason": "E2E: falta terminar el baño"})
         pays.append(p)
-    listed = {x["id"] for x in admin_api.get("/payments/admin/disputes")}
+    listed = {x["payment_id"] for x in admin_api.get("/admin/disputes")["items"]}
     assert {p["id"] for p in pays} <= listed
-    assert client_api.http.post(f"/payments/admin/{pays[0]['id']}/resolve", json={"action": "refund"}).status_code == 403
+    assert client_api.http.post(f"/admin/disputes/{pays[0]['id']}/resolve",
+                                json=decision("refund")).status_code == 403
 
-    admin_api.post(f"/payments/admin/{pays[0]['id']}/resolve", {"action": "refund"})
+    admin_api.post(f"/admin/disputes/{pays[0]['id']}/resolve", decision("refund"))
     p = client_api.wait_payment(deals[0]["job_id"], lambda p: p["status"] == "refunded", what="admin refund")
     pi = complete_sessions(stripe_client, env_tag, p["id"], since)[0].payment_intent
     assert [r.amount for r in stripe_client.v1.refunds.list({"payment_intent": pi}).data] == [2000]
     assert not our_transfers(stripe_client, env_tag, deals[0]["job_id"])
 
-    admin_api.post(f"/payments/admin/{pays[1]['id']}/resolve", {"action": "release"})
+    admin_api.post(f"/admin/disputes/{pays[1]['id']}/resolve", decision("release"))
     p = client_api.wait_payment(deals[1]["job_id"], lambda p: p["status"] == "released", what="admin release")
     tr = our_transfers(stripe_client, env_tag, deals[1]["job_id"])
     assert len(tr) == 1 and tr[0].amount == 2500 - fee(2500) == 2250
@@ -381,7 +386,9 @@ def test_6e_refund_after_transfer_reverses_it(deal, client_api, pro_api, admin_a
     pro_api.post(f"/payments/jobs/{job_id}/done")
     client_api.post(f"/payments/jobs/{job_id}/confirm")
     p = client_api.wait_payment(job_id, lambda p: p["status"] == "released", what="released")
-    admin_api.post(f"/payments/admin/{p['id']}/resolve", {"action": "refund"})
+    assert admin_api.http.post(f"/admin/disputes/{p['id']}/resolve", json=decision("refund")).status_code == 404
+    open_dispute_in_db(p["id"])  # support opened a case after the payout (no client button exists for it)
+    admin_api.post(f"/admin/disputes/{p['id']}/resolve", decision("refund"))
     client_api.wait_payment(job_id, lambda p: p["status"] == "refunded", what="refunded after reversal")
     tr = stripe_client.v1.transfers.retrieve(our_transfers(stripe_client, env_tag, job_id)[0].id)
     assert tr.amount_reversed == tr.amount == 4100 - fee(4100), tr

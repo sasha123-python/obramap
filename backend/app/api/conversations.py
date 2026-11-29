@@ -17,7 +17,7 @@ from app.api.quotes import submit_quote
 from app.core import db as dbmod
 from app.core.config import CHAT_UPLOAD_DIR, settings
 from app.core.db import get_db
-from app.core.deps import get_current_user, session_user
+from app.core.deps import get_current_user, require_verified, session_user
 from app.core.security import chat_start_limiter, message_limiter, upload_limiter
 from app.models.contractor_profile import ContractorProfile
 from app.models.conversation import ChatReport, Conversation, Message, MessageKind, RequestStatus
@@ -202,7 +202,7 @@ async def unread_total(user: User = Depends(get_current_user), db: AsyncSession 
 
 
 @router.post("", response_model=ConversationDetail)
-async def start_conversation(data: StartIn, bg: BackgroundTasks, user: User = Depends(get_current_user),
+async def start_conversation(data: StartIn, bg: BackgroundTasks, user: User = Depends(require_verified),
                              db: AsyncSession = Depends(get_db)):
     """Open (or reuse) the chat for this client–contractor pair and job."""
     if user.role == Role.client:
@@ -309,7 +309,7 @@ async def _maybe_auto_reply(db, bg, c: Conversation, user: User, first: Message)
 
 
 @router.post("/{conv_id}/messages", response_model=MessageOut, status_code=201)
-async def send_message(conv_id: int, data: MessageIn, bg: BackgroundTasks, user: User = Depends(get_current_user),
+async def send_message(conv_id: int, data: MessageIn, bg: BackgroundTasks, user: User = Depends(require_verified),
                        db: AsyncSession = Depends(get_db)):
     c = await _load(db, conv_id, user, lock=True)
     m = await _send_text(db, bg, c, user, data.text)
@@ -320,7 +320,7 @@ async def send_message(conv_id: int, data: MessageIn, bg: BackgroundTasks, user:
 
 @router.post("/{conv_id}/photos", response_model=MessageOut, status_code=201)
 async def send_photo(conv_id: int, file: UploadFile, bg: BackgroundTasks, text: str = Form("", max_length=2000),
-                     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+                     user: User = Depends(require_verified), db: AsyncSession = Depends(get_db)):
     c = await _load(db, conv_id, user, lock=True)
     _check_can_write(c)
     message_limiter.check(f"u{user.id}")
@@ -370,7 +370,7 @@ async def mark_read(conv_id: int, data: ReadIn, bg: BackgroundTasks, user: User 
 
 # ── deal inside the chat ──
 @router.post("/{conv_id}/request", response_model=ConversationDetail)
-async def answer_request(conv_id: int, data: RequestIn, bg: BackgroundTasks, user: User = Depends(get_current_user),
+async def answer_request(conv_id: int, data: RequestIn, bg: BackgroundTasks, user: User = Depends(require_verified),
                          db: AsyncSession = Depends(get_db)):
     """The client wrote first: the contractor takes the job request ("Aceptar encargo") or declines it."""
     c = await _load(db, conv_id, user, lock=True)
@@ -389,7 +389,7 @@ async def answer_request(conv_id: int, data: RequestIn, bg: BackgroundTasks, use
 
 
 @router.post("/{conv_id}/quote", response_model=MessageOut, status_code=201)
-async def send_quote_card(conv_id: int, data: QuoteIn, bg: BackgroundTasks, user: User = Depends(get_current_user),
+async def send_quote_card(conv_id: int, data: QuoteIn, bg: BackgroundTasks, user: User = Depends(require_verified),
                           db: AsyncSession = Depends(get_db)):
     """Proposal card: an ordinary Quote (same rules as the map form) shown as a card in the chat."""
     c = await _load(db, conv_id, user)
@@ -413,7 +413,7 @@ async def send_quote_card(conv_id: int, data: QuoteIn, bg: BackgroundTasks, user
 
 
 @router.post("/{conv_id}/info-request", response_model=MessageOut, status_code=201)
-async def info_request(conv_id: int, data: InfoRequestIn, bg: BackgroundTasks, user: User = Depends(get_current_user),
+async def info_request(conv_id: int, data: InfoRequestIn, bg: BackgroundTasks, user: User = Depends(require_verified),
                        db: AsyncSession = Depends(get_db)):
     """Contractor asks for photos / measurements before quoting: a checklist card in the chat."""
     c = await _load(db, conv_id, user, lock=True)
@@ -459,7 +459,7 @@ def _info_summary(a: dict) -> str:
 
 @router.post("/{conv_id}/info-request/{msg_id}/answer", response_model=MessageOut)
 async def answer_info_request(conv_id: int, msg_id: int, data: InfoAnswerIn, bg: BackgroundTasks,
-                              user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+                              user: User = Depends(require_verified), db: AsyncSession = Depends(get_db)):
     """The client fills the contractor's checklist; answers are stored on the request card and summarised
     in a text message. Photos are sent separately through POST /{conv_id}/photos."""
     c = await _load(db, conv_id, user, lock=True)
@@ -541,6 +541,10 @@ async def websocket(ws: WebSocket):
         return
     uid, claims = found[0].id, found[1]
     await ws.accept()
+    if found[0].email_verified_at is None:
+        # chat needs a confirmed email, like the REST writes; 4403 tells inbox.js not to reconnect in a loop
+        await ws.close(code=4403)
+        return
     if chat.hub.add(uid, ws, claims["jti"]):
         await chat.broadcast_presence(uid, True)
     targets: dict[int, int | None] = {}  # conversation id → other participant (checked once per socket)

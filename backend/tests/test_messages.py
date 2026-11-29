@@ -10,7 +10,7 @@ from app.main import app
 from app.models.contractor_profile import ContractorProfile
 from app.services import chat
 from app.services.email import OUTBOX
-from tests.conftest import job_body, make_job, make_pro, make_user, profile_body
+from tests.conftest import job_body, mailed_token, make_job, make_pro, make_user, profile_body
 from tests.test_jobs import new_client
 from tests.test_payments import fake_stripe, send_event  # noqa: F401  (autouse: Stripe is mocked here too)
 
@@ -307,9 +307,11 @@ async def test_cancel_posts_system_message(client, db):
 ORIGIN = settings.CORS_ORIGINS[0]
 
 
-def _register(tc: TestClient, email, role="client", name="Ana López"):
+def _register(tc: TestClient, email, role="client", name="Ana López", verified=True):
     r = tc.post("/api/auth/register", json={"email": email, "password": "Secret123", "name": name, "role": role, "accept_terms": True})
     assert r.status_code == 201, r.text
+    if verified:  # chat (REST + socket) needs a confirmed email
+        assert tc.post("/api/auth/verify-email", json={"token": mailed_token(email)}).status_code == 200
     return r.json()
 
 

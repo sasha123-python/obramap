@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Disputas — ObraMap</title>
+  <meta name="theme-color" content="#0f0f0f">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="app" data-page="admin">
+
+<div class="loading" id="loading"><div class="spin"></div><div class="loading-txt">Cargando disputas…</div></div>
+
+<header class="topbar">
+  <a class="logo" href="./">Obra<span>Map</span></a>
+  <a class="btn btn-ghost btn-sm back-link" href="./">← Mapa</a>
+  <div class="topbar-actions" id="topbarActions"></div>
+</header>
+
+<main class="page"><div class="wrap adm-wrap" id="content"></div><footer class="site-foot" data-site-footer></footer></main>
+
+<!-- Resolve a dispute: exact amounts + decision text + password (or CONFIRMAR for Google-only admins) -->
+<div class="overlay" id="resolveOverlay" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+  <form class="modal modal-wide adm-modal" id="resolveForm" novalidate>
+    <div class="modal-title" id="resTitle">Resolver</div>
+    <p class="muted adm-modal-job" id="resJob"></p>
+    <div id="resSplit"></div>
+    <div class="fg">
+      <label class="fl" for="resComment">Decisión (se envía a las dos partes)</label>
+      <textarea class="fi" id="resComment" rows="4" minlength="10" maxlength="2000" required
+                placeholder="Explica qué has revisado y por qué decides así"></textarea>
+      <div class="hint" id="resCount">Mínimo 10 caracteres</div>
+    </div>
+    <div class="fg" id="resPassWrap">
+      <label class="fl" for="resPass">Tu contraseña</label>
+      <input class="fi" type="password" id="resPass" autocomplete="current-password" maxlength="128">
+    </div>
+    <div class="fg" id="resConfWrap" hidden>
+      <label class="fl" for="resConf">Escribe CONFIRMAR</label>
+      <input class="fi" id="resConf" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="CONFIRMAR">
+    </div>
+    <div class="mf">
+      <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+      <button class="btn btn-primary" type="submit" id="resSubmit">Confirmar</button>
+    </div>
+  </form>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -25,6 +25,7 @@ router = APIRouter(tags=["stripe"])
 log = logging.getLogger("obramap.stripe")
 
 PAYABLE = (PaymentStatus.pending, PaymentStatus.cancelled, PaymentStatus.failed)  # no money held yet
+TOUCHED = "stripe_payment_id"  # db.info key: the payment _payment() found for the current event
 
 
 @router.post("/stripe/webhook", include_in_schema=False)
@@ -35,7 +36,8 @@ async def stripe_webhook(request: Request, bg: BackgroundTasks, db: AsyncSession
     except (ValueError, stripe.SignatureVerificationError):
         raise HTTPException(400, "Invalid signature")
 
-    db.add(StripeEvent(id=event.id, type=event.type))
+    ev = StripeEvent(id=event.id, type=event.type)
+    db.add(ev)
     try:
         await db.flush()
     except IntegrityError:
@@ -45,6 +47,7 @@ async def stripe_webhook(request: Request, bg: BackgroundTasks, db: AsyncSession
     handler = HANDLERS.get(event.type)
     if handler:
         await handler(db, event.data.object.to_dict(), bg)  # SDK 17 objects are not dicts
+    ev.payment_id = db.info.pop(TOUCHED, None)  # admin timeline: which payment this event was about
     await db.commit()  # event id and its effects commit together → retry-safe
     return {"received": True}
 
@@ -65,6 +68,7 @@ async def _payment(db: AsyncSession, obj, *, intent: str | None = None, charge: 
     if job_id is None:
         return None
     await lock_job(db, job_id)
+    db.info[TOUCHED] = int(pid)
     return await db.scalar(select(Payment).where(Payment.id == int(pid)).with_for_update(of=Payment)
                            .execution_options(populate_existing=True))
 
@@ -199,7 +203,8 @@ async def on_dispute_created(db, dispute, bg):
         p.payment_intent_id, p.charge_id = dispute.get("payment_intent"), dispute.get("charge")
     elif not p or p.status not in (PaymentStatus.held, PaymentStatus.released, PaymentStatus.disputed):
         return
-    p.stripe_dispute_id, p.stripe_dispute_status = dispute["id"], dispute.get("status")
+    p.stripe_dispute_id = dispute["id"]
+    _dispute_fields(p, dispute)
     if p.status == PaymentStatus.disputed:
         return
     p.status = PaymentStatus.disputed
@@ -212,7 +217,16 @@ async def on_dispute_created(db, dispute, bg):
 async def on_dispute_updated(db, dispute, bg):
     p = await _dispute_payment(db, dispute)
     if p and p.stripe_dispute_id == dispute["id"]:
-        p.stripe_dispute_status = dispute.get("status")
+        _dispute_fields(p, dispute)
+
+
+def _dispute_fields(p: Payment, dispute) -> None:
+    """Status, reason and the evidence deadline (shown on admin.html with the days left)."""
+    p.stripe_dispute_status = dispute.get("status")
+    p.stripe_dispute_reason = (dispute.get("reason") or "")[:40] or p.stripe_dispute_reason
+    due = (dispute.get("evidence_details") or {}).get("due_by")
+    if due:
+        p.stripe_dispute_due_by = datetime.fromtimestamp(int(due), timezone.utc)
 
 
 async def on_dispute_closed(db, dispute, bg):

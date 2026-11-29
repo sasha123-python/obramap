@@ -34,6 +34,30 @@ class User(TimestampMixin, Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # anonymised, never logs in
     # JWT revocation: every token carries "tv"; bumping it kills all sessions (logout-all, password, deletion)
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # email ownership: NULL until the link in the verification mail is opened (Google accounts: at sign-up).
+    # Unverified accounts may browse but not publish, chat, quote or pay (deps.require_verified).
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # «Cambiar email»: the new address waits here until its link is opened; the old one keeps working
+    pending_email: Mapped[str | None] = mapped_column(String(254))
+
+    @property
+    def email_verified(self) -> bool:
+        return self.email_verified_at is not None
+
+
+class EmailToken(Base):
+    """One-time email link (verify the sign-up address or a new address). Only the SHA-256 of the token is
+    stored; the token itself exists only in the mail. Rows double as the resend log (rate limit)."""
+    __tablename__ = "email_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    purpose: Mapped[str] = mapped_column(String(10))  # verify | change
+    email: Mapped[str] = mapped_column(String(254))     # the address the link was sent to
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RevokedToken(Base):

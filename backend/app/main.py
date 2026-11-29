@@ -21,7 +21,8 @@ from app.core.config import FRONTEND_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
 from app.core.security import csp_limiter
 from app.services import chat
-from app.api import account, auth, chat_tools, contractors, conversations, google, jobs, payments, quotes, reviews, stripe_webhook
+from app.api import (account, admin, auth, chat_tools, contractors, conversations, google, jobs, payments, quotes,
+                     reviews, stripe_webhook)
 
 
 @asynccontextmanager
@@ -159,7 +160,7 @@ async def public_config():
 
 for r in (auth.router, account.router, google.router, jobs.router, jobs.geo_router, contractors.router, quotes.router,
           payments.router, stripe_webhook.router, reviews.router, conversations.router, conversations.ws_router,
-          chat_tools.router):
+          chat_tools.router, admin.router):
     api.include_router(r)
 app.include_router(api)
 
