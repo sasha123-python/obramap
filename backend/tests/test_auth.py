@@ -148,3 +148,11 @@ async def test_google_unverified_email_rejected(client, monkeypatch):
     monkeypatch.setattr(g.oauth.google, "authorize_access_token", fake_token)
     r = await client.get("/api/auth/google/callback")
     assert r.status_code == 400 and settings.COOKIE_NAME not in r.headers.get("set-cookie", "")
+
+
+async def test_google_not_configured_shows_page_not_json(client, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "")
+    r = await client.get("/api/auth/google/login?role=client")
+    assert r.status_code == 503 and r.headers["content-type"].startswith("text/html")
+    assert "no está disponible" in r.text and "Volver a ObraMap" in r.text and '"detail"' not in r.text
