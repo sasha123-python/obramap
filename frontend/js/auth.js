@@ -58,10 +58,21 @@ function finish(u, msg) {
 }
 
 // ── Google (popup + postMessage from our own origin only) ──
-function loginWithGoogle() {
-  const role = $("#rRole")?.value || "client";
+function loginWithGoogle(btn) {
+  // sign-up tab: a new account needs the terms checkbox; login tab: only «Recordarme» (no new accounts)
+  const reg = !!btn.closest("#tReg");
+  if (reg && !$("#rTerms").checked) {
+    $("#rTerms").focus();
+    return toast("Acepta los Términos y la Política de privacidad para crear la cuenta", "error");
+  }
+  const qs = new URLSearchParams({
+    role: $("#rRole")?.value || "client",
+    terms: reg ? "1" : "0",
+    newsletter: reg && $("#rNews").checked ? "1" : "0",
+    remember: $(reg ? "#rRemember" : "#lRemember").checked ? "1" : "0",
+  });
   const w = 480, h = 600;
-  const popup = window.open(`${API_BASE}/auth/google/login?role=${encodeURIComponent(role)}`, "google",
+  const popup = window.open(`${API_BASE}/auth/google/login?${qs}`, "google",
     `width=${w},height=${h},left=${(screen.width - w) / 2},top=${(screen.height - h) / 2}`);
   if (!popup) toast("Permite las ventanas emergentes para entrar con Google", "error");
 }
@@ -87,6 +98,7 @@ function ensureModal() {
       <form class="tab-pane active" id="tLogin" novalidate>
         <div class="fg"><label class="fl" for="lEmail">Email</label><input class="fi" type="email" id="lEmail" autocomplete="email" placeholder="tu@email.com" required></div>
         <div class="fg"><label class="fl" for="lPass">Contraseña</label><input class="fi" type="password" id="lPass" autocomplete="current-password" placeholder="••••••••" required></div>
+        <label class="consent-row"><input type="checkbox" id="lRemember"><span>Recordarme 30 días en este dispositivo</span></label>
         <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Entrar</button></div>
         <div class="auth-divider"><hr><span>o continuar con</span><hr></div>
         <button type="button" class="google-btn" data-google>${GOOGLE_SVG} Iniciar sesión con Google</button>
@@ -101,6 +113,11 @@ function ensureModal() {
             <option value="client">Cliente / Propietario (publica obras)</option>
             <option value="contractor">Profesional / Empresa (busca obras)</option>
           </select></div>
+        <label class="consent-row"><input type="checkbox" id="rTerms" required><span>He leído y acepto los
+          <a href="/terminos.html" target="_blank" rel="noopener">Términos y condiciones</a> y la
+          <a href="/privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>. <b>Obligatorio</b></span></label>
+        <label class="consent-row"><input type="checkbox" id="rNews"><span>Quiero recibir novedades de ObraMap por correo (opcional)</span></label>
+        <label class="consent-row"><input type="checkbox" id="rRemember"><span>Recordarme 30 días en este dispositivo</span></label>
         <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Registrarme</button></div>
         <div class="auth-divider"><hr><span>o continuar con</span><hr></div>
         <button type="button" class="google-btn" data-google>${GOOGLE_SVG} Registrarme con Google</button>
@@ -113,13 +130,15 @@ function ensureModal() {
   ov.addEventListener("click", (e) => {
     const t = e.target.closest("[data-tab]");
     if (t) switchTab(t.dataset.tab);
-    if (e.target.closest("[data-google]")) loginWithGoogle();
+    const g = e.target.closest("[data-google]");
+    if (g) loginWithGoogle(g);
   });
   $("#tLogin").addEventListener("submit", (e) => {
     e.preventDefault();
     busy(e.submitter, async () => {
       try {
-        const u = await api.post("/auth/login", { email: $("#lEmail").value, password: $("#lPass").value });
+        const u = await api.post("/auth/login", { email: $("#lEmail").value, password: $("#lPass").value,
+                                                  remember: $("#lRemember").checked });
         $("#lPass").value = "";
         finish(u, `Hola, ${u.name}`);
       } catch (err) { toastError(err); }
@@ -127,11 +146,16 @@ function ensureModal() {
   });
   $("#tReg").addEventListener("submit", (e) => {
     e.preventDefault();
+    if (!$("#rTerms").checked) {
+      $("#rTerms").focus();
+      return toast("Acepta los Términos y la Política de privacidad para crear la cuenta", "error");
+    }
     busy(e.submitter, async () => {
       try {
         const u = await api.post("/auth/register", {
           name: $("#rName").value, email: $("#rEmail").value,
           password: $("#rPass").value, role: $("#rRole").value,
+          accept_terms: $("#rTerms").checked, newsletter: $("#rNews").checked, remember: $("#rRemember").checked,
         });
         finish(u, `¡Cuenta creada! Bienvenido, ${u.name}`);
       } catch (err) { toastError(err); }

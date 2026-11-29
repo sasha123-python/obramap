@@ -69,7 +69,7 @@ async def db():
 async def make_user(client, email="ana@test.es", role="client", password="Secret123", name="Ana"):
     """Registers a user; the returned client now carries the auth cookie."""
     r = await client.post("/api/auth/register",
-                          json={"email": email, "password": password, "name": name, "role": role})
+                          json={"email": email, "password": password, "name": name, "role": role, "accept_terms": True})
     assert r.status_code == 201, r.text
     return r.json()
 

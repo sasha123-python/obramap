@@ -14,6 +14,14 @@ def _btn(path: str, label: str) -> str:
             f'color:#000;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">{e(label)}</a></p>')
 
 
+def welcome(to: str, name: str, role: str) -> None:
+    what = ("Publica tu obra en el mapa y recibe presupuestos de profesionales cercanos." if role == "client"
+            else "Completa tu perfil y envía presupuestos a las obras cercanas.")
+    send_email(to, "Tu cuenta de ObraMap está lista",
+               f"<p>Hola {e(name)},</p><p>Hemos creado tu cuenta en ObraMap con este correo. {e(what)}</p>"
+               "<p>Si no has sido tú, responde a este correo y la eliminaremos.</p>" + _btn("/", "Ir a ObraMap"))
+
+
 def new_quote(to: str, client_name: str, job_title: str, pro_name: str, price_cents: int, job_id: int) -> None:
     send_email(to, f"Nuevo presupuesto para «{job_title}»",
                f"<p>Hola {e(client_name)},</p><p><b>{e(pro_name)}</b> te ha enviado un presupuesto de "

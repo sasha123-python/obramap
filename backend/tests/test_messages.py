@@ -308,7 +308,7 @@ ORIGIN = settings.CORS_ORIGINS[0]
 
 
 def _register(tc: TestClient, email, role="client", name="Ana López"):
-    r = tc.post("/api/auth/register", json={"email": email, "password": "Secret123", "name": name, "role": role})
+    r = tc.post("/api/auth/register", json={"email": email, "password": "Secret123", "name": name, "role": role, "accept_terms": True})
     assert r.status_code == 201, r.text
     return r.json()
 

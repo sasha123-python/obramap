@@ -35,19 +35,34 @@ def has_contact(text: str) -> bool:
 class Hub:
     def __init__(self):
         self.sockets: dict[int, set[WebSocket]] = defaultdict(set)
+        self.jti: dict[WebSocket, str] = {}  # which session opened the socket (single-session logout)
         self.seen: dict[int, float] = {}
         self.seen_at: dict[int, datetime] = {}  # wall clock, for "visto hace…"
 
-    def add(self, uid: int, ws: WebSocket) -> bool:
+    def add(self, uid: int, ws: WebSocket, jti: str | None = None) -> bool:
         """Returns True when this is the user's first open socket (→ came online)."""
         first = not self.sockets.get(uid)
         self.sockets[uid].add(ws)
+        if jti:
+            self.jti[ws] = jti
         return first
+
+    async def close_user(self, uid: int, jti: str | None = None) -> None:
+        """Revoked session(s): close the user's sockets (all, or only the one opened with this jti).
+        4401 = the page stops reconnecting until the user logs in again."""
+        for ws in list(self.sockets.get(uid, ())):
+            if jti is None or self.jti.get(ws) == jti:
+                try:
+                    await ws.close(code=4401)
+                except Exception:  # already closed
+                    pass
+                self.remove(uid, ws)
 
     def remove(self, uid: int, ws: WebSocket) -> bool:
         """Returns True when the user's last socket closed (→ went offline)."""
         had = ws in self.sockets.get(uid, ())
         self.sockets[uid].discard(ws)
+        self.jti.pop(ws, None)
         if not self.sockets[uid]:
             self.sockets.pop(uid, None)
         self.touch(uid)
@@ -72,6 +87,7 @@ class Hub:
 
     def reset(self) -> None:
         self.sockets.clear()
+        self.jti.clear()
         self.seen.clear()
         self.seen_at.clear()
 

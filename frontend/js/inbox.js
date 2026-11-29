@@ -2,7 +2,7 @@
 // the unread badge in the topbar, and the "Escribir al maestro / al cliente" buttons.
 // Loaded by auth.js, so pages do not import it themselves.
 import { API_BASE, api } from "./api.js";
-import { getUser, onAuthChange, requireAuth } from "./auth.js";
+import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
 import { $, busy, closeModal, fmtDate, money, openModal, toast, toastError } from "./ui.js";
 
 const WS_URL = API_BASE.replace(/^http/, "ws") + "/ws";
@@ -54,8 +54,10 @@ function connect() {
     if (ev.type === "message" && !ev.message.mine && !onChatPage(ev.conversation_id)) setUnread(unread + 1);
     if (["message", "read", "typing", "presence", "info_answered"].includes(ev.type)) emit(ev);
   };
-  ws.onclose = () => {
+  ws.onclose = (e) => {
     clearInterval(pingT); ws = null; setLive(false);
+    // 4401: the session was revoked (logout elsewhere, password change) or expired → re-check, no reconnect loop
+    if (e.code === 4401) { loadMe(); return; }
     startPolling();
     if (getUser()) scheduleReconnect();
   };

@@ -63,6 +63,12 @@ async def security_headers(request: Request, call_next):
     h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     if settings.COOKIE_SECURE:
         h.setdefault("Strict-Transport-Security", "max-age=31536000")
+    path = request.url.path
+    if path.startswith(("/fonts/", "/vendor/")):
+        h.setdefault("Cache-Control", "public, max-age=2592000")  # versioned third-party files, never change
+    elif not path.startswith(("/api/", "/uploads/")):
+        # pages, js, css: revalidate (ETag → 304) so a deploy never mixes an old auth.js with a new API
+        h.setdefault("Cache-Control", "no-cache")
     return resp
 
 

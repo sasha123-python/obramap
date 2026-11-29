@@ -27,22 +27,36 @@ class RegisterIn(_EmailNorm):
     password: str = Field(min_length=8, max_length=128)
     name: str = Field(min_length=2, max_length=80)
     role: RoleStr = "client"
+    accept_terms: bool = Field(default=False, validate_default=True)  # Términos + Privacidad: required
+    newsletter: bool = False    # optional, off by default
+    remember: bool = False      # «Recordarme»: 30-day cookie instead of a browser-session one
 
     @field_validator("name")
     @classmethod
     def _clean_name_field(cls, v):
         return _clean_name(v)
 
+    @field_validator("accept_terms")
+    @classmethod
+    def _terms(cls, v):
+        if not v:
+            raise ValueError("Debes aceptar los Términos y la Política de privacidad")
+        return v
+
 
 class LoginIn(_EmailNorm):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+    remember: bool = False
 
 
 class UserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=80)
     phone: str | None = Field(default=None, max_length=30, pattern=r"^[0-9+ ()-]*$")
     role: RoleStr | None = None
+    notify_messages: bool | None = None
+    notify_reminders: bool | None = None
+    newsletter: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -51,7 +65,7 @@ class UserUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _no_null(self):
-        for f in ("name", "role"):
+        for f in ("name", "role", "notify_messages", "notify_reminders", "newsletter"):
             if f in self.model_fields_set and getattr(self, f) is None:
                 raise ValueError(f"{f} no puede ser null")
         return self
@@ -66,10 +80,14 @@ class UserOut(BaseModel):
     phone: str | None = None
     has_password: bool = False
     has_google: bool = False
+    notify_messages: bool = True
+    notify_reminders: bool = True
+    newsletter: bool = False
 
     @classmethod
     def of(cls, u) -> "UserOut":
         return cls(
             id=u.id, email=u.email, name=u.name, role=u.role.value, phone=u.phone,
             has_password=u.password_hash is not None, has_google=u.google_sub is not None,
+            notify_messages=u.notify_messages, notify_reminders=u.notify_reminders, newsletter=u.newsletter,
         )

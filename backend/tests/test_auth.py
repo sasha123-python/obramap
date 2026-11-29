@@ -7,7 +7,7 @@ from tests.conftest import make_user
 
 async def test_register_sets_httponly_cookie_and_me(client):
     r = await client.post("/api/auth/register", json={
-        "email": "  Ana@Test.ES ", "password": "Secret123", "name": "Ana", "role": "contractor"})
+        "email": "  Ana@Test.ES ", "password": "Secret123", "name": "Ana", "role": "contractor", "accept_terms": True})
     assert r.status_code == 201
     assert r.json()["email"] == "ana@test.es" and r.json()["role"] == "contractor"
     sc = r.headers["set-cookie"].lower()
@@ -25,7 +25,7 @@ async def test_jwt_sub_is_string(client):
 async def test_duplicate_email_409(client):
     await make_user(client)
     r = await client.post("/api/auth/register",
-                          json={"email": "ANA@test.es", "password": "Secret123", "name": "Ana"})
+                          json={"email": "ANA@test.es", "password": "Secret123", "name": "Ana", "accept_terms": True})
     assert r.status_code == 409
 
 
@@ -86,21 +86,56 @@ async def test_update_role_and_profile(client):
     assert payload["role"] == "contractor"
 
 
-async def test_google_callback_creates_and_links(client, monkeypatch):
+def fake_google(monkeypatch, userinfo):
+    """Google stubbed out: /login stores the form choices in the signed session, /callback gets `userinfo`."""
+    from fastapi.responses import RedirectResponse
     from app.api import google as g
 
+    async def fake_redirect(request, uri):
+        return RedirectResponse("https://accounts.google.com/o/oauth2/auth?stub=1")
+
     async def fake_token(request):
-        return {"userinfo": {"sub": "g-123", "email": "Ana@test.es", "email_verified": True, "name": "Ana G"}}
+        return {"userinfo": userinfo}
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", settings.GOOGLE_CLIENT_ID or "test-id")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", settings.GOOGLE_CLIENT_SECRET or "test-secret")
+    monkeypatch.setattr(g.oauth.google, "authorize_redirect", fake_redirect)
     monkeypatch.setattr(g.oauth.google, "authorize_access_token", fake_token)
 
+
+async def test_google_callback_creates_and_links(client, monkeypatch, db):
+    from app.models.user import User
+    fake_google(monkeypatch, {"sub": "g-123", "email": "Ana@test.es", "email_verified": True, "name": "Ana G"})
+
+    await client.get("/api/auth/google/login", params={"role": "client", "terms": 1, "newsletter": 1})
     r = await client.get("/api/auth/google/callback")  # new user
     assert r.status_code == 200
-    assert "postMessage" in r.text and '"http://localhost:8000"' in r.text and '"*"' not in r.text
+    assert '"origin": "http://localhost:8000"' in r.text and "/js/oauth-popup.js" in r.text and '"*"' not in r.text
+    assert "max-age" not in r.headers["set-cookie"].lower()  # no «Recordarme» → browser-session cookie
     me = (await client.get("/api/auth/me")).json()
-    assert me["email"] == "ana@test.es" and me["has_google"] and not me["has_password"]
+    assert me["email"] == "ana@test.es" and me["has_google"] and not me["has_password"] and me["newsletter"]
+    u = await db.get(User, me["id"])
+    assert u.terms_version == settings.TERMS_VERSION and u.terms_accepted_at is not None
     client.cookies.clear()
-    r = await client.get("/api/auth/google/callback")  # same Google account again → same user
+    r = await client.get("/api/auth/google/callback")  # same Google account again → same user, no terms needed
     assert r.status_code == 200 and (await client.get("/api/auth/me")).json()["id"] == me["id"]
+
+
+async def test_google_new_account_needs_terms(client, monkeypatch, db):
+    from sqlalchemy import func, select
+    from app.models.user import User
+    fake_google(monkeypatch, {"sub": "g-5", "email": "new@test.es", "email_verified": True})
+    await client.get("/api/auth/google/login", params={"role": "client"})  # «Iniciar sesión» tab: no terms
+    r = await client.get("/api/auth/google/callback")
+    assert r.status_code == 400 and "Crear cuenta" in r.text
+    assert settings.COOKIE_NAME not in r.headers.get("set-cookie", "")
+    assert await db.scalar(select(func.count()).select_from(User)) == 0
+
+
+async def test_google_remember_me_gives_30_day_cookie(client, monkeypatch):
+    fake_google(monkeypatch, {"sub": "g-6", "email": "rem@test.es", "email_verified": True})
+    await client.get("/api/auth/google/login", params={"terms": 1, "remember": 1})
+    r = await client.get("/api/auth/google/callback")
+    assert f"max-age={settings.REMEMBER_DAYS * 86400}" in r.headers["set-cookie"].lower()
 
 
 async def test_google_does_not_link_password_account(client, monkeypatch):
@@ -130,8 +165,9 @@ async def test_google_error_param_not_reflected(client, monkeypatch):
 def test_popup_json_cannot_break_script():
     from app.api.google import _popup_result
     body = _popup_result(False, error="</script><script>x()</script>").body.decode()
-    inline = body.split("<script>", 1)[1]
-    assert inline.count("</script>") == 1  # only the real closing tag
+    data = body.split('<script type="application/json" id="oauthResult">', 1)[1]
+    assert data.index("</script>") > data.index("x()")  # the payload's own </script> is escaped
+    assert "<script>" not in body  # no executable inline script at all (CSP)
 
 
 async def test_patch_me_null_is_422(client):

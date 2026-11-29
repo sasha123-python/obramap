@@ -183,7 +183,7 @@ async def test_security_headers(client):
 
 
 async def test_auth_cookie_flags(client):
-    r = await client.post("/api/auth/register", json={"email": "c@test.es", "password": "Secret123", "name": "Cc"})
+    r = await client.post("/api/auth/register", json={"email": "c@test.es", "password": "Secret123", "name": "Cc", "accept_terms": True})
     sc = r.headers["set-cookie"].lower()
     assert "httponly" in sc and "samesite=lax" in sc and "path=/" in sc
 

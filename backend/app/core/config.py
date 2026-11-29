@@ -24,7 +24,8 @@ class Settings(BaseSettings):
 
     JWT_SECRET: str = "change-me"
     JWT_ALGORITHM: str = "HS256"
-    JWT_EXPIRE_MINUTES: int = 120
+    JWT_EXPIRE_MINUTES: int = 120  # session without «Recordarme»
+    REMEMBER_DAYS: int = 30        # «Recordarme»
     COOKIE_NAME: str = "obramap_session"
     COOKIE_SECURE: bool = False
 

@@ -1,4 +1,5 @@
 """Passwords (argon2), JWT (PyJWT only), auth cookie, in-memory rate limiter."""
+import secrets
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
@@ -26,13 +27,20 @@ def verify_password(plain: str, hashed: str | None) -> bool:
         return False
 
 
-def create_token(user_id: int, role: str) -> str:
+def session_lifetime(remember: bool) -> timedelta:
+    return timedelta(days=settings.REMEMBER_DAYS) if remember else timedelta(minutes=settings.JWT_EXPIRE_MINUTES)
+
+
+def create_token(user_id: int, role: str, token_version: int = 0, remember: bool = False) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),  # always a string (RFC 7519)
         "role": role,
+        "tv": token_version,             # ≠ users.token_version → revoked (logout-all, password, deletion)
+        "jti": secrets.token_hex(16),    # single-session logout → revoked_tokens
+        "rem": remember,                 # re-issued cookies (role change) keep the same lifetime
         "iat": now,
-        "exp": now + timedelta(minutes=settings.JWT_EXPIRE_MINUTES),
+        "exp": now + session_lifetime(remember),
     }
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
 
@@ -40,15 +48,17 @@ def create_token(user_id: int, role: str) -> str:
 def decode_token(token: str) -> dict:
     return jwt.decode(
         token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM],
-        options={"require": ["sub", "exp"]},
+        options={"require": ["sub", "exp", "jti"]},
     )
 
 
-def set_auth_cookie(response: Response, user_id: int, role: str) -> None:
+def set_auth_cookie(response: Response, user, remember: bool = False) -> None:
+    """«Recordarme» → persistent cookie for REMEMBER_DAYS; otherwise a browser-session cookie (no Max-Age)
+    whose JWT still expires after JWT_EXPIRE_MINUTES."""
     response.set_cookie(
         settings.COOKIE_NAME,
-        create_token(user_id, role),
-        max_age=settings.JWT_EXPIRE_MINUTES * 60,
+        create_token(user.id, user.role.value, user.token_version or 0, remember),
+        max_age=int(session_lifetime(True).total_seconds()) if remember else None,
         httponly=True,
         secure=settings.COOKIE_SECURE,
         samesite="lax",
@@ -96,5 +106,6 @@ message_limiter = RateLimiter(20, 60, "message")         # per account
 chat_start_limiter = RateLimiter(20, 3600, "chat-start")  # new conversations per account
 upload_limiter = RateLimiter(30, 3600, "upload")          # photos (profile + chat) per account: disk filling
 consent_limiter = RateLimiter(30, 60, "consent")
+export_limiter = RateLimiter(5, 3600, "export")  # «Descargar mis datos» per account: a full dump is heavy
 ALL_LIMITERS = (login_limiter, register_limiter, contact_limiter, contact_user_limiter, geo_limiter,
-                message_limiter, chat_start_limiter, upload_limiter, consent_limiter)
+                message_limiter, chat_start_limiter, upload_limiter, consent_limiter, export_limiter)

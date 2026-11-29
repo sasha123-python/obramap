@@ -1,6 +1,7 @@
 // dashboard.html controller: client → my jobs + quotes (+ payments, reviews);
 // contractor → my quotes (+ payouts). Payment/review parts come from payments.js / reviews.js.
 import { api } from "./api.js";
+import { accountHtml, bindAccount } from "./account.js";
 import { getUser, loadMe, onAuthChange, openAuth } from "./auth.js";
 import * as payments from "./payments.js";
 import { acceptQuote, quoteTag, quotesHtml, withdrawQuote } from "./quotes.js";
@@ -36,11 +37,14 @@ async function render() {
   }
   box.innerHTML = `<h1 class="h1">Hola, ${esc(u.name.split(" ")[0])}</h1>
     <p class="muted">${u.role === "client" ? "Tus obras, presupuestos y pagos." : "Tus presupuestos y cobros."}</p>
-    <div id="dashBody"><div class="spin" style="margin:30px auto"></div></div>`;
+    <div id="dashBody"><div class="spin" style="margin:30px auto"></div></div>
+    <div id="accountSlot">${accountHtml(u)}</div>`;
+  bindAccount($("#accountSlot"));
   try {
     if (u.role === "client") await renderClient();
     else await renderPro();
   } catch (e) { errorState($("#dashBody"), e, render); }
+  if (location.hash === "#cuenta") $("#cuenta")?.scrollIntoView({ block: "start" });
 }
 
 // ── client ──

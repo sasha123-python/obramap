@@ -75,7 +75,7 @@ class Api:
         r = self.http.post("/auth/login", json={"email": email, "password": PWD})
         if r.status_code == 401 and register_as:
             r = self.http.post("/auth/register", json={"email": email, "password": PWD, "name": "Admin E2E",
-                                                       "role": register_as})
+                                                       "role": register_as, "accept_terms": True})
         assert r.status_code in (200, 201), f"login {email}: {r.status_code} {r.text}"
         self.me = r.json()
 

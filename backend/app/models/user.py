@@ -25,6 +25,23 @@ class User(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # RGPD: which Términos + Privacidad version was accepted at sign-up, optional news, email settings
+    terms_version: Mapped[str | None] = mapped_column(String(20))
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    newsletter: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    notify_messages: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    notify_reminders: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # anonymised, never logs in
+    # JWT revocation: every token carries "tv"; bumping it kills all sessions (logout-all, password, deletion)
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class RevokedToken(Base):
+    """Single-session logout: the token's jti is refused until the token would have expired anyway."""
+    __tablename__ = "revoked_tokens"
+
+    jti: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class ConsentLog(Base):

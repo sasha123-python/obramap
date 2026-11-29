@@ -5,7 +5,6 @@ import secrets
 import time
 from datetime import datetime, timezone
 
-import jwt
 from fastapi import (APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, UploadFile, WebSocket,
                      WebSocketDisconnect, status)
 from fastapi.responses import FileResponse
@@ -18,8 +17,8 @@ from app.api.quotes import submit_quote
 from app.core import db as dbmod
 from app.core.config import CHAT_UPLOAD_DIR, settings
 from app.core.db import get_db
-from app.core.deps import get_current_user
-from app.core.security import chat_start_limiter, decode_token, message_limiter, upload_limiter
+from app.core.deps import get_current_user, session_user
+from app.core.security import chat_start_limiter, message_limiter, upload_limiter
 from app.models.contractor_profile import ContractorProfile
 from app.models.conversation import ChatReport, Conversation, Message, MessageKind, RequestStatus
 from app.models.job import Job, JobStatus
@@ -535,19 +534,14 @@ async def websocket(ws: WebSocket):
     if ws.headers.get("origin") not in settings.CORS_ORIGINS:
         await ws.close(code=1008)
         return
-    try:
-        claims = decode_token(ws.cookies.get(settings.COOKIE_NAME) or "")
-        uid = int(claims["sub"])
-    except (jwt.PyJWTError, ValueError, KeyError):
+    async with dbmod.SessionLocal() as db:  # same check as HTTP: version, revoked jti, active account
+        found = await session_user(db, ws.cookies.get(settings.COOKIE_NAME))
+    if not found:
         await ws.close(code=1008)
         return
-    async with dbmod.SessionLocal() as db:
-        u = await db.get(User, uid)
-        if not u or not u.is_active:
-            await ws.close(code=1008)
-            return
+    uid, claims = found[0].id, found[1]
     await ws.accept()
-    if chat.hub.add(uid, ws):
+    if chat.hub.add(uid, ws, claims["jti"]):
         await chat.broadcast_presence(uid, True)
     targets: dict[int, int | None] = {}  # conversation id → other participant (checked once per socket)
     last_typing = 0.0

@@ -2,9 +2,10 @@
 to the exact site origin. The JWT itself is only in the httpOnly cookie, never in JS."""
 import html
 import json
+from datetime import datetime, timezone
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,7 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.core.security import set_auth_cookie
 from app.models.user import Role, User
+from app.services import notifications
 
 router = APIRouter(prefix="/auth/google", tags=["auth"])
 
@@ -29,18 +31,24 @@ oauth.register(
 CALLBACK_PATH = "/api/auth/google/callback"
 
 
+
+
 @router.get("/login")
-async def google_login(request: Request, role: Role = Query(Role.client)):
+async def google_login(request: Request, role: Role = Query(Role.client), terms: bool = Query(False),
+                       newsletter: bool = Query(False), remember: bool = Query(False)):
+    """`terms` / `newsletter` come from the sign-up form checkboxes (a new account needs terms=1);
+    `remember` from «Recordarme»."""
     if not (settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET):
         # opened in a popup: a readable page + postMessage (toast on the site), never raw JSON
         return _popup_result(False, error="El inicio de sesión con Google no está disponible ahora mismo. "
                                           "Entra con tu email y contraseña.", status_code=503)
-    request.session["oauth_role"] = role.value
+    request.session.update(oauth_role=role.value, oauth_terms=terms, oauth_newsletter=newsletter,
+                           oauth_remember=remember)
     return await oauth.google.authorize_redirect(request, settings.public_origin + CALLBACK_PATH)
 
 
 @router.get("/callback")
-async def google_callback(request: Request, db: AsyncSession = Depends(get_db)):
+async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     try:
         token = await oauth.google.authorize_access_token(request)
     except OAuthError:
@@ -50,6 +58,7 @@ async def google_callback(request: Request, db: AsyncSession = Depends(get_db)):
     sub, email = info.get("sub"), (info.get("email") or "").lower()
     if not sub or not email or not info.get("email_verified"):
         return _popup_result(False, error="Email no verificado por Google")
+    remember = bool(request.session.pop("oauth_remember", False))
 
     is_new = False
     user = await db.scalar(select(User).where(User.google_sub == sub))
@@ -62,9 +71,14 @@ async def google_callback(request: Request, db: AsyncSession = Depends(get_db)):
         if user:
             user.google_sub = sub
         else:
+            if not request.session.pop("oauth_terms", False):
+                return _popup_result(False, error="Aún no tienes cuenta. Ve a «Crear cuenta», acepta los Términos "
+                                                  "y la Política de privacidad y vuelve a pulsar Google.")
             role = Role(request.session.pop("oauth_role", Role.client.value))
             user = User(email=email, name=(info.get("name") or email.split("@")[0])[:80],
-                        google_sub=sub, role=role, is_active=True, failed_logins=0)
+                        google_sub=sub, role=role, is_active=True, failed_logins=0,
+                        terms_version=settings.TERMS_VERSION, terms_accepted_at=datetime.now(timezone.utc),
+                        newsletter=bool(request.session.pop("oauth_newsletter", False)))
             db.add(user)
             is_new = True
     if not user.is_active:
@@ -72,28 +86,28 @@ async def google_callback(request: Request, db: AsyncSession = Depends(get_db)):
     await db.flush()
     await log_consent_from_cookie(db, request, user.id)
     await db.commit()
+    if is_new:
+        bg.add_task(notifications.welcome, user.email, user.name, user.role.value)
 
     resp = _popup_result(True, is_new=is_new)
-    set_auth_cookie(resp, user.id, user.role.value)
+    set_auth_cookie(resp, user, remember)
+    resp.background = bg
     return resp
 
 
-def _js(s: str) -> str:
-    """Make JSON safe inside an inline <script> (no </script>, <!--, or & breakouts)."""
-    return s.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-
-
 def _popup_result(ok: bool, *, is_new: bool = False, error: str = "", status_code: int | None = None) -> HTMLResponse:
-    msg = _js(json.dumps({"type": "obramap:google", "ok": ok, "isNew": is_new, "error": error}))
-    origin = _js(json.dumps(settings.public_origin))
-    body = f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><title>ObraMap</title></head>
-<body style="background:#0f0f0f;color:#f0ede8;font-family:Inter,sans-serif;display:grid;place-items:center;height:100vh;margin:0">
-<div style="max-width:420px;padding:24px;text-align:center">
-<div style="font-weight:800;font-size:20px;margin-bottom:14px">Obra<span style="color:#f5a623">Map</span></div>
-<p style="line-height:1.5">{html.escape(error) if error else "Conectado. Puedes cerrar esta ventana."}</p>
-<p><a href="/" style="color:#f5a623">Volver a ObraMap</a></p></div>
-<script>
-  if (window.opener) {{ window.opener.postMessage({msg}, {origin}); window.close(); }}
-  else if ({"true" if ok else "false"}) {{ location.replace("/"); }}
-</script></body></html>"""
+    """Popup page. No inline script (CSP): the result travels as inert JSON, /js/oauth-popup.js posts it to
+    the opener on our exact origin. json.dumps + "<" escaping keeps the data block unbreakable."""
+    data = json.dumps({"type": "obramap:google", "ok": ok, "isNew": is_new, "error": error,
+                       "origin": settings.public_origin}).replace("<", "\\u003c")
+    body = f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><title>ObraMap</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/components.css"></head>
+<body class="oauth-page"><div class="oauth-box">
+<div class="logo">Obra<span>Map</span></div>
+<p>{html.escape(error) if error else "Conectado. Puedes cerrar esta ventana."}</p>
+<p><a href="/">Volver a ObraMap</a></p></div>
+<script type="application/json" id="oauthResult">{data}</script>
+<script src="/js/oauth-popup.js"></script></body></html>"""
     return HTMLResponse(body, status_code=status_code or (200 if ok else 400))

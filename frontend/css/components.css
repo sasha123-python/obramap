@@ -273,6 +273,11 @@
   .site-foot .link-btn { min-height: 40px; }
 }
 
+/* ── Google sign-in popup result (api/google.py) ── */
+.oauth-page { min-height: 100vh; display: grid; place-items: center; }
+.oauth-box { max-width: 420px; padding: 24px; text-align: center; line-height: 1.5; }
+.oauth-box .logo { display: inline-block; margin-bottom: 14px; }
+
 /* ── Error pages (404 / 500) ── */
 .err-page { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px 16px; text-align: center; }
 .err-code { font-family: var(--fh); font-size: clamp(64px, 18vw, 120px); font-weight: 800; line-height: 1; color: var(--accent); letter-spacing: -2px; }
