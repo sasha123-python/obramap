@@ -2,6 +2,7 @@
 // renders the sidebar list, map markers and the detail panel. Modes: jobs / pros.
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
+import { t } from "./i18n.js";
 import { createMap } from "./map.js";
 import {
   $, $$, CATEGORIES, attachAddressAutocomplete, bindGallery, busy, catLabel, categoryOptions, closeModal,
@@ -11,9 +12,13 @@ import {
 
 // ── Jobs mode ──
 export const jobsMode = {
-  key: "jobs", kind: "job", label: "Obras activas", unit: ["trabajo", "trabajos"],
-  extraOptions: `<option value="">Cualquier presupuesto</option><option value="50000">≥ 500 €</option>
-    <option value="200000">≥ 2.000 €</option><option value="1000000">≥ 10.000 €</option>`,
+  key: "jobs", kind: "job",
+  get label() { return t("index.active_jobs"); },
+  get unit() { return [t("index.job_one"), t("index.job_many")]; },
+  get extraOptions() {
+    return `<option value="">${esc(t("index.any_budget"))}</option><option value="50000">≥ 500 €</option>
+    <option value="200000">≥ 2.000 €</option><option value="1000000">≥ 10.000 €</option>`;
+  },
   items: [],
   async load() { this.items = await api.get("/jobs", { limit: 1000 }); },
   match(j, f) {
@@ -29,7 +34,7 @@ export const jobsMode = {
     const inner = `<div class="card-top"><div class="card-title">${esc(j.title)}</div><div class="card-price">${money(j.budget_cents)}</div></div>
       <div class="card-tags"><span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
       <p class="card-desc">${esc(j.description)}</p>
-      <div class="card-date">Publicado el ${fmtDate(j.created_at)}${j._km != null ? ` · a ${j._km.toFixed(1)} km` : ""}</div>`;
+      <div class="card-date">${esc(t("index.published_on", { date: fmtDate(j.created_at) }))}${j._km != null ? ` · ${esc(t("index.distance_km", { km: j._km.toFixed(1) }))}` : ""}</div>`;
     return thumb ? `<div class="card-with-thumb">${thumb}<div class="card-body">${inner}</div></div>` : inner;
   },
   detail(j) {
@@ -37,22 +42,22 @@ export const jobsMode = {
     const owner = u && u.id === j.owner_id, pro = u?.role === "contractor";
     let actions = "";
     if (owner) {
-      actions = `<div class="btn-pair"><a class="btn btn-ghost" href="dashboard.html#job-${j.id}">${icon("mi-panel")} Ver presupuestos en mi panel</a>
-        <a class="btn btn-ghost" href="messages.html?job=${j.id}">${icon("mensajes")} Mensajes</a></div>
-        <button class="btn btn-danger" data-act="delete">🗑 Eliminar obra</button>`;
+      actions = `<div class="btn-pair"><a class="btn btn-ghost" href="dashboard.html#job-${j.id}">${icon("mi-panel")} ${esc(t("index.view_quotes_panel"))}</a>
+        <a class="btn btn-ghost" href="messages.html?job=${j.id}">${icon("mensajes")} ${esc(t("nav.messages"))}</a></div>
+        <button class="btn btn-danger" data-act="delete">${esc(t("index.delete_job"))}</button>`;
     } else if (pro) {
-      actions = `<button class="btn btn-primary" data-act="quote">💶 Enviar presupuesto</button>
-        <button class="btn btn-ghost" data-chat-job="${j.id}">${icon("mensajes")} Mensajes</button>
-        <button class="btn btn-ghost" data-act="contact">📞 Ver contacto del cliente</button>`;
+      actions = `<button class="btn btn-primary" data-act="quote">${esc(t("index.send_quote"))}</button>
+        <button class="btn btn-ghost" data-chat-job="${j.id}">${icon("mensajes")} ${esc(t("nav.messages"))}</button>
+        <button class="btn btn-ghost" data-act="contact">${esc(t("index.view_contact"))}</button>`;
     } else if (!u) {
-      actions = `<button class="btn btn-primary" data-act="login-pro">💶 Accede como profesional para ofertar</button>
-        <button class="btn btn-ghost" data-chat-job="${j.id}" data-job-owner="${j.owner_id}">${icon("mensajes")} Mensajes</button>`;
+      actions = `<button class="btn btn-primary" data-act="login-pro">${esc(t("index.login_pro_quote"))}</button>
+        <button class="btn btn-ghost" data-chat-job="${j.id}" data-job-owner="${j.owner_id}">${icon("mensajes")} ${esc(t("nav.messages"))}</button>`;
     } else {
-      actions = `<p class="muted">Solo los profesionales pueden enviar presupuestos.</p>`;
+      actions = `<p class="muted">${esc(t("index.only_pros_quote"))}</p>`;
     }
     return `<div class="detail-cat">${catLabel(j.category, 20)}</div>
       <h2 class="detail-title">${esc(j.title)}</h2>
-      <div class="detail-price">${money(j.budget_cents)} ${j.budget_cents != null ? "<small>presupuesto</small>" : ""}</div>
+      <div class="detail-price">${money(j.budget_cents)} ${j.budget_cents != null ? `<small>${esc(t("index.budget_lbl"))}</small>` : ""}</div>
       ${renderGalleryHtml(j.photos)}
       <p class="detail-desc">${esc(j.description)}</p>
       <div class="detail-meta">
@@ -62,8 +67,8 @@ export const jobsMode = {
       </div>
       <div id="contactSlot"></div>
       <div class="detail-actions">${actions}
-        ${!owner && u ? `<button class="btn btn-ghost btn-sm" data-act="report">⚑ Denunciar anuncio</button>` : ""}
-        <button class="btn btn-ghost btn-sm" data-act="center">🗺 Centrar en el mapa</button></div>`;
+        ${!owner && u ? `<button class="btn btn-ghost btn-sm" data-act="report">${esc(t("index.report_job"))}</button>` : ""}
+        <button class="btn btn-ghost btn-sm" data-act="center">${esc(t("index.center_map"))}</button></div>`;
   },
   async action(act, j, ctx) {
     if (act === "login-pro") {

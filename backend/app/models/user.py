@@ -43,6 +43,8 @@ class User(TimestampMixin, Base):
     warnings_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     banned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ban_reason: Mapped[str | None] = mapped_column(Text)
+    # preferred UI and email language: es | en | ru | ca
+    lang: Mapped[str] = mapped_column(String(5), default="es", server_default="es")
 
     @property
     def email_verified(self) -> bool:

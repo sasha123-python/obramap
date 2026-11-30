@@ -1,6 +1,7 @@
 // Shared UI helpers: toast, modals, formatting, categories, escaping, debounce.
 import { api } from "./api.js";
 import { initConsent } from "./consent.js";
+import { bindLangSwitcher, getLocale, initI18n, langSwitcherHtml, t } from "./i18n.js";
 // The one category table: label + icon file in /assets/icons (64 px WebP, shown at 18–32 px)
 export const CATEGORIES = {
   renovation: { label: "Reformas",     icon: "reformas" },
@@ -28,8 +29,9 @@ export function iconNode(name, size = 18, cls = "") {
   return img;
 }
 export const catIcon = (k, size = 18) => icon(cat(k).icon, size);
+export const catName = (k) => { const tr = t(`cat.${k}`); return tr && tr !== `cat.${k}` ? tr : cat(k).label; };
 /** Icon + label, e.g. inside a tag or a filter pill. */
-export const catLabel = (k, size = 18) => `${catIcon(k, size)}<span>${cat(k).label}</span>`;
+export const catLabel = (k, size = 18) => `${catIcon(k, size)}<span>${catName(k)}</span>`;
 
 /** Horizontal pill strip (category filters): hidden scrollbar, fades + ‹ › only on the sides that have more,
  * mouse wheel scrolls sideways, ← → / Home / End move the focus between pills. No network, no re-render. */
@@ -103,11 +105,11 @@ export const esc = (s) => (s == null ? "" : String(s).replace(/[&<>"']/g, (c) =>
 const eur = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const eur2 = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 export const money = (cents, exact = false) =>
-  cents == null ? "A convenir" : (exact ? eur2 : eur).format(cents / 100);
+  cents == null ? t("index.to_agree") : (exact ? eur2 : eur).format(cents / 100);
 export const toCents = (euros) => (euros === "" || euros == null ? null : Math.round(Number(euros) * 100));
 
 export const fmtDate = (iso, opts = { day: "numeric", month: "short" }) =>
-  new Date(iso).toLocaleDateString("es-ES", opts);
+  new Date(iso).toLocaleDateString(getLocale(), opts);
 
 export const stars = (r) => {
   const n = Math.round(r || 0);
@@ -287,25 +289,35 @@ export function openReportModal({ targetType, targetId, title = "", onSuccess = 
 
 export function categoryOptions(selected = "") {
   return Object.entries(CATEGORIES)
-    .map(([k, c]) => `<option value="${k}"${k === selected ? " selected" : ""}>${c.label}</option>`).join(""); // no images in <option>
+    .map(([k]) => `<option value="${k}"${k === selected ? " selected" : ""}>${catName(k)}</option>`).join(""); // no images in <option>
 }
 
 // ── Site footer: legal links, one list for every page. Pages mark the slot with
 // <footer class="site-foot" data-site-footer></footer>; root paths because 404.html is served at any depth.
 export const LEGAL_LINKS = [
-  ["/aviso-legal.html", "Aviso legal"],
-  ["/privacidad.html", "Privacidad"],
-  ["/cookies.html", "Cookies"],
-  ["/terminos.html", "Términos"],
+  ["/aviso-legal.html", "footer.legal", "Aviso legal"],
+  ["/privacidad.html", "footer.privacy", "Privacidad"],
+  ["/cookies.html", "footer.cookies", "Cookies"],
+  ["/terminos.html", "footer.terms", "Términos"],
 ];
 function renderFooters() {
   for (const el of $$("[data-site-footer]")) {
     el.innerHTML = `<span>© ${new Date().getFullYear()} ObraMap</span>` +
-      LEGAL_LINKS.map(([href, label]) => `<a href="${href}">${label}</a>`).join("") +
-      `<button type="button" class="link-btn" data-consent="settings">Configurar cookies</button>`;
+      LEGAL_LINKS.map(([href, key, def]) => `<a href="${href}">${esc(t(key) === key ? def : t(key))}</a>`).join("") +
+      `<button type="button" class="link-btn" data-consent="settings">${esc(t("footer.cookie_settings") === "footer.cookie_settings" ? "Configurar cookies" : t("footer.cookie_settings"))}</button>`;
   }
 }
-function initChrome() { renderFooters(); initConsent(); }
+async function initChrome() {
+  await initI18n();
+  renderFooters();
+  initConsent();
+  // On legal/static pages without #topbarActions, add language switcher into topbar
+  const tb = $(".topbar");
+  if (tb && !$("#topbarActions") && !$(".lang-sel", tb)) {
+    tb.insertAdjacentHTML("beforeend", `<div class="topbar-actions">${langSwitcherHtml()}</div>`);
+    bindLangSwitcher(tb);
+  }
+}
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initChrome);
 else initChrome();
 
