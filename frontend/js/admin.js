@@ -77,8 +77,8 @@ function gate(kind) {
 
 function renderShell() {
   $("#content").innerHTML = `
-    <h1 class="h1">Denuncias y sanciones</h1>
-    <p class="muted">Moderación de denuncias, advertencias (3 = baneo automático) y usuarios.</p>
+    <h1 class="h1">${esc(t("admin.title"))}</h1>
+    <p class="muted">${esc(t("admin.subtitle"))}</p>
     <div class="adm-stats" id="admStats">${statsHtml(null)}</div>
     <div class="tabs adm-tabs" role="tablist">
       <button class="tab active" type="button" data-tab="reports" role="tab">${esc(t("admin.tab_reports"))} <span class="count-badge" id="admTabBadge" hidden></span></button>
@@ -102,7 +102,7 @@ function renderShell() {
       </section>
     </div>
     <details class="panel adm-journal" id="admJournal">
-      <summary>Registro de acciones</summary>
+      <summary>${esc(t("admin.journal"))}</summary>
       <div id="admJournalBody">${SPINNER}</div>
     </details>`;
 
@@ -163,9 +163,9 @@ function renderFilterPills() {
 function statsHtml(s) {
   const v = (x) => (s ? x : "—");
   return `
-    <div class="adm-stat"><div class="adm-stat-n accent">${v(s?.open_reports)}</div><div class="adm-stat-l">Denuncias abiertas</div></div>
-    <div class="adm-stat"><div class="adm-stat-n">${v(s?.warned_users)}</div><div class="adm-stat-l">Con advertencias</div></div>
-    <div class="adm-stat"><div class="adm-stat-n" style="color:var(--red)">${v(s?.banned_users)}</div><div class="adm-stat-l">Baneados</div></div>`;
+    <div class="adm-stat"><div class="adm-stat-n accent">${v(s?.open_reports)}</div><div class="adm-stat-l">${esc(t("admin.open_reports"))}</div></div>
+    <div class="adm-stat"><div class="adm-stat-n">${v(s?.warned_users)}</div><div class="adm-stat-l">${esc(t("admin.warned_users"))}</div></div>
+    <div class="adm-stat"><div class="adm-stat-n" style="color:var(--red)">${v(s?.banned_users)}</div><div class="adm-stat-l">${esc(t("admin.banned_users"))}</div></div>`;
 }
 
 async function loadPlatformStats() {

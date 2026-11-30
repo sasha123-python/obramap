@@ -21,7 +21,7 @@ const replyTags = (p) => [
 ].filter(Boolean).join("");
 const rating = (p) => p.rating_count
   ? `${stars(p.rating_avg)} <span class="muted">${p.rating_avg.toFixed(1)} (${p.rating_count})</span>`
-  : `<span class="muted">Sin valoraciones</span>`;
+  : `<span class="muted">${esc(t("pro.no_reviews"))}</span>`;
 const availBadge = (p) => `<span class="avail-badge${p.is_available ? " on" : ""}"><span class="avail-dot${p.is_available ? " on" : ""}"></span>${esc(p.is_available ? t("availability.available") : t("availability.busy"))}</span>`;
 
 // ── Map page mode ──
@@ -134,7 +134,7 @@ function viewHtml(p, own) {
       </div>
       <div class="row" style="gap:6px;align-items:center">
         ${!own ? favBtnHtml("contractor", p.id) : ""}
-        ${own ? `<span class="tag tag-meta">Tu perfil público</span>` : writeBtn(p, "btn-primary")}
+        ${own ? `<span class="tag tag-meta">${esc(t("pro.public_profile"))}</span>` : writeBtn(p, "btn-primary")}
         ${!own && me && me.id !== p.id ? `<button class="btn btn-ghost btn-sm" type="button" id="reportProBtn">⚑ Denunciar</button>` : ""}
       </div>
     </div>
@@ -152,7 +152,7 @@ function viewHtml(p, own) {
       </div>
       <div id="miniMap" class="mini-map"></div>
     </div>
-    ${p.photos.length ? `<h2 class="h2">Trabajos realizados</h2><div class="photos">${p.photos.map(src =>
+    ${p.photos.length ? `<h2 class="h2">${esc(t("pro.works_done"))}</h2><div class="photos">${p.photos.map(src =>
       `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="Trabajo de ${esc(p.name)}" loading="lazy"></a>`).join("")}</div>` : ""}
   </div>`;
 }
@@ -168,7 +168,7 @@ function drawMap(p) {
 
 function editHtml(p) {
   const sel = new Set(p?.categories || []);
-  return `<h2 class="h2">${p ? "Editar perfil" : "Crea tu perfil de profesional"}</h2>
+  return `<h2 class="h2">${esc(p ? t("pro.edit_profile") : t("pro.create_profile"))}</h2>
   <form class="panel" id="profileForm" novalidate>
     <div class="fg"><label class="fl" for="eHead">Titular</label><input class="fi" id="eHead" maxlength="120" value="${esc(p?.headline || "")}" placeholder="Ej: Electricista autorizado, boletines y reformas"></div>
     <div class="fg"><label class="fl" for="eBio">Sobre ti</label><textarea class="fi" id="eBio" rows="4" maxlength="3000">${esc(p?.bio || "")}</textarea></div>
@@ -180,7 +180,7 @@ function editHtml(p) {
       <div class="fg"><label class="fl" for="eRate">Precio por hora (€)</label><input class="fi" id="eRate" type="number" min="0" step="1" value="${p?.hourly_rate_cents != null ? p.hourly_rate_cents / 100 : ""}"></div>
     </div>
     <div class="fg"><label class="fl" for="eYears">Años de experiencia</label><input class="fi" id="eYears" type="number" min="0" max="70" value="${p?.years_experience ?? ""}"></div>
-    <div class="mf" style="margin-top:6px"><button class="btn btn-primary" type="submit">Guardar perfil</button></div>
+    <div class="mf" style="margin-top:6px"><button class="btn btn-primary" type="submit">${esc(t("pro.save_profile"))}</button></div>
   </form>
   ${p ? `<h2 class="h2">Fotos de trabajos (${p.photos.length}/8)</h2>
   <div class="panel"><div class="photos" id="photoGrid">${p.photos.map(src => `<div style="position:relative"><img src="${esc(src)}" alt="">

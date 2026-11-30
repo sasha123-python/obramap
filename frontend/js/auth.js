@@ -66,7 +66,9 @@ export async function resendVerification() {
 export async function loadMe() {
   try {
     const u = await api.get("/auth/session");
-    if (u?.lang && u.lang !== getLang()) {
+    let hasLocal = false;
+    try { hasLocal = !!localStorage.getItem("obramap_lang"); } catch { /* ignore */ }
+    if (!hasLocal && u?.lang && u.lang !== getLang()) {
       await setLang(u.lang, { persistProfile: false, reload: false });
     }
     setUser(u);

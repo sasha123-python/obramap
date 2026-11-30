@@ -139,6 +139,12 @@
     "no_quotes": "Aún no has enviado presupuestos."
   },
   "admin": {
+    "title": "Denuncias y sanciones",
+    "subtitle": "Moderación de denuncias, advertencias (3 = baneo automático) y usuarios.",
+    "journal": "Registro de acciones",
+    "open_reports": "Denuncias abiertas",
+    "warned_users": "Con advertencias",
+    "banned_users": "Baneados",
     "tab_reports": "Denuncias",
     "tab_users": "Usuarios",
     "tab_stats": "Estadísticas",
@@ -155,6 +161,20 @@
     "new_bans": "Baneos",
     "top_categories": "Top categorías",
     "top_districts": "Top barrios"
+  },
+  "account": {
+    "title": "Mi cuenta",
+    "logout_all": "Cerrar todas las sesiones",
+    "export": "Descargar mis datos",
+    "delete": "Eliminar cuenta"
+  },
+  "pro": {
+    "edit_profile": "Editar perfil",
+    "create_profile": "Crea tu perfil de profesional",
+    "save_profile": "Guardar perfil",
+    "public_profile": "Tu perfil público",
+    "no_reviews": "Sin valoraciones",
+    "works_done": "Trabajos realizados"
   },
   "footer": {
     "legal": "Aviso legal",

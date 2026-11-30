@@ -139,6 +139,12 @@
     "no_quotes": "You haven't sent any estimates yet."
   },
   "admin": {
+    "title": "Reports & sanctions",
+    "subtitle": "Moderation of reports, warnings (3 = automatic ban) and users.",
+    "journal": "Action log",
+    "open_reports": "Open reports",
+    "warned_users": "Warned",
+    "banned_users": "Banned",
     "tab_reports": "Reports",
     "tab_users": "Users",
     "tab_stats": "Statistics",
@@ -155,6 +161,20 @@
     "new_bans": "Bans",
     "top_categories": "Top categories",
     "top_districts": "Top districts"
+  },
+  "account": {
+    "title": "My account",
+    "logout_all": "Sign out of all sessions",
+    "export": "Download my data",
+    "delete": "Delete account"
+  },
+  "pro": {
+    "edit_profile": "Edit profile",
+    "create_profile": "Create your professional profile",
+    "save_profile": "Save profile",
+    "public_profile": "Your public profile",
+    "no_reviews": "No reviews yet",
+    "works_done": "Completed work"
   },
   "footer": {
     "legal": "Legal notice",

@@ -139,6 +139,12 @@
     "no_quotes": "Encara no has enviat pressupostos."
   },
   "admin": {
+    "title": "Denúncies i sancions",
+    "subtitle": "Moderació de denúncies, advertències (3 = baneig automàtic) i usuaris.",
+    "journal": "Registre d'accions",
+    "open_reports": "Denúncies obertes",
+    "warned_users": "Amb advertències",
+    "banned_users": "Banejats",
     "tab_reports": "Denúncies",
     "tab_users": "Usuaris",
     "tab_stats": "Estadístiques",
@@ -155,6 +161,20 @@
     "new_bans": "Banejos",
     "top_categories": "Top categories",
     "top_districts": "Top barris"
+  },
+  "account": {
+    "title": "El meu compte",
+    "logout_all": "Tancar totes les sessions",
+    "export": "Descarregar les meves dades",
+    "delete": "Eliminar compte"
+  },
+  "pro": {
+    "edit_profile": "Editar perfil",
+    "create_profile": "Crea el teu perfil de professional",
+    "save_profile": "Desar perfil",
+    "public_profile": "El teu perfil públic",
+    "no_reviews": "Sense valoracions",
+    "works_done": "Feines realitzades"
   },
   "footer": {
     "legal": "Avís legal",
