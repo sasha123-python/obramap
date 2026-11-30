@@ -485,8 +485,7 @@ body :is(.job-count #countNum, .detail-price, .quote-price, .adm-stat-n) { font-
 .tag-fast { background: #2a2414; color: var(--accent); border: 1px solid #3a3220; }
 
 /* list filters + typing / presence */
-.conv-filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 10px; padding-bottom: 2px; }
-.conv-filters::-webkit-scrollbar { display: none; }
+.conv-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-bottom: 2px; }
 .conv-filters .filter-btn { flex-shrink: 0; }
 .conv-filters .filter-btn:not([data-count=""])[data-count]::after {
   content: attr(data-count); margin-left: 5px; font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 8px;

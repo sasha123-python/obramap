@@ -277,7 +277,10 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   if (a.dataset.act === "login") openAuth("login");
   if (a.dataset.act === "logout") logout();
-  if (a.dataset.act === "post") document.dispatchEvent(new CustomEvent("obramap:post"));
+  if (a.dataset.act === "post") {
+    if (!$("#postOverlay")) return void location.assign("./?post=1");
+    document.dispatchEvent(new CustomEvent("obramap:post"));
+  }
 });
 
 // Messenger (WebSocket, unread badge, "Escribir al…" buttons) on every page that uses auth.

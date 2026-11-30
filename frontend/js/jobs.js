@@ -253,6 +253,10 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
   await loadMe();
   await setMode(mode.key, { push: false });
   hideLoading();
+  if (new URLSearchParams(location.search).has("post")) {
+    history.replaceState(null, "", location.pathname);
+    document.dispatchEvent(new CustomEvent("obramap:post"));
+  }
 }
 
 // ── Post a job ──
