@@ -2,10 +2,11 @@
 // delete the account. One module for the RGPD self-service controls.
 import { API_BASE, api } from "./api.js";
 import { getUser, loadMe } from "./auth.js";
+import { t } from "./i18n.js";
 import { $, busy, closeModal, esc, openModal, toast, toastError } from "./ui.js";
 
 export function accountHtml(u) {
-  return `<h2 class="h2" id="cuenta">Mi cuenta</h2>
+  return `<h2 class="h2" id="cuenta">${esc(t("account.title"))}</h2>
   <div class="panel account-box">
     <div class="muted">${esc(u.email)} ${u.email_verified ? "✅" : "· <b>sin confirmar</b>"} · ${u.has_password ? "email y contraseña" : ""}${u.has_password && u.has_google ? " · " : ""}${u.has_google ? "Google" : ""}</div>
     <h3 class="h3">Email</h3>
@@ -23,9 +24,9 @@ export function accountHtml(u) {
     <p class="hint">Los avisos de seguridad y moderación de la cuenta se envían siempre.</p>
     <h3 class="h3">Privacidad y seguridad</h3>
     <div class="row account-actions">
-      <button class="btn btn-ghost" type="button" data-acc="export">⬇ Descargar mis datos</button>
-      <button class="btn btn-ghost" type="button" data-acc="logout-all">⎋ Cerrar todas las sesiones</button>
-      <button class="btn btn-danger" type="button" data-acc="delete">Eliminar mi cuenta</button>
+      <button class="btn btn-ghost" type="button" data-acc="export">⬇ ${esc(t("account.export"))}</button>
+      <button class="btn btn-ghost" type="button" data-acc="logout-all">⎋ ${esc(t("account.logout_all"))}</button>
+      <button class="btn btn-danger" type="button" data-acc="delete">${esc(t("account.delete"))}</button>
     </div>
   </div>`;
 }

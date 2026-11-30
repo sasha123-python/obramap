@@ -49,11 +49,11 @@ async def issue(db: AsyncSession, bg: BackgroundTasks, user: User, purpose: str)
     path = RESET_PATH if purpose == RESET else VERIFY_PATH
     link = f"{path}?token={token}"
     if purpose == VERIFY:
-        bg.add_task(notifications.verify_email, to, user.name, user.role.value, link, hours)
+        bg.add_task(notifications.verify_email, to, user.name, user.role.value, link, hours, lang=user.lang)
     elif purpose == RESET:
-        bg.add_task(notifications.password_reset, to, user.name, link, hours)
+        bg.add_task(notifications.password_reset, to, user.name, link, hours, lang=user.lang)
     else:
-        bg.add_task(notifications.confirm_new_email, to, user.name, link, hours)
+        bg.add_task(notifications.confirm_new_email, to, user.name, link, hours, lang=user.lang)
 
 
 async def find(db: AsyncSession, token: str, *, lock: bool = False) -> EmailToken | None:

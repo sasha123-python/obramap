@@ -2,7 +2,8 @@
 Reports queue, user search & filters (warned / banned), read-only chat inspection (journaled), warnings (1 & 2 →
 email + site banner; 3rd → automatic permanent ban), remove warning, direct ban / unban (with re-auth confirmation).
 All actions are recorded in the append-only admin_actions journal (protected by DB trigger)."""
-from datetime import datetime, timezone
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
@@ -11,15 +12,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import revoke_all
 from app.api.conversations import _MEDIA
+from app.api.jobs import _photo_out, remove_photo_files
 from app.core.config import CHAT_UPLOAD_DIR
 from app.core.db import get_db
 from app.core.deps import check_reauth, require_admin
 from app.core.security import admin_limiter
 from app.models.conversation import Conversation, Message, MessageKind
+from app.models.job import Job, JobPhoto
 from app.models.moderation import REPORT_REASONS, AdminAction, Report, UserWarning
+from app.models.stats import DailyStat
 from app.models.user import User
-from app.schemas.admin import (AdminStats, BanIn, ChatMessage, DismissIn, JournalItem, Party, ReportDetail, ReportList,
-                               ReportRow, RevokeWarningIn, UnbanIn, UserDetail, UserRow, WarnIn, WarningOut)
+from app.schemas.admin import (AdminStats, BanIn, ChatMessage, DailyStatPoint, DismissIn, JournalItem, Party,
+                               PlatformStatsOut, ReportDetail, ReportList, ReportRow, RevokeWarningIn, StatsTotals,
+                               TopCountItem, UnbanIn, UserDetail, UserRow, WarnIn, WarningOut)
 from app.services import chat, notifications
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -131,10 +136,17 @@ async def _build_report_detail(db: AsyncSession, r: Report, admin: User) -> Repo
         .order_by(AdminAction.id.desc()).limit(100))).all()
     emails = await _user_emails(db, actions)
     conv = await _report_conversation(db, r)
+    job_photos = []
+    if r.job_id:
+        phs = (await db.scalars(
+            select(JobPhoto).where(JobPhoto.job_id == r.job_id).order_by(JobPhoto.position, JobPhoto.id)
+        )).all()
+        job_photos = [_photo_out(p) for p in phs]
     return ReportDetail(
         row=_report_row(r), warnings=[_warning_out(w) for w in warnings],
         has_chat=conv is not None, journal=[_journal_out(a, emails) for a in actions],
         needs_password=admin.password_hash is not None,
+        job_photos=job_photos,
     )
 
 
@@ -303,9 +315,9 @@ async def warn_user(user_id: int, data: WarnIn, bg: BackgroundTasks, admin: User
     await db.commit()
     if auto_banned:
         await chat.hub.close_user(u.id)
-        bg.add_task(notifications.user_banned, u.email, u.name, u.ban_reason)
+        bg.add_task(notifications.user_banned, u.email, u.name, u.ban_reason, lang=u.lang)
     else:
-        bg.add_task(notifications.user_warning, u.email, u.name, cnt, reason_label, data.comment)
+        bg.add_task(notifications.user_warning, u.email, u.name, cnt, reason_label, data.comment, lang=u.lang)
     await db.refresh(u)
     return await _build_user_detail(db, u, admin)
 
@@ -359,7 +371,7 @@ async def ban_user(user_id: int, data: BanIn, bg: BackgroundTasks, admin: User =
             rep.status, rep.resolved_at, rep.resolved_by = "resolved", now, admin.id
     await db.commit()
     await chat.hub.close_user(u.id)
-    bg.add_task(notifications.user_banned, u.email, u.name, u.ban_reason)
+    bg.add_task(notifications.user_banned, u.email, u.name, u.ban_reason, lang=u.lang)
     await db.refresh(u)
     return await _build_user_detail(db, u, admin)
 
@@ -381,9 +393,80 @@ async def unban_user(user_id: int, data: UnbanIn, bg: BackgroundTasks, admin: Us
     db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="unban",
                        target_user_id=u.id, comment=data.comment))
     await db.commit()
-    bg.add_task(notifications.user_unbanned, u.email, u.name)
+    bg.add_task(notifications.user_unbanned, u.email, u.name, lang=u.lang)
     await db.refresh(u)
     return await _build_user_detail(db, u, admin)
+
+
+# ── job photos moderation ──
+@router.delete("/job-photos/{photo_id}", status_code=204, dependencies=[Depends(admin_limiter)])
+async def delete_job_photo_admin(photo_id: int, admin: User = Depends(require_admin),
+                                 db: AsyncSession = Depends(get_db)):
+    """Admin can delete any job photo; recorded in the append-only journal."""
+    ph = await db.get(JobPhoto, photo_id)
+    if not ph:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto no encontrada")
+    job = await db.get(Job, ph.job_id)
+    target_uid = job.owner_id if job else None
+    db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="delete_photo",
+                       target_user_id=target_uid,
+                       comment=f"Foto #{ph.id} eliminada de obra #{ph.job_id}"))
+    await db.delete(ph)
+    await db.commit()
+    remove_photo_files(ph)
+
+
+# ── pre-aggregated daily statistics (computed once a day by worker, never on-the-fly) ──
+@router.get("/stats", response_model=PlatformStatsOut)
+async def platform_stats(days: int = Query(30, ge=7, le=90), db: AsyncSession = Depends(get_db)):
+    """Read pre-aggregated rows from daily_stats for 7, 30, or 90 days."""
+    days = 7 if days <= 7 else (30 if days <= 30 else 90)
+    today = datetime.now(timezone.utc).date()
+    start_day = today - timedelta(days=days - 1)
+    rows = (await db.scalars(
+        select(DailyStat).where(DailyStat.day >= start_day, DailyStat.day <= today).order_by(DailyStat.day)
+    )).all()
+    by_day = {r.day: r for r in rows}
+
+    series: list[DailyStatPoint] = []
+    tot_cli = tot_pro = tot_jobs = tot_chats = tot_rep = tot_bans = 0
+    cats: Counter[str] = Counter()
+    dists: Counter[str] = Counter()
+    last_comp = None
+
+    for i in range(days):
+        d = start_day + timedelta(days=i)
+        r = by_day.get(d)
+        if r:
+            pt = DailyStatPoint(
+                day=d.isoformat(), new_clients=r.new_clients, new_contractors=r.new_contractors,
+                new_jobs=r.new_jobs, new_chats=r.new_chats, new_reports=r.new_reports, new_bans=r.new_bans,
+            )
+            tot_cli += r.new_clients
+            tot_pro += r.new_contractors
+            tot_jobs += r.new_jobs
+            tot_chats += r.new_chats
+            tot_rep += r.new_reports
+            tot_bans += r.new_bans
+            cats.update(r.categories_json or {})
+            dists.update(r.districts_json or {})
+            if last_comp is None or (r.computed_at and r.computed_at > last_comp):
+                last_comp = r.computed_at
+        else:
+            pt = DailyStatPoint(day=d.isoformat())
+        series.append(pt)
+
+    return PlatformStatsOut(
+        days=days,
+        totals=StatsTotals(
+            new_clients=tot_cli, new_contractors=tot_pro, new_users=tot_cli + tot_pro,
+            new_jobs=tot_jobs, new_chats=tot_chats, new_reports=tot_rep, new_bans=tot_bans,
+        ),
+        series=series,
+        top_categories=[TopCountItem(name=k, count=v) for k, v in cats.most_common(8)],
+        top_districts=[TopCountItem(name=k, count=v) for k, v in dists.most_common(8)],
+        last_computed_at=last_comp,
+    )
 
 
 # ── global append-only journal ──

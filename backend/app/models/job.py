@@ -46,5 +46,22 @@ class Job(TimestampMixin, Base):
     work_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # contractor says "done"
 
     owner = relationship("User", lazy="joined")
+    photos = relationship(
+        "JobPhoto", back_populates="job",
+        order_by="JobPhoto.position, JobPhoto.id",
+        cascade="all, delete-orphan", lazy="selectin",
+    )
 
     __table_args__ = (Index("ix_jobs_status_expires", "status", "expires_at"),)
+
+
+class JobPhoto(TimestampMixin, Base):
+    __tablename__ = "job_photos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    filename: Mapped[str] = mapped_column(String(120), unique=True)
+    thumb_filename: Mapped[str] = mapped_column(String(120), unique=True)
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+    job = relationship("Job", back_populates="photos")

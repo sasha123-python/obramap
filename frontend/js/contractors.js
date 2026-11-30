@@ -2,6 +2,8 @@
 /* global L */
 import { api, ApiError } from "./api.js";
 import { getUser, loadMe, onAuthChange } from "./auth.js";
+import { favBtnHtml, loadFavoriteIds } from "./favorites.js";
+import { t } from "./i18n.js";
 import { addTiles } from "./map.js";
 import {
   $, CATEGORIES, attachAddressAutocomplete, busy, catLabel, count, errorState, esc, hideLoading, icon, initials, money,
@@ -19,13 +21,18 @@ const replyTags = (p) => [
 ].filter(Boolean).join("");
 const rating = (p) => p.rating_count
   ? `${stars(p.rating_avg)} <span class="muted">${p.rating_avg.toFixed(1)} (${p.rating_count})</span>`
-  : `<span class="muted">Sin valoraciones</span>`;
+  : `<span class="muted">${esc(t("pro.no_reviews"))}</span>`;
+const availBadge = (p) => `<span class="avail-badge${p.is_available ? " on" : ""}"><span class="avail-dot${p.is_available ? " on" : ""}"></span>${esc(p.is_available ? t("availability.available") : t("availability.busy"))}</span>`;
 
 // ── Map page mode ──
 export const prosMode = {
-  key: "pros", kind: "pro", label: "Profesionales", unit: ["profesional", "profesionales"],
-  extraOptions: `<option value="">Cualquier valoración</option><option value="3">★ 3 o más</option>
-    <option value="4">★ 4 o más</option><option value="4.5">★ 4,5 o más</option>`,
+  key: "pros", kind: "pro",
+  get label() { return t("index.active_pros"); },
+  get unit() { return [t("index.pro_one"), t("index.pro_many")]; },
+  get extraOptions() {
+    return `<option value="">${esc(t("index.any_rating"))}</option><option value="3">★ 3 o más</option>
+    <option value="4">★ 4 o más</option><option value="4.5">★ 4,5 o más</option>`;
+  },
   items: [],
   async load() {
     const list = await api.get("/contractors", { limit: 1000 });
@@ -34,23 +41,24 @@ export const prosMode = {
   match(p, f) {
     if (f.category && !p.categories.includes(f.category)) return false;
     if (f.extra && p.rating_avg < +f.extra) return false;
+    if (f.onlyAvailable && !p.is_available) return false;
     if (f.text && !`${p.name} ${p.headline} ${p.bio} ${p.district ?? ""}`.toLowerCase().includes(f.text)) return false;
     return true;
   },
   card(p) {
     return `<div class="pro-card"><span class="avatar">${esc(initials(p.name))}</span><div class="body">
-      <div class="card-top"><div class="card-title">${esc(p.name)}</div>
-        <div class="card-price">${p.hourly_rate_cents != null ? `${money(p.hourly_rate_cents)}/h` : ""}</div></div>
-      <div style="font-size:12px;margin-bottom:6px">${rating(p)}</div>
+      <div class="card-top"><div class="card-title"><span class="avail-dot${p.is_available ? " on" : ""}" title="${esc(p.is_available ? t("availability.available") : t("availability.busy"))}" style="margin-right:6px"></span>${esc(p.name)}</div>
+        <div class="row" style="gap:6px;align-items:center">${favBtnHtml("contractor", p.id)}<div class="card-price">${p.hourly_rate_cents != null ? `${money(p.hourly_rate_cents)}/h` : ""}</div></div></div>
+      <div style="font-size:12px;margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">${rating(p)}${availBadge(p)}</div>
       <div class="card-tags">${fast(p)}${catTags(p.categories.slice(0, 3))}${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}</div>
       ${p.headline ? `<p class="card-desc">${esc(p.headline)}</p>` : ""}
       ${p._km != null ? `<div class="card-date">a ${p._km.toFixed(1)} km</div>` : ""}
       <div class="card-actions">${writeBtn(p)}</div></div></div>`;
   },
   detail(p) {
-    return `<div class="detail-cat">${icon("profesionales", 20)}<span>Profesional</span></div>
-      <h2 class="detail-title">${esc(p.name)}</h2>
-      <div style="margin-bottom:12px">${rating(p)}</div>
+    return `<div class="detail-cat">${icon("profesionales", 20)}<span>${esc(t("index.pro_one"))}</span></div>
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><h2 class="detail-title" style="flex:1">${esc(p.name)}</h2>${favBtnHtml("contractor", p.id)}</div>
+      <div style="margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">${rating(p)}${availBadge(p)}</div>
       ${p.headline ? `<p class="detail-desc" style="margin-bottom:10px;color:var(--text)">${esc(p.headline)}</p>` : ""}
       ${p.bio ? `<p class="detail-desc">${esc(p.bio.slice(0, 280))}${p.bio.length > 280 ? "…" : ""}</p>` : ""}
       <div class="detail-meta">${catTags(p.categories)}
@@ -67,6 +75,7 @@ export const prosMode = {
 export async function initContractorPage() {
   const id = +new URLSearchParams(location.search).get("id");
   await loadMe();
+  await loadFavoriteIds();
   onAuthChange(() => render());
   await render();
   hideLoading();
@@ -94,6 +103,15 @@ export async function initContractorPage() {
       import("./reviews.js").then(m => m.renderReviews($("#reviewsSlot"), profile.id));
       $("#reportProBtn")?.addEventListener("click", () =>
         openReportModal({ targetType: "profile", targetId: profile.id, title: profile.name }));
+      for (const b of document.querySelectorAll("[data-set-avail]")) {
+        b.addEventListener("click", () => busy(b, async () => {
+          try {
+            await api.patch("/contractors/me/availability", { available: b.dataset.setAvail === "1" });
+            toast(b.dataset.setAvail === "1" ? t("availability.available") : t("availability.busy"), "success");
+            await render();
+          } catch (err) { toastError(err); }
+        }));
+      }
     }
   }
 }
@@ -106,11 +124,17 @@ function viewHtml(p, own) {
       <div style="flex:1;min-width:200px">
         <h1 class="h1">${esc(p.name)}</h1>
         ${p.headline ? `<p style="margin-bottom:6px">${esc(p.headline)}</p>` : ""}
-        <div style="margin-bottom:10px">${rating(p)}</div>
+        <div style="margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">${rating(p)}${availBadge(p)}</div>
         <div class="chips">${catTags(p.categories)}</div>
+        ${own ? `<div class="avail-toggle" id="availToggle">
+          <button type="button" class="btn btn-sm ${p.is_available ? "btn-primary" : "btn-ghost"}" data-set-avail="1">🟢 ${esc(t("availability.available"))}</button>
+          <button type="button" class="btn btn-sm ${!p.is_available ? "btn-primary" : "btn-ghost"}" data-set-avail="0">⚪ ${esc(t("availability.busy"))}</button>
+          <span class="hint" style="width:100%">${esc(t("availability.hint"))}</span>
+        </div>` : ""}
       </div>
-      <div class="row" style="gap:6px">
-        ${own ? `<span class="tag tag-meta">Tu perfil público</span>` : writeBtn(p, "btn-primary")}
+      <div class="row" style="gap:6px;align-items:center">
+        ${!own ? favBtnHtml("contractor", p.id) : ""}
+        ${own ? `<span class="tag tag-meta">${esc(t("pro.public_profile"))}</span>` : writeBtn(p, "btn-primary")}
         ${!own && me && me.id !== p.id ? `<button class="btn btn-ghost btn-sm" type="button" id="reportProBtn">⚑ Denunciar</button>` : ""}
       </div>
     </div>
@@ -128,7 +152,7 @@ function viewHtml(p, own) {
       </div>
       <div id="miniMap" class="mini-map"></div>
     </div>
-    ${p.photos.length ? `<h2 class="h2">Trabajos realizados</h2><div class="photos">${p.photos.map(src =>
+    ${p.photos.length ? `<h2 class="h2">${esc(t("pro.works_done"))}</h2><div class="photos">${p.photos.map(src =>
       `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="Trabajo de ${esc(p.name)}" loading="lazy"></a>`).join("")}</div>` : ""}
   </div>`;
 }
@@ -144,7 +168,7 @@ function drawMap(p) {
 
 function editHtml(p) {
   const sel = new Set(p?.categories || []);
-  return `<h2 class="h2">${p ? "Editar perfil" : "Crea tu perfil de profesional"}</h2>
+  return `<h2 class="h2">${esc(p ? t("pro.edit_profile") : t("pro.create_profile"))}</h2>
   <form class="panel" id="profileForm" novalidate>
     <div class="fg"><label class="fl" for="eHead">Titular</label><input class="fi" id="eHead" maxlength="120" value="${esc(p?.headline || "")}" placeholder="Ej: Electricista autorizado, boletines y reformas"></div>
     <div class="fg"><label class="fl" for="eBio">Sobre ti</label><textarea class="fi" id="eBio" rows="4" maxlength="3000">${esc(p?.bio || "")}</textarea></div>
@@ -156,7 +180,7 @@ function editHtml(p) {
       <div class="fg"><label class="fl" for="eRate">Precio por hora (€)</label><input class="fi" id="eRate" type="number" min="0" step="1" value="${p?.hourly_rate_cents != null ? p.hourly_rate_cents / 100 : ""}"></div>
     </div>
     <div class="fg"><label class="fl" for="eYears">Años de experiencia</label><input class="fi" id="eYears" type="number" min="0" max="70" value="${p?.years_experience ?? ""}"></div>
-    <div class="mf" style="margin-top:6px"><button class="btn btn-primary" type="submit">Guardar perfil</button></div>
+    <div class="mf" style="margin-top:6px"><button class="btn btn-primary" type="submit">${esc(t("pro.save_profile"))}</button></div>
   </form>
   ${p ? `<h2 class="h2">Fotos de trabajos (${p.photos.length}/8)</h2>
   <div class="panel"><div class="photos" id="photoGrid">${p.photos.map(src => `<div style="position:relative"><img src="${esc(src)}" alt="">

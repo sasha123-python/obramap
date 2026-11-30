@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.schemas.job import clean_text
+from app.schemas.job import JobPhotoOut, clean_text
 
 ReasonKey = Literal["no_payment", "no_show", "bad_work", "abusive", "spam_scam", "other"]
 TargetType = Literal["profile", "chat", "job"]
@@ -94,6 +94,7 @@ class ReportDetail(BaseModel):
     has_chat: bool
     journal: list[JournalItem]
     needs_password: bool
+    job_photos: list[JobPhotoOut] = []
 
 
 class UserRow(BaseModel):
@@ -194,3 +195,37 @@ class DismissIn(BaseModel):
         if len(v) < 5:
             raise ValueError("Explica el motivo (mínimo 5 caracteres)")
         return v
+
+
+class DailyStatPoint(BaseModel):
+    day: str
+    new_clients: int = 0
+    new_contractors: int = 0
+    new_jobs: int = 0
+    new_chats: int = 0
+    new_reports: int = 0
+    new_bans: int = 0
+
+
+class TopCountItem(BaseModel):
+    name: str
+    count: int
+
+
+class StatsTotals(BaseModel):
+    new_clients: int = 0
+    new_contractors: int = 0
+    new_users: int = 0
+    new_jobs: int = 0
+    new_chats: int = 0
+    new_reports: int = 0
+    new_bans: int = 0
+
+
+class PlatformStatsOut(BaseModel):
+    days: int
+    totals: StatsTotals
+    series: list[DailyStatPoint]
+    top_categories: list[TopCountItem]
+    top_districts: list[TopCountItem]
+    last_computed_at: datetime | None = None

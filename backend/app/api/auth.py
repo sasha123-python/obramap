@@ -71,12 +71,12 @@ async def register(data: RegisterIn, request: Request, bg: BackgroundTasks,
                                     "Esta cuenta ha sido suspendida permanentemente y no puede volver a registrarse.")
             if existing.is_active and existing.deleted_at is None:
                 bg.add_task(notifications.register_attempt, existing.email, existing.name,
-                            verified=existing.email_verified)
+                            verified=existing.email_verified, lang=existing.lang)
             return _REG_OK
     user = User(email=data.email, name=data.name, role=Role(data.role),
                 password_hash=await asyncio.to_thread(hash_password, data.password),
                 terms_version=settings.TERMS_VERSION, terms_accepted_at=now,
-                newsletter=data.newsletter)
+                newsletter=data.newsletter, lang=data.lang)
     db.add(user)
     await db.flush()
     await log_consent_from_cookie(db, request, user.id)
@@ -122,7 +122,7 @@ async def verify_email(data: TokenIn, bg: BackgroundTasks, db: AsyncSession = De
         user.email_verified_at = now  # the new address is proven too
     await db.commit()
     if t.purpose == verification.CHANGE:
-        bg.add_task(notifications.email_changed, old, user.name, user.email)
+        bg.add_task(notifications.email_changed, old, user.name, user.email, lang=user.lang)
     return {"purpose": t.purpose, "email": user.email}
 
 
@@ -284,7 +284,7 @@ async def confirm_password_reset(data: ResetConfirmIn, bg: BackgroundTasks, db: 
     await revoke_all(db, user)
     await db.commit()
     await chat.hub.close_user(user.id)
-    bg.add_task(notifications.password_changed, user.email, user.name)
+    bg.add_task(notifications.password_changed, user.email, user.name, lang=user.lang)
     return {"message": "Contraseña actualizada. Ya puedes iniciar sesión."}
 
 

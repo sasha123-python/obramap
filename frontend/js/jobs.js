@@ -2,18 +2,24 @@
 // renders the sidebar list, map markers and the detail panel. Modes: jobs / pros.
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
+import { favBtnHtml, loadFavoriteIds } from "./favorites.js";
+import { t } from "./i18n.js";
 import { createMap } from "./map.js";
 import {
-  $, $$, CATEGORIES, attachAddressAutocomplete, busy, catLabel, categoryOptions, closeModal, debounce, errorState, esc,
-  fmtDate, haversineKm, hideLoading, icon, initFilterScroll, initSheet, revealPill, money, openModal, openReportModal,
-  plural, toCents, toast, toastError,
+  $, $$, CATEGORIES, attachAddressAutocomplete, bindGallery, busy, catLabel, categoryOptions, closeModal,
+  createPhotoPicker, debounce, errorState, esc, fmtDate, haversineKm, hideLoading, icon, initFilterScroll, initSheet,
+  money, openModal, openReportModal, plural, renderGalleryHtml, revealPill, toCents, toast, toastError,
 } from "./ui.js";
 
 // ── Jobs mode ──
 export const jobsMode = {
-  key: "jobs", kind: "job", label: "Obras activas", unit: ["trabajo", "trabajos"],
-  extraOptions: `<option value="">Cualquier presupuesto</option><option value="50000">≥ 500 €</option>
-    <option value="200000">≥ 2.000 €</option><option value="1000000">≥ 10.000 €</option>`,
+  key: "jobs", kind: "job",
+  get label() { return t("index.active_jobs"); },
+  get unit() { return [t("index.job_one"), t("index.job_many")]; },
+  get extraOptions() {
+    return `<option value="">${esc(t("index.any_budget"))}</option><option value="50000">≥ 500 €</option>
+    <option value="200000">≥ 2.000 €</option><option value="1000000">≥ 10.000 €</option>`;
+  },
   items: [],
   async load() { this.items = await api.get("/jobs", { limit: 1000 }); },
   match(j, f) {
@@ -23,32 +29,37 @@ export const jobsMode = {
     return true;
   },
   card(j) {
-    return `<div class="card-top"><div class="card-title">${esc(j.title)}</div><div class="card-price">${money(j.budget_cents)}</div></div>
+    const thumb = j.photos?.[0]
+      ? `<div class="card-thumb-wrap"><img src="${esc(j.photos[0].thumb_url)}" alt="" loading="lazy" decoding="async">${j.photos.length > 1 ? `<span class="card-thumb-cnt">📷 ${j.photos.length}</span>` : ""}</div>`
+      : "";
+    const inner = `<div class="card-top"><div class="card-title">${esc(j.title)}</div><div class="row" style="gap:6px;align-items:center">${favBtnHtml("job", j.id)}<div class="card-price">${money(j.budget_cents)}</div></div></div>
       <div class="card-tags"><span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
       <p class="card-desc">${esc(j.description)}</p>
-      <div class="card-date">Publicado el ${fmtDate(j.created_at)}${j._km != null ? ` · a ${j._km.toFixed(1)} km` : ""}</div>`;
+      <div class="card-date">${esc(t("index.published_on", { date: fmtDate(j.created_at) }))}${j._km != null ? ` · ${esc(t("index.distance_km", { km: j._km.toFixed(1) }))}` : ""}</div>`;
+    return thumb ? `<div class="card-with-thumb">${thumb}<div class="card-body">${inner}</div></div>` : inner;
   },
   detail(j) {
     const u = getUser();
     const owner = u && u.id === j.owner_id, pro = u?.role === "contractor";
     let actions = "";
     if (owner) {
-      actions = `<div class="btn-pair"><a class="btn btn-ghost" href="dashboard.html#job-${j.id}">${icon("mi-panel")} Ver presupuestos en mi panel</a>
-        <a class="btn btn-ghost" href="messages.html?job=${j.id}">${icon("mensajes")} Mensajes</a></div>
-        <button class="btn btn-danger" data-act="delete">🗑 Eliminar obra</button>`;
+      actions = `<div class="btn-pair"><a class="btn btn-ghost" href="dashboard.html#job-${j.id}">${icon("mi-panel")} ${esc(t("index.view_quotes_panel"))}</a>
+        <a class="btn btn-ghost" href="messages.html?job=${j.id}">${icon("mensajes")} ${esc(t("nav.messages"))}</a></div>
+        <button class="btn btn-danger" data-act="delete">${esc(t("index.delete_job"))}</button>`;
     } else if (pro) {
-      actions = `<button class="btn btn-primary" data-act="quote">💶 Enviar presupuesto</button>
-        <button class="btn btn-ghost" data-chat-job="${j.id}">${icon("mensajes")} Mensajes</button>
-        <button class="btn btn-ghost" data-act="contact">📞 Ver contacto del cliente</button>`;
+      actions = `<button class="btn btn-primary" data-act="quote">${esc(t("index.send_quote"))}</button>
+        <button class="btn btn-ghost" data-chat-job="${j.id}">${icon("mensajes")} ${esc(t("nav.messages"))}</button>
+        <button class="btn btn-ghost" data-act="contact">${esc(t("index.view_contact"))}</button>`;
     } else if (!u) {
-      actions = `<button class="btn btn-primary" data-act="login-pro">💶 Accede como profesional para ofertar</button>
-        <button class="btn btn-ghost" data-chat-job="${j.id}" data-job-owner="${j.owner_id}">${icon("mensajes")} Mensajes</button>`;
+      actions = `<button class="btn btn-primary" data-act="login-pro">${esc(t("index.login_pro_quote"))}</button>
+        <button class="btn btn-ghost" data-chat-job="${j.id}" data-job-owner="${j.owner_id}">${icon("mensajes")} ${esc(t("nav.messages"))}</button>`;
     } else {
-      actions = `<p class="muted">Solo los profesionales pueden enviar presupuestos.</p>`;
+      actions = `<p class="muted">${esc(t("index.only_pros_quote"))}</p>`;
     }
     return `<div class="detail-cat">${catLabel(j.category, 20)}</div>
-      <h2 class="detail-title">${esc(j.title)}</h2>
-      <div class="detail-price">${money(j.budget_cents)} ${j.budget_cents != null ? "<small>presupuesto</small>" : ""}</div>
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><h2 class="detail-title" style="flex:1">${esc(j.title)}</h2>${favBtnHtml("job", j.id)}</div>
+      <div class="detail-price">${money(j.budget_cents)} ${j.budget_cents != null ? `<small>${esc(t("index.budget_lbl"))}</small>` : ""}</div>
+      ${renderGalleryHtml(j.photos)}
       <p class="detail-desc">${esc(j.description)}</p>
       <div class="detail-meta">
         ${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}
@@ -57,8 +68,8 @@ export const jobsMode = {
       </div>
       <div id="contactSlot"></div>
       <div class="detail-actions">${actions}
-        ${!owner && u ? `<button class="btn btn-ghost btn-sm" data-act="report">⚑ Denunciar anuncio</button>` : ""}
-        <button class="btn btn-ghost btn-sm" data-act="center">🗺 Centrar en el mapa</button></div>`;
+        ${!owner && u ? `<button class="btn btn-ghost btn-sm" data-act="report">${esc(t("index.report_job"))}</button>` : ""}
+        <button class="btn btn-ghost btn-sm" data-act="center">${esc(t("index.center_map"))}</button></div>`;
   },
   async action(act, j, ctx) {
     if (act === "login-pro") {
@@ -92,7 +103,7 @@ export const jobsMode = {
 // ── Page controller ──
 export async function initIndexPage({ modes = [jobsMode] } = {}) {
   const byKey = Object.fromEntries(modes.map(m => [m.key, m]));
-  const f = { category: "", text: "", radius: 0, near: null, extra: "" };
+  const f = { category: "", text: "", radius: 0, near: null, extra: "", onlyAvailable: false };
   let mode = byKey[new URLSearchParams(location.search).get("mode")] || modes[0];
   let selected = null, cardEls = new Map(), visibleItems = [];
 
@@ -164,6 +175,18 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
     const it = mode.items.find(i => i.id === selected);
     if (!it) return closeDetail();
     $("#detailBody").innerHTML = mode.detail(it);
+    if (mode.kind === "job" && it.photos?.length) {
+      const u = getUser();
+      bindGallery($("#detailBody"), it.photos, {
+        onAdminDelete: u?.is_admin ? async (pid) => {
+          await api.del(`/admin/job-photos/${pid}`);
+          it.photos = it.photos.filter(p => p.id !== pid);
+          toast("Foto eliminada", "success");
+          renderList();
+          renderDetail();
+        } : null,
+      });
+    }
     $("#detail").classList.add("open");
     sheet.set("peek");
   }
@@ -182,6 +205,11 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
     $("#listLabel").textContent = mode.label;
     $("#fExtra").innerHTML = mode.extraOptions;
     f.extra = "";
+    const availWrap = $("#fAvailWrap");
+    if (availWrap) {
+      availWrap.hidden = mode.key !== "pros";
+      if (mode.key !== "pros") { f.onlyAvailable = false; if ($("#fAvail")) $("#fAvail").checked = false; }
+    }
     if (push) history.replaceState(null, "", mode === modes[0] ? location.pathname : `?mode=${mode.key}`);
     if (!mode.loaded) {
       $("#list").innerHTML = `<div class="empty"><div class="spin" style="margin:0 auto 10px"></div></div>`;
@@ -211,6 +239,7 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
   $("#fText").addEventListener("input", debounce((e) => { f.text = e.target.value.trim().toLowerCase(); applyFilters(); }, 200));
   $("#fRadius").addEventListener("change", (e) => { f.radius = +e.target.value || 0; applyFilters(); });
   $("#fExtra").addEventListener("change", (e) => { f.extra = e.target.value; applyFilters(); });
+  $("#fAvail")?.addEventListener("change", (e) => { f.onlyAvailable = e.target.checked; applyFilters(); });
   $("#fNear").addEventListener("click", (e) => {
     const btn = e.currentTarget;
     if (f.near) { f.near = null; btn.classList.remove("active"); return applyFilters(); }
@@ -249,19 +278,27 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
     syncMarkers(); applyFilters(); select(job.id);
   });
 
-  onAuthChange(() => ctx.refreshDetail());
+  onAuthChange((u) => {
+    renderList();
+    ctx.refreshDetail();
+    if (u) import("./tour.js").then(m => m.maybeAutoStartTour("index"));
+  });
   await loadMe();
+  await loadFavoriteIds();
   await setMode(mode.key, { push: false });
   hideLoading();
   if (new URLSearchParams(location.search).has("post")) {
     history.replaceState(null, "", location.pathname);
     document.dispatchEvent(new CustomEvent("obramap:post"));
+  } else {
+    import("./tour.js").then(m => m.maybeAutoStartTour("index"));
   }
 }
 
 // ── Post a job ──
 function setupPostJob(mapCtl, onCreated) {
   $("#pCat").innerHTML = categoryOptions("renovation");
+  const photoPicker = $("#postPhotos") ? createPhotoPicker($("#postPhotos"), { max: 5 }) : null;
   let loc = null, picking = false;
   const hint = $("#pAddrHint");
   const setLoc = (l, how) => {
@@ -305,8 +342,16 @@ function setupPostJob(mapCtl, onCreated) {
           district: loc.district || null, lat: loc.lat, lng: loc.lng,
           contact_phone: $("#pPhone").value.trim() || null,
         });
+        const files = photoPicker ? photoPicker.getFiles() : [];
+        job.photos = [];
+        for (const file of files) {
+          const fd = new FormData();
+          fd.append("file", file);
+          try { job.photos.push(await api.upload(`/jobs/${job.id}/photos`, fd)); }
+          catch (err) { toastError(err); }
+        }
         closeModal("postOverlay");
-        e.target.reset(); setLoc(null);
+        e.target.reset(); setLoc(null); photoPicker?.reset();
         toast("¡Obra publicada!", "success");
         onCreated(job);
       } catch (err) { toastError(err); }

@@ -3,10 +3,13 @@
 import { api } from "./api.js";
 import { accountHtml, bindAccount } from "./account.js";
 import { getUser, loadMe, onAuthChange, openAuth } from "./auth.js";
+import { favBtnHtml, loadFavoriteIds } from "./favorites.js";
+import { t } from "./i18n.js";
 import { acceptQuote, quoteTag, quotesHtml, withdrawQuote } from "./quotes.js";
 import * as reviews from "./reviews.js";
 import {
-  $, STATUS_LABEL, busy, catLabel, count, errorState, esc, fmtDate, hideLoading, icon, money, toast, toastError,
+  $, STATUS_LABEL, busy, catLabel, categoryOptions, closeModal, count, createPhotoPicker, errorState, esc, fmtDate,
+  hideLoading, icon, money, openLightbox, openModal, toCents, toast, toastError,
 } from "./ui.js";
 
 export async function initDashboard() {
@@ -25,17 +28,66 @@ async function render() {
     $("#dashLogin").onclick = () => openAuth("login");
     return;
   }
-  box.innerHTML = `<h1 class="h1">Hola, ${esc(u.name.split(" ")[0])}</h1>
-    <p class="muted">${u.role === "client" ? "Tus obras y presupuestos." : "Tus presupuestos y trabajos."}</p>
+  box.innerHTML = `<h1 class="h1">${esc(t("dash.hello", { name: u.name.split(" ")[0] }))}</h1>
+    <p class="muted">${esc(u.role === "client" ? t("dash.sub_client") : t("dash.sub_pro"))}</p>
     <div id="dashBody"><div class="spin" style="margin:30px auto"></div></div>
+    <section id="favoritos" style="margin-top:28px"><h2 class="h2">★ ${esc(t("fav.title"))}</h2><div id="favSlot"><div class="spin" style="margin:18px auto"></div></div></section>
     <div id="accountSlot">${accountHtml(u)}</div>`;
   bindAccount($("#accountSlot"));
   try {
-    if (u.role === "client") await renderClient();
-    else await renderPro();
+    await loadFavoriteIds();
+    await Promise.all([u.role === "client" ? renderClient() : renderPro(), renderFavorites(u)]);
   } catch (e) { errorState($("#dashBody"), e, render); }
   if (location.hash === "#cuenta") $("#cuenta")?.scrollIntoView({ block: "start" });
+  if (location.hash === "#favoritos") $("#favoritos")?.scrollIntoView({ block: "start" });
 }
+
+async function renderFavorites(u) {
+  const slot = $("#favSlot");
+  if (!slot) return;
+  try {
+    const data = await api.get("/favorites");
+    if (u.role === "client") {
+      const list = data.contractors || [];
+      if (!list.length) {
+        slot.innerHTML = `<div class="panel"><p class="muted">${esc(t("fav.empty"))}</p></div>`;
+        return;
+      }
+      slot.innerHTML = list.map(p => `<div class="list-item">
+        <div class="grow">
+          <div class="row" style="gap:8px;align-items:center">
+            <span class="avail-dot${p.is_available ? " on" : ""}"></span>
+            <a class="card-title" href="contractor.html?id=${p.id}" style="font-size:15px">${esc(p.name)}</a>
+          </div>
+          ${p.headline ? `<div class="muted" style="font-size:12px;margin-top:3px">${esc(p.headline)}</div>` : ""}
+          <div class="row" style="gap:6px;margin-top:6px">${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}
+            <span class="avail-badge${p.is_available ? " on" : ""}">${esc(p.is_available ? t("availability.available") : t("availability.busy"))}</span></div>
+        </div>
+        <div class="actions">${favBtnHtml("contractor", p.id)}<a class="btn btn-ghost btn-sm" href="contractor.html?id=${p.id}">${esc(t("index.view_profile"))}</a></div>
+      </div>`).join("");
+    } else {
+      const list = data.jobs || [];
+      if (!list.length) {
+        slot.innerHTML = `<div class="panel"><p class="muted">${esc(t("fav.empty"))}</p></div>`;
+        return;
+      }
+      slot.innerHTML = list.map(j => `<div class="list-item">
+        ${j.photos?.[0] ? `<img src="${esc(j.photos[0].thumb_url)}" alt="" loading="lazy" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">` : ""}
+        <div class="grow">
+          <div class="row" style="gap:6px"><span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
+          <div class="card-title" style="margin-top:4px">${esc(j.title)}</div>
+          <div class="muted" style="font-size:12px">${fmtDate(j.created_at)}</div>
+        </div>
+        <div class="actions"><div class="card-price">${money(j.budget_cents)}</div>${favBtnHtml("job", j.id)}<a class="btn btn-ghost btn-sm" href="./">🗺</a></div>
+      </div>`).join("");
+    }
+  } catch (e) { errorState(slot, e, () => renderFavorites(u)); }
+}
+
+document.addEventListener("obramap:fav-change", () => {
+  const u = getUser();
+  if (u && $("#favSlot")) renderFavorites(u);
+});
 
 // ── client ──
 async function renderClient() {
@@ -54,6 +106,18 @@ async function renderClient() {
     if (t.closest("[data-accept]")) { if (await acceptQuote(t.closest("[data-accept]"))) render(); return; }
     const act = t.closest("[data-job-act]");
     if (act) busy(act, async () => { if (await clientJobAction(act.dataset.jobAct, +act.dataset.job)) render(); });
+    const ed = t.closest("[data-edit-job]");
+    if (ed) {
+      const j = jobs.find(x => x.id === +ed.dataset.editJob);
+      if (j) openEditJobModal(j, render);
+      return;
+    }
+    const thumb = t.closest("[data-thumb-job]");
+    if (thumb) {
+      const j = jobs.find(x => x.id === +thumb.dataset.thumbJob);
+      if (j?.photos?.length) openLightbox(j.photos, +thumb.dataset.thumbIdx || 0);
+      return;
+    }
     const rev = t.closest("[data-review]");
     if (rev) reviews.openReviewModal(+rev.dataset.review, render);
   };
@@ -94,6 +158,10 @@ function progressHtml(j) {
 }
 
 function jobHtml(j) {
+  const thumbs = j.photos?.length
+    ? `<div class="dash-thumbs">${j.photos.map((p, i) =>
+        `<img src="${esc(p.thumb_url)}" alt="" loading="lazy" data-thumb-job="${j.id}" data-thumb-idx="${i}">`).join("")}</div>`
+    : "";
   return `<div class="panel" id="job-${j.id}" style="margin-bottom:12px">
     <div class="row" style="justify-content:space-between;align-items:flex-start">
       <div style="flex:1;min-width:220px">
@@ -101,14 +169,100 @@ function jobHtml(j) {
           <span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
         <div class="card-title" style="font-size:16px">${esc(j.title)}</div>
         <div class="muted" style="font-size:12px;margin-top:4px">${esc(j.address)} · publicada el ${fmtDate(j.created_at)}</div>
+        ${thumbs}
       </div>
       <div class="job-side"><div class="card-price" style="font-size:16px">${money(j.budget_cents)}</div>
-        <button class="btn btn-ghost btn-sm" data-toggle="${j.id}">💬 Presupuestos${j.quotes_count ? ` (${j.quotes_count})` : ""}</button></div>
+        <div class="row" style="gap:6px;justify-content:flex-end">
+          ${j.status === "open" ? `<button class="btn btn-ghost btn-sm" data-edit-job="${j.id}">✏️ Editar</button>` : ""}
+          <button class="btn btn-ghost btn-sm" data-toggle="${j.id}">💬 Presupuestos${j.quotes_count ? ` (${j.quotes_count})` : ""}</button>
+        </div></div>
     </div>
     ${progressHtml(j)}
     ${j.status === "completed" ? reviews.reviewSlotHtml(j) : ""}
     <div id="quotes-${j.id}" hidden></div>
   </div>`;
+}
+
+function openEditJobModal(job, onSaved) {
+  let ov = $("#editJobOverlay");
+  if (!ov) {
+    document.body.insertAdjacentHTML("beforeend", `
+    <div class="overlay" id="editJobOverlay" role="dialog" aria-modal="true" aria-label="Editar obra">
+      <form class="modal modal-wide" id="editJobForm" novalidate>
+        <div class="modal-title">Editar <span>obra</span></div>
+        <div class="fg"><label class="fl" for="eTitle">Título</label><input class="fi" id="eTitle" maxlength="120" required></div>
+        <div class="fg"><label class="fl" for="eDesc">Descripción</label><textarea class="fi" id="eDesc" rows="3" maxlength="4000" required></textarea></div>
+        <div class="form-row">
+          <div class="fg"><label class="fl" for="eCat">Categoría</label><select class="fi" id="eCat"></select></div>
+          <div class="fg"><label class="fl" for="eBudget">Presupuesto (€)</label><input class="fi" type="number" id="eBudget" min="0" step="1"><div class="hint">Vacío = a convenir</div></div>
+        </div>
+        <div class="fg"><label class="fl" for="ePhone">Teléfono de contacto (opcional)</label><input class="fi" id="ePhone" type="tel" maxlength="30"></div>
+        <div class="fg"><label class="fl">Fotos (máx. 5)</label><div id="editJobPhotos"></div></div>
+        <div class="mf">
+          <button class="btn btn-ghost" type="button" data-close>Cerrar</button>
+          <button class="btn btn-primary" type="submit">Guardar cambios</button>
+        </div>
+      </form>
+    </div>`);
+    ov = $("#editJobOverlay");
+  }
+  $("#eTitle").value = job.title;
+  $("#eDesc").value = job.description;
+  $("#eCat").innerHTML = categoryOptions(job.category);
+  $("#eBudget").value = job.budget_cents != null ? Math.round(job.budget_cents / 100) : "";
+  $("#ePhone").value = job.contact_phone || "";
+
+  let photosChanged = false;
+  createPhotoPicker($("#editJobPhotos"), {
+    max: 5,
+    initial: job.photos || [],
+    onUpload: async (file) => {
+      const fd = new FormData();
+      fd.append("file", file);
+      const ph = await api.upload(`/jobs/${job.id}/photos`, fd);
+      photosChanged = true;
+      toast("Foto añadida", "success");
+      return ph;
+    },
+    onDelete: async (pid) => {
+      await api.del(`/jobs/${job.id}/photos/${pid}`);
+      photosChanged = true;
+      toast("Foto eliminada");
+    },
+    onReorder: async (ids) => {
+      await api.put(`/jobs/${job.id}/photos/order`, { photo_ids: ids });
+      photosChanged = true;
+    },
+  });
+
+  const form = $("#editJobForm");
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    busy(e.submitter, async () => {
+      try {
+        await api.patch(`/jobs/${job.id}`, {
+          title: $("#eTitle").value,
+          description: $("#eDesc").value,
+          category: $("#eCat").value,
+          budget_cents: toCents($("#eBudget").value),
+          contact_phone: $("#ePhone").value.trim() || null,
+        });
+        closeModal("editJobOverlay");
+        toast("Obra actualizada", "success");
+        onSaved();
+      } catch (err) { toastError(err); }
+    });
+  };
+
+  // Refresh dashboard if user modified photos and closed modal without submitting text changes
+  const obs = new MutationObserver(() => {
+    if (!ov.classList.contains("open")) {
+      obs.disconnect();
+      if (photosChanged) onSaved();
+    }
+  });
+  obs.observe(ov, { attributes: true, attributeFilter: ["class"] });
+  openModal("editJobOverlay");
 }
 
 async function toggleQuotes(jobId, job) {

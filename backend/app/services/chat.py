@@ -145,7 +145,7 @@ async def deliver(message_id: int) -> None:
         rcpt, sender = (c.client, c.contractor) if to == c.client_id else (c.contractor, c.client)
         preview = {"photo": "📷 Foto", "quote": "💶 Nueva propuesta"}.get(m.kind.value, m.body)
         # blocking SMTP (retries + pauses) must not freeze the event loop: gunicorn kills a stuck worker
-        await asyncio.to_thread(notifications.new_message, rcpt.email, rcpt.name, sender.name, preview[:200], c.id)
+        await asyncio.to_thread(notifications.new_message, rcpt.email, rcpt.name, sender.name, preview[:200], c.id, rcpt.lang)
 
 
 async def push_read(c: Conversation, reader_id: int, last_read: int) -> None:
@@ -234,7 +234,7 @@ async def run_reminders() -> int:
                      "sigue pendiente. Acéptala o recházala para que sepa a qué atenerse.")
             to_deliver += await _system_to(db, q.job_id, q.contractor_id, text_)
             if q.job.owner.notify_reminders:
-                mails.append((q.job.owner.email, q.job.owner.name, q.job.title, text_))
+                mails.append((q.job.owner.email, q.job.owner.name, q.job.title, text_, q.job.owner.lang))
             sent += 1
         done_jobs = (await db.scalars(select(Job).where(
             Job.status == JobStatus.in_progress, Job.work_done_at.is_not(None),
@@ -248,7 +248,7 @@ async def run_reminders() -> int:
                      "Confírmalo en ObraMap cuando esté todo listo para poder dejar una valoración.")
             to_deliver += await _system_to(db, j.id, await _hired(db, j.id), text_)
             if j.owner.notify_reminders:
-                mails.append((j.owner.email, j.owner.name, j.title, text_))
+                mails.append((j.owner.email, j.owner.name, j.title, text_, j.owner.lang))
             sent += 1
         await db.commit()
     for mid in to_deliver:
@@ -287,10 +287,16 @@ async def purge_old_consents() -> None:
 
 
 async def reminder_loop() -> None:
+    from app.services.stats import run_daily_stats
+    last_stats_day = None
     while True:
         try:
             await run_reminders()
             await purge_old_consents()
+            today = datetime.now(timezone.utc).date()
+            if last_stats_day != today:
+                await run_daily_stats()
+                last_stats_day = today
         except Exception:  # never let the loop die
             log.exception("reminders failed")
         await asyncio.sleep(settings.REMINDER_EVERY_S)

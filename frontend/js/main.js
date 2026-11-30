@@ -1,5 +1,8 @@
 // Page entry point. CSP allows only script files from our origin (no inline <script>), so every page loads
 // this module and <body data-page="…"> picks the controller.
+import { initI18n } from "./i18n.js";
+
+await initI18n();
 const page = document.body.dataset.page;
 
 if (page === "index") {

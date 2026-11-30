@@ -1,5 +1,6 @@
 // Session state, auth modal (injected once on every page), Google popup, topbar actions.
 import { API_BASE, api } from "./api.js";
+import { bindLangSwitcher, getLang, langSwitcherHtml, setLang, t } from "./i18n.js";
 import { $, $$, busy, closeModal, esc, icon, initials, openModal, toast, toastError } from "./ui.js";
 
 let user = null;
@@ -63,14 +64,22 @@ export async function resendVerification() {
 }
 
 export async function loadMe() {
-  try { setUser(await api.get("/auth/session")); } catch { setUser(null); }
+  try {
+    const u = await api.get("/auth/session");
+    let hasLocal = false;
+    try { hasLocal = !!localStorage.getItem("obramap_lang"); } catch { /* ignore */ }
+    if (!hasLocal && u?.lang && u.lang !== getLang()) {
+      await setLang(u.lang, { persistProfile: false, reload: false });
+    }
+    setUser(u);
+  } catch { setUser(null); }
   return user;
 }
 
 export async function logout() {
   await api.post("/auth/logout").catch(() => {});
   setUser(null);
-  toast("Sesión cerrada");
+  toast(t("auth.logged_out"));
 }
 
 /** Resolves with the user once logged in (opens the modal if needed). */
@@ -224,6 +233,7 @@ function ensureModal() {
           name: $("#rName").value, email: $("#rEmail").value,
           password: $("#rPass").value, role: $("#rRole").value,
           accept_terms: $("#rTerms").checked, newsletter: $("#rNews").checked, remember: $("#rRemember").checked,
+          lang: getLang(),
         });
         $("#rPass").value = "";
         toast(`${r.message || "Te hemos enviado un email."} Revisa también la carpeta de spam.`, "success");
@@ -248,19 +258,25 @@ function renderTopbar() {
   const box = $("#topbarActions");
   if (!box) return;
   if (!user) {
-    box.innerHTML = `<button class="btn btn-primary" data-act="login">Acceder</button>
-      <button class="btn btn-ghost" data-act="post" title="Publicar obra">+<span class="lbl"> Publicar obra</span></button>`;
+    box.innerHTML = `${langSwitcherHtml()}
+      <button class="btn btn-primary" data-act="login">${esc(t("nav.login"))}</button>
+      <button class="btn btn-ghost" data-act="post" data-post-btn title="${esc(t("nav.post_job"))}">+<span class="lbl"> ${esc(t("nav.post_job").replace(/^\+\s*/, ""))}</span></button>`;
+    bindLangSwitcher(box);
     return;
   }
   const isPro = user.role === "contractor";
   box.innerHTML = `
-    ${isPro ? `<a class="btn btn-ghost" href="contractor.html?id=${user.id}" title="Mi perfil">${icon("profesionales", 20)}<span class="lbl"> Mi perfil</span></a>`
-            : `<button class="btn btn-ghost" data-act="post" title="Publicar obra">+<span class="lbl"> Publicar obra</span></button>`}
-    <a class="btn btn-ghost" href="dashboard.html" title="Mi panel">${icon("mi-panel", 20)}<span class="lbl"> Mi panel</span></a>
-    ${user.is_admin ? `<a class="btn btn-ghost msg-btn" href="admin.html" title="Admin: denuncias y sanciones">${icon("admin", 20)}<span class="lbl"> Admin</span><span class="count-badge" id="adminBadge" hidden></span></a>` : ""}
-    <a class="btn btn-ghost msg-btn" href="messages.html" title="Mensajes" aria-label="Mensajes">${icon("mensajes", 20)}<span class="lbl"> Mensajes</span><span class="count-badge" id="msgBadge" hidden></span></a>
+    ${isPro ? `<a class="btn btn-ghost" href="contractor.html?id=${user.id}" data-nav-profile title="${esc(t("nav.profile"))}">${icon("profesionales", 20)}<span class="lbl"> ${esc(t("nav.profile"))}</span></a>`
+            : `<button class="btn btn-ghost" data-act="post" data-post-btn title="${esc(t("nav.post_job"))}">+<span class="lbl"> ${esc(t("nav.post_job").replace(/^\+\s*/, ""))}</span></button>`}
+    <a class="btn btn-ghost" href="dashboard.html" data-nav-dashboard title="${esc(t("nav.dashboard"))}">${icon("mi-panel", 20)}<span class="lbl"> ${esc(t("nav.dashboard"))}</span></a>
+    <a class="btn btn-ghost" href="dashboard.html#favoritos" data-nav-favorites title="${esc(t("nav.favorites"))}">★<span class="lbl"> ${esc(t("nav.favorites"))}</span></a>
+    ${user.is_admin ? `<a class="btn btn-ghost msg-btn" href="admin.html" data-nav-admin title="${esc(t("nav.admin"))}">${icon("admin", 20)}<span class="lbl"> ${esc(t("nav.admin"))}</span><span class="count-badge" id="adminBadge" hidden></span></a>` : ""}
+    <a class="btn btn-ghost msg-btn" href="messages.html" data-nav-messages title="${esc(t("nav.messages"))}" aria-label="${esc(t("nav.messages"))}">${icon("mensajes", 20)}<span class="lbl"> ${esc(t("nav.messages"))}</span><span class="count-badge" id="msgBadge" hidden></span></a>
+    ${langSwitcherHtml()}
+    <button class="btn btn-ghost btn-sm" data-act="tour" title="${esc(t("nav.tour_help"))}" aria-label="${esc(t("nav.tour_help"))}">?</button>
     <span class="user-badge" title="${esc(user.email)}"><span class="avatar">${esc(initials(user.name))}</span><span class="uname">${esc(user.name)}</span></span>
-    <button class="btn btn-ghost btn-sm" data-act="logout" title="Cerrar sesión" aria-label="Cerrar sesión">⎋</button>`;
+    <button class="btn btn-ghost btn-sm" data-act="logout" title="${esc(t("nav.logout"))}" aria-label="${esc(t("nav.logout"))}">⎋</button>`;
+  bindLangSwitcher(box);
   if (user.is_admin) refreshAdminBadge();
 }
 
@@ -277,6 +293,14 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   if (a.dataset.act === "login") openAuth("login");
   if (a.dataset.act === "logout") logout();
+  if (a.dataset.act === "tour") {
+    const p = document.body.dataset.page;
+    if (p === "index" || p === "admin") {
+      import("./tour.js").then(m => m.startTour());
+    } else {
+      location.assign("./?tour=1");
+    }
+  }
   if (a.dataset.act === "post") {
     if (!$("#postOverlay")) return void location.assign("./?post=1");
     document.dispatchEvent(new CustomEvent("obramap:post"));

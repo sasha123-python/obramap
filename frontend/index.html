@@ -24,7 +24,7 @@
 <header class="topbar">
   <a class="logo" href="./">Obra<span>Map</span></a>
   <nav class="filters" id="filters" aria-label="Categorías">
-    <button class="filter-btn active" data-cat="">Todos</button>
+    <button class="filter-btn active" data-cat="" data-i18n="nav.all">Todos</button>
   </nav>
   <div class="topbar-actions" id="topbarActions"></div>
 </header>
@@ -34,22 +34,27 @@
     <button class="sheet-handle" aria-label="Mostrar lista"></button>
     <div class="sidebar-head">
       <div class="seg" id="modeSeg" role="tablist">
-        <button class="active" data-mode="jobs" role="tab"><img class="ic" src="/assets/icons/obras.webp" alt="" width="18" height="18">Obras</button>
-        <button data-mode="pros" role="tab"><img class="ic" src="/assets/icons/profesionales.webp" alt="" width="18" height="18">Profesionales</button>
+        <button class="active" data-mode="jobs" role="tab"><img class="ic" src="/assets/icons/obras.webp" alt="" width="18" height="18"><span data-i18n="nav.jobs">Obras</span></button>
+        <button data-mode="pros" role="tab"><img class="ic" src="/assets/icons/profesionales.webp" alt="" width="18" height="18"><span data-i18n="nav.pros">Profesionales</span></button>
       </div>
-      <div class="sidebar-label" id="listLabel">Obras activas</div>
+      <div class="sidebar-label" id="listLabel" data-i18n="index.active_jobs">Obras activas</div>
       <div class="job-count"><span id="countNum">–</span><small id="countUnit"></small></div>
       <div class="side-filters">
-        <input class="fi full" id="fText" type="search" placeholder="Buscar…" aria-label="Buscar">
+        <input class="fi full" id="fText" type="search" placeholder="Buscar…" data-i18n-ph="index.search_ph" aria-label="Buscar">
         <select class="fi" id="fRadius" aria-label="Radio">
-          <option value="">Toda la ciudad</option>
+          <option value="" data-i18n="index.all_city">Toda la ciudad</option>
           <option value="1">≤ 1 km</option>
           <option value="3">≤ 3 km</option>
           <option value="5">≤ 5 km</option>
           <option value="10">≤ 10 km</option>
         </select>
-        <button class="btn btn-ghost btn-sm near-btn" id="fNear" type="button" title="Usar mi ubicación"><img class="ic" src="/assets/icons/cerca-de-mi.webp" alt="" width="18" height="18">Cerca de mí</button>
+        <button class="btn btn-ghost btn-sm near-btn" id="fNear" type="button" title="Usar mi ubicación"><img class="ic" src="/assets/icons/cerca-de-mi.webp" alt="" width="18" height="18"><span data-i18n="index.near_me">Cerca de mí</span></button>
         <select class="fi full" id="fExtra" aria-label="Filtro"></select>
+        <label class="avail-filter full" id="fAvailWrap" hidden>
+          <input type="checkbox" id="fAvail">
+          <span class="avail-dot on"></span>
+          <span data-i18n="availability.only_available">Solo disponibles</span>
+        </label>
       </div>
     </div>
     <div class="jobs-list" id="list" aria-live="polite">
@@ -78,6 +83,7 @@
     </div>
     <div class="fg"><label class="fl" for="pAddr">Dirección</label><input class="fi" id="pAddr" placeholder="Calle, número, Barcelona" required><div class="hint" id="pAddrHint">Escribe y elige una sugerencia, o haz clic en el mapa.</div></div>
     <div class="fg"><label class="fl" for="pPhone">Teléfono de contacto (opcional)</label><input class="fi" id="pPhone" type="tel" maxlength="30" placeholder="+34 600 000 000"><div class="hint">Solo lo verán profesionales registrados.</div></div>
+    <div class="fg"><label class="fl">Fotos (opcional, máx. 5)</label><div id="postPhotos"></div></div>
     <div class="mf">
       <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
       <button class="btn btn-primary" type="submit">Publicar</button>

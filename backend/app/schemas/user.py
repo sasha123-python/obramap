@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 RoleStr = Literal["client", "contractor"]
+LangStr = Literal["es", "en", "ru", "ca"]
 
 
 class _EmailNorm(BaseModel):
@@ -31,6 +32,7 @@ class RegisterIn(_EmailNorm):
     accept_terms: bool = Field(default=False, validate_default=True)  # Términos + Privacidad: required
     newsletter: bool = False    # optional, off by default
     remember: bool = False      # «Recordarme»: 30-day cookie instead of a browser-session one
+    lang: LangStr = "es"
 
     @field_validator("name")
     @classmethod
@@ -58,6 +60,7 @@ class UserUpdate(BaseModel):
     notify_messages: bool | None = None
     notify_reminders: bool | None = None
     newsletter: bool | None = None
+    lang: LangStr | None = None
 
     @field_validator("name")
     @classmethod
@@ -66,7 +69,7 @@ class UserUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _no_null(self):
-        for f in ("name", "role", "notify_messages", "notify_reminders", "newsletter"):
+        for f in ("name", "role", "notify_messages", "notify_reminders", "newsletter", "lang"):
             if f in self.model_fields_set and getattr(self, f) is None:
                 raise ValueError(f"{f} no puede ser null")
         return self
@@ -97,6 +100,7 @@ class UserOut(BaseModel):
     is_admin: bool = False            # shows the «Admin» link; every admin endpoint checks again
     warnings_count: int = 0
     active_warnings: list[WarningBrief] = Field(default_factory=list)
+    lang: LangStr = "es"
 
     @classmethod
     def of(cls, u, warnings: list | None = None) -> "UserOut":
@@ -113,6 +117,7 @@ class UserOut(BaseModel):
             notify_messages=u.notify_messages, notify_reminders=u.notify_reminders, newsletter=u.newsletter,
             email_verified=u.email_verified_at is not None, pending_email=u.pending_email, is_admin=is_admin(u),
             warnings_count=u.warnings_count or 0, active_warnings=items,
+            lang=getattr(u, "lang", None) or "es",
         )
 
 

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.job import CategoryStr, _Loc, clean_text
@@ -44,6 +46,12 @@ class ContractorOut(BaseModel):
     response_rate: int | None = None     # % of client chats answered within 24 h (last 90 days)
     response_hours: float | None = None  # average first-reply time
     distance_km: float | None = None
+    is_available: bool = False
+    available_until: datetime | None = None
+
+
+class AvailabilityIn(BaseModel):
+    available: bool
 
 
 class ContractorMe(ContractorOut):

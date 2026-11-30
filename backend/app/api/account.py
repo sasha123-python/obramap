@@ -197,7 +197,7 @@ async def change_email(data: EmailChangeIn, bg: BackgroundTasks, user: User = De
     await verification.issue(db, bg, user, verification.CHANGE)
     await db.commit()
     if user.email_verified_at is not None:  # an unverified (maybe mistyped) address gets nothing
-        bg.add_task(notifications.email_change_requested, user.email, user.name, data.email)
+        bg.add_task(notifications.email_change_requested, user.email, user.name, data.email, lang=user.lang)
     return UserOut.of(user)
 
 

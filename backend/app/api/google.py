@@ -106,7 +106,7 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
     await log_consent_from_cookie(db, request, user.id)
     await db.commit()
     if is_new:
-        bg.add_task(notifications.welcome, user.email, user.name, user.role.value)
+        bg.add_task(notifications.welcome, user.email, user.name, user.role.value, lang=user.lang)
 
     resp = _popup_result(True, is_new=is_new)
     set_auth_cookie(resp, user, remember)

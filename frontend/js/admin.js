@@ -1,8 +1,9 @@
 // admin.html controller: Denuncias y sanciones (reports queue, user search/filters, read-only chat, warnings 1-3, ban/unban, journal).
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, refreshAdminBadge, requireAuth } from "./auth.js";
+import { t } from "./i18n.js";
 import {
-  $, ICON_SRC, askText, busy, closeModal, debounce, errorState, esc, fmtDate, hideLoading, money, openModal, toast, toastError,
+  $, ICON_SRC, askText, busy, catName, closeModal, debounce, errorState, esc, fmtDate, hideLoading, money, openLightbox, openModal, toast, toastError,
 } from "./ui.js";
 
 const REPORT_FILTERS = [["open", "Abiertas"], ["resolved", "Resueltas"], ["dismissed", "Desestimadas"], ["all", "Todas"]];
@@ -16,12 +17,13 @@ const JOURNAL_ACTION = {
   unban: "Usuario desbaneado",
   dismiss_report: "Denuncia desestimada",
   view_chat: "Consulta del chat",
+  delete_photo: "Foto eliminada",
 };
 
 const st = {
-  tab: "reports", // reports | users
-  rFilter: "open", uFilter: "all", q: "",
-  reports: [], users: [], stats: null,
+  tab: "reports", // reports | users | stats
+  rFilter: "open", uFilter: "all", q: "", statsDays: 30,
+  reports: [], users: [], stats: null, platformStats: null,
   listSeq: 0, detailSeq: 0,
   currentReport: null, currentUser: null,
   modal: null, // { action: "warn"|"ban"|"unban", userId, userName, reportId, defaultReason, needsPassword }
@@ -37,6 +39,7 @@ export async function initAdminPage() {
   await loadMe();
   await boot();
   hideLoading();
+  if (getUser()?.is_admin) import("./tour.js").then(m => m.maybeAutoStartTour("admin"));
   onAuthChange((u) => (u ? location.reload() : gate("login")));
   window.addEventListener("hashchange", (e) => {
     st.pushed = /^#[ru]-\d+$/.test(location.hash) && !new URL(e.oldURL).hash;
@@ -74,18 +77,20 @@ function gate(kind) {
 
 function renderShell() {
   $("#content").innerHTML = `
-    <h1 class="h1">Denuncias y sanciones</h1>
-    <p class="muted">Moderación de denuncias, advertencias (3 = baneo automático) y usuarios.</p>
+    <h1 class="h1">${esc(t("admin.title"))}</h1>
+    <p class="muted">${esc(t("admin.subtitle"))}</p>
     <div class="adm-stats" id="admStats">${statsHtml(null)}</div>
     <div class="tabs adm-tabs" role="tablist">
-      <button class="tab active" type="button" data-tab="reports" role="tab">Denuncias <span class="count-badge" id="admTabBadge" hidden></span></button>
-      <button class="tab" type="button" data-tab="users" role="tab">Usuarios</button>
+      <button class="tab active" type="button" data-tab="reports" role="tab">${esc(t("admin.tab_reports"))} <span class="count-badge" id="admTabBadge" hidden></span></button>
+      <button class="tab" type="button" data-tab="users" role="tab">${esc(t("admin.tab_users"))}</button>
+      <button class="tab" type="button" data-tab="stats" role="tab">${esc(t("admin.tab_stats"))}</button>
     </div>
-    <div class="adm-toolbar">
+    <div class="adm-toolbar" id="admToolbar">
       <div class="adm-filters" id="admFilters" role="group" aria-label="Filtros"></div>
       <input class="fi adm-search" type="search" id="admSearch" placeholder="Buscar por nombre, email o motivo"
              aria-label="Buscar" maxlength="100" autocomplete="off">
     </div>
+    <section class="adm-stats-pane" id="admStatsPane" hidden></section>
     <div class="adm-layout" id="admLayout">
       <section class="adm-list" id="admList" aria-live="polite">${SPINNER}</section>
       <section class="adm-detail" id="admDetail" hidden aria-label="Detalle">
@@ -97,7 +102,7 @@ function renderShell() {
       </section>
     </div>
     <details class="panel adm-journal" id="admJournal">
-      <summary>Registro de acciones</summary>
+      <summary>${esc(t("admin.journal"))}</summary>
       <div id="admJournalBody">${SPINNER}</div>
     </details>`;
 
@@ -110,10 +115,19 @@ function renderShell() {
     st.q = "";
     $("#admSearch").value = "";
     $("#admSearch").placeholder = st.tab === "reports" ? "Buscar denuncia, persona, email o motivo" : "Buscar usuario por nombre o email";
-    for (const t of document.querySelectorAll(".adm-tabs [data-tab]")) t.classList.toggle("active", t.dataset.tab === st.tab);
-    renderFilterPills();
-    closeDetail();
-    loadList();
+    for (const tabEl of document.querySelectorAll(".adm-tabs [data-tab]")) tabEl.classList.toggle("active", tabEl.dataset.tab === st.tab);
+    const isStats = st.tab === "stats";
+    $("#admToolbar").hidden = isStats;
+    $("#admLayout").hidden = isStats;
+    $("#admStatsPane").hidden = !isStats;
+    if (isStats) {
+      closeDetail();
+      loadPlatformStats();
+    } else {
+      renderFilterPills();
+      closeDetail();
+      loadList();
+    }
   });
 
   $("#admFilters").addEventListener("click", (e) => {
@@ -149,9 +163,128 @@ function renderFilterPills() {
 function statsHtml(s) {
   const v = (x) => (s ? x : "—");
   return `
-    <div class="adm-stat"><div class="adm-stat-n accent">${v(s?.open_reports)}</div><div class="adm-stat-l">Denuncias abiertas</div></div>
-    <div class="adm-stat"><div class="adm-stat-n">${v(s?.warned_users)}</div><div class="adm-stat-l">Con advertencias</div></div>
-    <div class="adm-stat"><div class="adm-stat-n" style="color:var(--red)">${v(s?.banned_users)}</div><div class="adm-stat-l">Baneados</div></div>`;
+    <div class="adm-stat"><div class="adm-stat-n accent">${v(s?.open_reports)}</div><div class="adm-stat-l">${esc(t("admin.open_reports"))}</div></div>
+    <div class="adm-stat"><div class="adm-stat-n">${v(s?.warned_users)}</div><div class="adm-stat-l">${esc(t("admin.warned_users"))}</div></div>
+    <div class="adm-stat"><div class="adm-stat-n" style="color:var(--red)">${v(s?.banned_users)}</div><div class="adm-stat-l">${esc(t("admin.banned_users"))}</div></div>`;
+}
+
+async function loadPlatformStats() {
+  const pane = $("#admStatsPane");
+  if (!pane) return;
+  pane.innerHTML = SPINNER;
+  try {
+    const data = await api.get("/admin/stats", { days: st.statsDays });
+    st.platformStats = data;
+    renderPlatformStats(data);
+  } catch (e) {
+    if (e.status === 401) return gate("login");
+    if (e.status === 403) return gate("forbidden");
+    errorState(pane, e, loadPlatformStats);
+  }
+}
+
+function svgLineChart(series, lines) {
+  const W = 520, H = 165, padL = 28, padR = 10, padT = 12, padB = 24;
+  const cw = W - padL - padR, ch = H - padT - padB;
+  const maxVal = Math.max(1, ...series.flatMap(pt => lines.map(l => pt[l.key] || 0)));
+  const n = Math.max(1, series.length - 1);
+  const x = (i) => padL + (series.length === 1 ? cw / 2 : (i / n) * cw);
+  const y = (v) => padT + ch - (v / maxVal) * ch;
+
+  const grid = [0, 0.5, 1].map(f => {
+    const gy = padT + ch * (1 - f);
+    const lbl = Math.round(maxVal * f);
+    return `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="#2e2e2e" stroke-dasharray="3,3"/>
+      <text x="${padL - 5}" y="${(gy + 3).toFixed(1)}" text-anchor="end" fill="#888" font-size="10">${lbl}</text>`;
+  }).join("");
+
+  const paths = lines.map(l => {
+    const pts = series.map((pt, i) => `${x(i).toFixed(1)},${y(pt[l.key] || 0).toFixed(1)}`).join(" ");
+    const dots = series.length <= 31 ? series.map((pt, i) =>
+      `<circle cx="${x(i).toFixed(1)}" cy="${y(pt[l.key] || 0).toFixed(1)}" r="2.5" fill="${l.color}"><title>${pt.day}: ${pt[l.key] || 0}</title></circle>`
+    ).join("") : "";
+    return `<polyline fill="none" stroke="${l.color}" stroke-width="2" stroke-linejoin="round" points="${pts}"/>${dots}`;
+  }).join("");
+
+  const firstLbl = series[0]?.day?.slice(5) || "";
+  const midLbl = series[Math.floor(series.length / 2)]?.day?.slice(5) || "";
+  const lastLbl = series[series.length - 1]?.day?.slice(5) || "";
+  const xLbls = `<text x="${padL}" y="${H - 4}" fill="#888" font-size="10">${esc(firstLbl)}</text>
+    <text x="${(padL + cw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" fill="#888" font-size="10">${esc(midLbl)}</text>
+    <text x="${W - padR}" y="${H - 4}" text-anchor="end" fill="#888" font-size="10">${esc(lastLbl)}</text>`;
+
+  return `<svg class="adm-chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${paths}${xLbls}</svg>
+    <div class="adm-legend">${lines.map(l => `<span><i style="background:${l.color}"></i>${esc(l.label)}</span>`).join("")}</div>`;
+}
+
+function barsHtml(items, labelFn = (x) => x) {
+  if (!items?.length) return `<p class="muted">—</p>`;
+  const max = Math.max(1, ...items.map(i => i.count));
+  return `<div class="adm-bars">${items.map(i => `
+    <div class="adm-bar-row">
+      <span class="adm-bar-name" title="${esc(labelFn(i.name))}">${esc(labelFn(i.name))}</span>
+      <div class="adm-bar-track"><div class="adm-bar-fill" style="width:${Math.round((i.count / max) * 100)}%"></div></div>
+      <span class="adm-bar-val">${i.count}</span>
+    </div>`).join("")}</div>`;
+}
+
+function renderPlatformStats(d) {
+  const pane = $("#admStatsPane");
+  if (!pane) return;
+  const tot = d.totals;
+  pane.innerHTML = `
+    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+      <div class="adm-filters" id="admStatsRange">
+        ${[7, 30, 90].map(n => `<button type="button" class="filter-btn${d.days === n ? " active" : ""}" data-days="${n}">${esc(t(`admin.days_${n}`))}</button>`).join("")}
+      </div>
+      <span class="hint">${d.last_computed_at ? `Actualizado: ${dt(d.last_computed_at)}` : "Pendiente de cálculo diario (worker)"}</span>
+    </div>
+    <div class="adm-kpi-grid">
+      <div class="adm-kpi"><div class="adm-kpi-n">${tot.new_users}</div><div class="adm-kpi-l">${esc(t("admin.new_users"))}</div>
+        <div class="adm-kpi-sub">${esc(t("admin.clients"))}: ${tot.new_clients} · ${esc(t("admin.contractors"))}: ${tot.new_contractors}</div></div>
+      <div class="adm-kpi"><div class="adm-kpi-n">${tot.new_jobs}</div><div class="adm-kpi-l">${esc(t("admin.new_jobs"))}</div></div>
+      <div class="adm-kpi"><div class="adm-kpi-n">${tot.new_chats}</div><div class="adm-kpi-l">${esc(t("admin.new_chats"))}</div></div>
+      <div class="adm-kpi"><div class="adm-kpi-n">${tot.new_reports}</div><div class="adm-kpi-l">${esc(t("admin.new_reports"))}</div></div>
+      <div class="adm-kpi"><div class="adm-kpi-n" style="color:var(--red)">${tot.new_bans}</div><div class="adm-kpi-l">${esc(t("admin.new_bans"))}</div></div>
+    </div>
+    <div class="adm-charts">
+      <div class="adm-chart-card">
+        <h3>${esc(t("admin.new_users"))}</h3>
+        ${svgLineChart(d.series, [
+          { key: "new_clients", label: t("admin.clients"), color: "#f5a623" },
+          { key: "new_contractors", label: t("admin.contractors"), color: "#22c55e" },
+        ])}
+      </div>
+      <div class="adm-chart-card">
+        <h3>${esc(t("admin.new_jobs"))} / ${esc(t("admin.new_chats"))}</h3>
+        ${svgLineChart(d.series, [
+          { key: "new_jobs", label: t("admin.new_jobs"), color: "#f5a623" },
+          { key: "new_chats", label: t("admin.new_chats"), color: "#38bdf8" },
+        ])}
+      </div>
+      <div class="adm-chart-card">
+        <h3>${esc(t("admin.new_reports"))} / ${esc(t("admin.new_bans"))}</h3>
+        ${svgLineChart(d.series, [
+          { key: "new_reports", label: t("admin.new_reports"), color: "#f97316" },
+          { key: "new_bans", label: t("admin.new_bans"), color: "#e8380e" },
+        ])}
+      </div>
+      <div class="adm-chart-card">
+        <h3>${esc(t("admin.top_categories"))}</h3>
+        ${barsHtml(d.top_categories, catName)}
+      </div>
+      <div class="adm-chart-card">
+        <h3>${esc(t("admin.top_districts"))}</h3>
+        ${barsHtml(d.top_districts)}
+      </div>
+    </div>`;
+
+  $("#admStatsRange")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-days]");
+    if (!b || +b.dataset.days === st.statsDays) return;
+    st.statsDays = +b.dataset.days;
+    loadPlatformStats();
+  });
 }
 
 // ── list ──
@@ -375,6 +508,11 @@ function renderReportDetail(d) {
       <div class="adm-reason"><span class="fl">Descripción de la denuncia</span><p>${esc(r.comment)}</p></div>
       ${u.banned_at ? `<div class="adm-note bad">Usuario baneado el ${dt(u.banned_at)}: ${esc(u.ban_reason || "")}</div>` : ""}
     </section>
+    ${d.job_photos?.length ? section(`Fotos del anuncio (${d.job_photos.length})`, `<div class="photo-grid">${d.job_photos.map((p, i) => `
+      <div class="photo-item" data-adm-photo-idx="${i}">
+        <img src="${esc(p.thumb_url)}" alt="" loading="lazy">
+        <button class="photo-item-del" type="button" data-del-photo="${p.id}" aria-label="Eliminar foto">✕</button>
+      </div>`).join("")}</div>`) : ""}
     ${d.has_chat ? section("Chat entre las partes", `<div id="admChat"><button class="btn btn-ghost adm-big" type="button" data-act="chat">
       💬 Ver chat (queda registrado)</button><p class="hint">Solo lectura. Cada consulta se apunta en el registro de acciones.</p></div>`) : ""}
     ${section(`Advertencias de ${esc(u.name)} (${u.warnings_count}/3 activas)`, warningsHtml(d.warnings || []))}
@@ -416,6 +554,27 @@ function journalHtml(items) {
 
 // ── detail click handlers ──
 async function onDetailClick(e) {
+  const delPh = e.target.closest("[data-del-photo]");
+  if (delPh) {
+    if (!confirm("¿Eliminar esta foto del anuncio?")) return;
+    return busy(delPh, async () => {
+      try {
+        await api.del(`/admin/job-photos/${+delPh.dataset.delPhoto}`);
+        toast("Foto eliminada", "success");
+        if (st.currentReport) await openReportDetail(st.currentReport.row.id);
+      } catch (err) { toastError(err); }
+    });
+  }
+  const phItem = e.target.closest("[data-adm-photo-idx]");
+  if (phItem && st.currentReport?.job_photos?.length) {
+    return openLightbox(st.currentReport.job_photos, +phItem.dataset.admPhotoIdx, {
+      onAdminDelete: async (pid) => {
+        await api.del(`/admin/job-photos/${pid}`);
+        toast("Foto eliminada", "success");
+        await openReportDetail(st.currentReport.row.id);
+      },
+    });
+  }
   const chatBtn = e.target.closest("[data-act='chat']");
   if (chatBtn) return loadChat(chatBtn);
 

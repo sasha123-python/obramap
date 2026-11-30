@@ -1,5 +1,7 @@
+from datetime import datetime
+
 from geoalchemy2 import Geography
-from sqlalchemy import ARRAY, JSON, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import ARRAY, JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, TimestampMixin
@@ -23,5 +25,6 @@ class ContractorProfile(TimestampMixin, Base):
     rating_count: Mapped[int] = mapped_column(Integer, default=0)
     jobs_completed: Mapped[int] = mapped_column(Integer, default=0)
     auto_reply: Mapped[str | None] = mapped_column(Text)  # sent once when a client writes first
+    available_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # auto-resets after 7 days
 
     user = relationship("User", lazy="joined")

@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 backend/uploads/
 backend/chat_uploads/
+backend/job_uploads/

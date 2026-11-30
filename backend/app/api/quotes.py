@@ -70,7 +70,7 @@ async def create_quote(job_id: int, data: QuoteIn, bg: BackgroundTasks,
     q = await db.get(Quote, q.id, populate_existing=True)  # load job/owner eagerly (no lazy IO)
     if q.job.owner.notify_messages:
         bg.add_task(notifications.new_quote, q.job.owner.email, q.job.owner.name, q.job.title,
-                    user.name, q.price_cents, q.job_id)
+                    user.name, q.price_cents, q.job_id, lang=q.job.owner.lang)
     return quote_out(q, prof)
 
 
@@ -122,9 +122,9 @@ async def accept_quote(quote_id: int, bg: BackgroundTasks, user: User = Depends(
                                text="El cliente ha elegido otro presupuesto para esta obra.")
     await db.commit()
 
-    bg.add_task(notifications.quote_accepted, q.contractor.email, q.contractor.name, job.title, q.price_cents)
+    bg.add_task(notifications.quote_accepted, q.contractor.email, q.contractor.name, job.title, q.price_cents, lang=q.contractor.lang)
     for lq in losers:
-        bg.add_task(notifications.quote_rejected, lq.contractor.email, lq.contractor.name, job.title)
+        bg.add_task(notifications.quote_rejected, lq.contractor.email, lq.contractor.name, job.title, lang=lq.contractor.lang)
     await db.refresh(q)
     return quote_out(q, await db.get(ContractorProfile, q.contractor_id))
 
@@ -145,7 +145,7 @@ async def reject_quote(quote_id: int, bg: BackgroundTasks, user: User = Depends(
     await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id,
                            text=f"✖ {user.name} ha rechazado el presupuesto de {eur(q.price_cents)}.")
     await db.commit()
-    bg.add_task(notifications.quote_rejected, q.contractor.email, q.contractor.name, job.title)
+    bg.add_task(notifications.quote_rejected, q.contractor.email, q.contractor.name, job.title, lang=q.contractor.lang)
     await db.refresh(q)
     return quote_out(q, await db.get(ContractorProfile, q.contractor_id))
 
