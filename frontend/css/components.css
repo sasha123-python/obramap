@@ -826,3 +826,16 @@ body :is(.job-count #countNum, .detail-price, .quote-price, .adm-stat-n) { font-
   border: 2px solid #0f0f0f; background: #666;
 }
 .pin-dot.on { background: var(--green); }
+
+/* ── Favorites star button ── */
+.fav-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface2); color: var(--dim); font-size: 16px; line-height: 1;
+  cursor: pointer; transition: color .15s, border-color .15s, transform .15s, background .15s;
+}
+.fav-btn:hover { border-color: var(--accent); color: var(--accent); }
+.fav-btn.active { color: var(--accent); border-color: var(--accent); background: rgba(245,166,35,.14); }
+.fav-btn.fav-pop { animation: favPop .28s cubic-bezier(.34,1.56,.64,1); }
+@keyframes favPop { 0% { transform: scale(1); } 45% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .fav-btn.fav-pop { animation: none; } }

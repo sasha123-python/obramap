@@ -23,7 +23,7 @@ from app.services import chat
 # static icons (frontend/assets/icons): neither Windows nor the slim Docker image always know .webp
 mimetypes.add_type("image/webp", ".webp")
 
-from app.api import (account, admin, auth, chat_tools, contractors, conversations, google, jobs, quotes,
+from app.api import (account, admin, auth, chat_tools, contractors, conversations, favorites, google, jobs, quotes,
                      reports, reviews)
 
 
@@ -157,7 +157,7 @@ async def public_config():
 
 for r in (auth.router, account.router, google.router, jobs.router, jobs.geo_router, contractors.router, quotes.router,
           reviews.router, conversations.router, conversations.ws_router, chat_tools.router, reports.router,
-          admin.router):
+          favorites.router, admin.router):
     api.include_router(r)
 app.include_router(api)
 

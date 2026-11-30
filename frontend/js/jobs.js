@@ -2,6 +2,7 @@
 // renders the sidebar list, map markers and the detail panel. Modes: jobs / pros.
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
+import { favBtnHtml, loadFavoriteIds } from "./favorites.js";
 import { t } from "./i18n.js";
 import { createMap } from "./map.js";
 import {
@@ -31,7 +32,7 @@ export const jobsMode = {
     const thumb = j.photos?.[0]
       ? `<div class="card-thumb-wrap"><img src="${esc(j.photos[0].thumb_url)}" alt="" loading="lazy" decoding="async">${j.photos.length > 1 ? `<span class="card-thumb-cnt">📷 ${j.photos.length}</span>` : ""}</div>`
       : "";
-    const inner = `<div class="card-top"><div class="card-title">${esc(j.title)}</div><div class="card-price">${money(j.budget_cents)}</div></div>
+    const inner = `<div class="card-top"><div class="card-title">${esc(j.title)}</div><div class="row" style="gap:6px;align-items:center">${favBtnHtml("job", j.id)}<div class="card-price">${money(j.budget_cents)}</div></div></div>
       <div class="card-tags"><span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
       <p class="card-desc">${esc(j.description)}</p>
       <div class="card-date">${esc(t("index.published_on", { date: fmtDate(j.created_at) }))}${j._km != null ? ` · ${esc(t("index.distance_km", { km: j._km.toFixed(1) }))}` : ""}</div>`;
@@ -56,7 +57,7 @@ export const jobsMode = {
       actions = `<p class="muted">${esc(t("index.only_pros_quote"))}</p>`;
     }
     return `<div class="detail-cat">${catLabel(j.category, 20)}</div>
-      <h2 class="detail-title">${esc(j.title)}</h2>
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><h2 class="detail-title" style="flex:1">${esc(j.title)}</h2>${favBtnHtml("job", j.id)}</div>
       <div class="detail-price">${money(j.budget_cents)} ${j.budget_cents != null ? `<small>${esc(t("index.budget_lbl"))}</small>` : ""}</div>
       ${renderGalleryHtml(j.photos)}
       <p class="detail-desc">${esc(j.description)}</p>
@@ -277,8 +278,9 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
     syncMarkers(); applyFilters(); select(job.id);
   });
 
-  onAuthChange(() => ctx.refreshDetail());
+  onAuthChange(() => { renderList(); ctx.refreshDetail(); });
   await loadMe();
+  await loadFavoriteIds();
   await setMode(mode.key, { push: false });
   hideLoading();
   if (new URLSearchParams(location.search).has("post")) {

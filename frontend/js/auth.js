@@ -267,6 +267,7 @@ function renderTopbar() {
     ${isPro ? `<a class="btn btn-ghost" href="contractor.html?id=${user.id}" data-nav-profile title="${esc(t("nav.profile"))}">${icon("profesionales", 20)}<span class="lbl"> ${esc(t("nav.profile"))}</span></a>`
             : `<button class="btn btn-ghost" data-act="post" data-post-btn title="${esc(t("nav.post_job"))}">+<span class="lbl"> ${esc(t("nav.post_job").replace(/^\+\s*/, ""))}</span></button>`}
     <a class="btn btn-ghost" href="dashboard.html" data-nav-dashboard title="${esc(t("nav.dashboard"))}">${icon("mi-panel", 20)}<span class="lbl"> ${esc(t("nav.dashboard"))}</span></a>
+    <a class="btn btn-ghost" href="dashboard.html#favoritos" data-nav-favorites title="${esc(t("nav.favorites"))}">★<span class="lbl"> ${esc(t("nav.favorites"))}</span></a>
     ${user.is_admin ? `<a class="btn btn-ghost msg-btn" href="admin.html" data-nav-admin title="${esc(t("nav.admin"))}">${icon("admin", 20)}<span class="lbl"> ${esc(t("nav.admin"))}</span><span class="count-badge" id="adminBadge" hidden></span></a>` : ""}
     <a class="btn btn-ghost msg-btn" href="messages.html" data-nav-messages title="${esc(t("nav.messages"))}" aria-label="${esc(t("nav.messages"))}">${icon("mensajes", 20)}<span class="lbl"> ${esc(t("nav.messages"))}</span><span class="count-badge" id="msgBadge" hidden></span></a>
     ${langSwitcherHtml()}

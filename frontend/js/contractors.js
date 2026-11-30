@@ -2,6 +2,7 @@
 /* global L */
 import { api, ApiError } from "./api.js";
 import { getUser, loadMe, onAuthChange } from "./auth.js";
+import { favBtnHtml, loadFavoriteIds } from "./favorites.js";
 import { t } from "./i18n.js";
 import { addTiles } from "./map.js";
 import {
@@ -47,7 +48,7 @@ export const prosMode = {
   card(p) {
     return `<div class="pro-card"><span class="avatar">${esc(initials(p.name))}</span><div class="body">
       <div class="card-top"><div class="card-title"><span class="avail-dot${p.is_available ? " on" : ""}" title="${esc(p.is_available ? t("availability.available") : t("availability.busy"))}" style="margin-right:6px"></span>${esc(p.name)}</div>
-        <div class="card-price">${p.hourly_rate_cents != null ? `${money(p.hourly_rate_cents)}/h` : ""}</div></div>
+        <div class="row" style="gap:6px;align-items:center">${favBtnHtml("contractor", p.id)}<div class="card-price">${p.hourly_rate_cents != null ? `${money(p.hourly_rate_cents)}/h` : ""}</div></div></div>
       <div style="font-size:12px;margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">${rating(p)}${availBadge(p)}</div>
       <div class="card-tags">${fast(p)}${catTags(p.categories.slice(0, 3))}${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}</div>
       ${p.headline ? `<p class="card-desc">${esc(p.headline)}</p>` : ""}
@@ -56,7 +57,7 @@ export const prosMode = {
   },
   detail(p) {
     return `<div class="detail-cat">${icon("profesionales", 20)}<span>${esc(t("index.pro_one"))}</span></div>
-      <h2 class="detail-title">${esc(p.name)}</h2>
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><h2 class="detail-title" style="flex:1">${esc(p.name)}</h2>${favBtnHtml("contractor", p.id)}</div>
       <div style="margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">${rating(p)}${availBadge(p)}</div>
       ${p.headline ? `<p class="detail-desc" style="margin-bottom:10px;color:var(--text)">${esc(p.headline)}</p>` : ""}
       ${p.bio ? `<p class="detail-desc">${esc(p.bio.slice(0, 280))}${p.bio.length > 280 ? "…" : ""}</p>` : ""}
@@ -74,6 +75,7 @@ export const prosMode = {
 export async function initContractorPage() {
   const id = +new URLSearchParams(location.search).get("id");
   await loadMe();
+  await loadFavoriteIds();
   onAuthChange(() => render());
   await render();
   hideLoading();
@@ -130,7 +132,8 @@ function viewHtml(p, own) {
           <span class="hint" style="width:100%">${esc(t("availability.hint"))}</span>
         </div>` : ""}
       </div>
-      <div class="row" style="gap:6px">
+      <div class="row" style="gap:6px;align-items:center">
+        ${!own ? favBtnHtml("contractor", p.id) : ""}
         ${own ? `<span class="tag tag-meta">Tu perfil público</span>` : writeBtn(p, "btn-primary")}
         ${!own && me && me.id !== p.id ? `<button class="btn btn-ghost btn-sm" type="button" id="reportProBtn">⚑ Denunciar</button>` : ""}
       </div>

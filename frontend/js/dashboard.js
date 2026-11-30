@@ -3,6 +3,8 @@
 import { api } from "./api.js";
 import { accountHtml, bindAccount } from "./account.js";
 import { getUser, loadMe, onAuthChange, openAuth } from "./auth.js";
+import { favBtnHtml, loadFavoriteIds } from "./favorites.js";
+import { t } from "./i18n.js";
 import { acceptQuote, quoteTag, quotesHtml, withdrawQuote } from "./quotes.js";
 import * as reviews from "./reviews.js";
 import {
@@ -26,17 +28,66 @@ async function render() {
     $("#dashLogin").onclick = () => openAuth("login");
     return;
   }
-  box.innerHTML = `<h1 class="h1">Hola, ${esc(u.name.split(" ")[0])}</h1>
-    <p class="muted">${u.role === "client" ? "Tus obras y presupuestos." : "Tus presupuestos y trabajos."}</p>
+  box.innerHTML = `<h1 class="h1">${esc(t("dash.hello", { name: u.name.split(" ")[0] }))}</h1>
+    <p class="muted">${esc(u.role === "client" ? t("dash.sub_client") : t("dash.sub_pro"))}</p>
     <div id="dashBody"><div class="spin" style="margin:30px auto"></div></div>
+    <section id="favoritos" style="margin-top:28px"><h2 class="h2">★ ${esc(t("fav.title"))}</h2><div id="favSlot"><div class="spin" style="margin:18px auto"></div></div></section>
     <div id="accountSlot">${accountHtml(u)}</div>`;
   bindAccount($("#accountSlot"));
   try {
-    if (u.role === "client") await renderClient();
-    else await renderPro();
+    await loadFavoriteIds();
+    await Promise.all([u.role === "client" ? renderClient() : renderPro(), renderFavorites(u)]);
   } catch (e) { errorState($("#dashBody"), e, render); }
   if (location.hash === "#cuenta") $("#cuenta")?.scrollIntoView({ block: "start" });
+  if (location.hash === "#favoritos") $("#favoritos")?.scrollIntoView({ block: "start" });
 }
+
+async function renderFavorites(u) {
+  const slot = $("#favSlot");
+  if (!slot) return;
+  try {
+    const data = await api.get("/favorites");
+    if (u.role === "client") {
+      const list = data.contractors || [];
+      if (!list.length) {
+        slot.innerHTML = `<div class="panel"><p class="muted">${esc(t("fav.empty"))}</p></div>`;
+        return;
+      }
+      slot.innerHTML = list.map(p => `<div class="list-item">
+        <div class="grow">
+          <div class="row" style="gap:8px;align-items:center">
+            <span class="avail-dot${p.is_available ? " on" : ""}"></span>
+            <a class="card-title" href="contractor.html?id=${p.id}" style="font-size:15px">${esc(p.name)}</a>
+          </div>
+          ${p.headline ? `<div class="muted" style="font-size:12px;margin-top:3px">${esc(p.headline)}</div>` : ""}
+          <div class="row" style="gap:6px;margin-top:6px">${p.district ? `<span class="tag tag-dist">📍 ${esc(p.district)}</span>` : ""}
+            <span class="avail-badge${p.is_available ? " on" : ""}">${esc(p.is_available ? t("availability.available") : t("availability.busy"))}</span></div>
+        </div>
+        <div class="actions">${favBtnHtml("contractor", p.id)}<a class="btn btn-ghost btn-sm" href="contractor.html?id=${p.id}">${esc(t("index.view_profile"))}</a></div>
+      </div>`).join("");
+    } else {
+      const list = data.jobs || [];
+      if (!list.length) {
+        slot.innerHTML = `<div class="panel"><p class="muted">${esc(t("fav.empty"))}</p></div>`;
+        return;
+      }
+      slot.innerHTML = list.map(j => `<div class="list-item">
+        ${j.photos?.[0] ? `<img src="${esc(j.photos[0].thumb_url)}" alt="" loading="lazy" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">` : ""}
+        <div class="grow">
+          <div class="row" style="gap:6px"><span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
+          <div class="card-title" style="margin-top:4px">${esc(j.title)}</div>
+          <div class="muted" style="font-size:12px">${fmtDate(j.created_at)}</div>
+        </div>
+        <div class="actions"><div class="card-price">${money(j.budget_cents)}</div>${favBtnHtml("job", j.id)}<a class="btn btn-ghost btn-sm" href="./">🗺</a></div>
+      </div>`).join("");
+    }
+  } catch (e) { errorState(slot, e, () => renderFavorites(u)); }
+}
+
+document.addEventListener("obramap:fav-change", () => {
+  const u = getUser();
+  if (u && $("#favSlot")) renderFavorites(u);
+});
 
 // ── client ──
 async function renderClient() {
