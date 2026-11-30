@@ -39,6 +39,7 @@ export async function initAdminPage() {
   await loadMe();
   await boot();
   hideLoading();
+  if (getUser()?.is_admin) import("./tour.js").then(m => m.maybeAutoStartTour("admin"));
   onAuthChange((u) => (u ? location.reload() : gate("login")));
   window.addEventListener("hashchange", (e) => {
     st.pushed = /^#[ru]-\d+$/.test(location.hash) && !new URL(e.oldURL).hash;

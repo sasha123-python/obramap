@@ -278,7 +278,11 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
     syncMarkers(); applyFilters(); select(job.id);
   });
 
-  onAuthChange(() => { renderList(); ctx.refreshDetail(); });
+  onAuthChange((u) => {
+    renderList();
+    ctx.refreshDetail();
+    if (u) import("./tour.js").then(m => m.maybeAutoStartTour("index"));
+  });
   await loadMe();
   await loadFavoriteIds();
   await setMode(mode.key, { push: false });
@@ -286,6 +290,8 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
   if (new URLSearchParams(location.search).has("post")) {
     history.replaceState(null, "", location.pathname);
     document.dispatchEvent(new CustomEvent("obramap:post"));
+  } else {
+    import("./tour.js").then(m => m.maybeAutoStartTour("index"));
   }
 }
 

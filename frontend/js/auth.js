@@ -271,6 +271,7 @@ function renderTopbar() {
     ${user.is_admin ? `<a class="btn btn-ghost msg-btn" href="admin.html" data-nav-admin title="${esc(t("nav.admin"))}">${icon("admin", 20)}<span class="lbl"> ${esc(t("nav.admin"))}</span><span class="count-badge" id="adminBadge" hidden></span></a>` : ""}
     <a class="btn btn-ghost msg-btn" href="messages.html" data-nav-messages title="${esc(t("nav.messages"))}" aria-label="${esc(t("nav.messages"))}">${icon("mensajes", 20)}<span class="lbl"> ${esc(t("nav.messages"))}</span><span class="count-badge" id="msgBadge" hidden></span></a>
     ${langSwitcherHtml()}
+    <button class="btn btn-ghost btn-sm" data-act="tour" title="${esc(t("nav.tour_help"))}" aria-label="${esc(t("nav.tour_help"))}">?</button>
     <span class="user-badge" title="${esc(user.email)}"><span class="avatar">${esc(initials(user.name))}</span><span class="uname">${esc(user.name)}</span></span>
     <button class="btn btn-ghost btn-sm" data-act="logout" title="${esc(t("nav.logout"))}" aria-label="${esc(t("nav.logout"))}">⎋</button>`;
   bindLangSwitcher(box);
@@ -290,6 +291,14 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   if (a.dataset.act === "login") openAuth("login");
   if (a.dataset.act === "logout") logout();
+  if (a.dataset.act === "tour") {
+    const p = document.body.dataset.page;
+    if (p === "index" || p === "admin") {
+      import("./tour.js").then(m => m.startTour());
+    } else {
+      location.assign("./?tour=1");
+    }
+  }
   if (a.dataset.act === "post") {
     if (!$("#postOverlay")) return void location.assign("./?post=1");
     document.dispatchEvent(new CustomEvent("obramap:post"));
