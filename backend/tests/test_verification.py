@@ -244,3 +244,70 @@ async def test_migration_marks_existing_accounts_verified():
     from pathlib import Path
     src = (Path(__file__).parents[1] / "alembic" / "versions" / "0014_email_verification_admin.py").read_text("utf-8")
     assert "UPDATE users SET email_verified_at = COALESCE(created_at, now()) WHERE deleted_at IS NULL" in src
+
+
+async def test_unverified_account_reclaimed_after_24h(client, db):
+    """Squatter registers victim's email and never confirms: within 24 h a second sign-up notifies the owner
+    by email; after 24 h the real owner can overwrite the unverified account and the squatter's session dies."""
+    squatter = new_client()
+    await make_user(squatter, email="victim@test.es", name="Squatter", password="BadPassword1", verified=False)
+    old_token = mailed_token("victim@test.es")
+    OUTBOX.clear()
+
+    # within 24 h: neutral 409 + notification email to the real address
+    r = await client.post("/api/auth/register", json={
+        "email": "victim@test.es", "password": "RealPassword1", "name": "Real Owner", "accept_terms": True})
+    assert r.status_code == 409 and "ya existe" not in r.json()["detail"].lower()
+    assert any("Alguien intentó registrarse con tu email" in m["Subject"] and m["To"] == "victim@test.es"
+               for m in OUTBOX)
+
+    # 25 h later: unconfirmed account is overwritten cleanly
+    await db.execute(update(User).where(User.email == "victim@test.es").values(
+        created_at=datetime.now(timezone.utc) - timedelta(hours=25)))
+    await db.commit()
+    OUTBOX.clear()
+
+    r = await client.post("/api/auth/register", json={
+        "email": "victim@test.es", "password": "RealPassword1", "name": "Real Owner", "accept_terms": True})
+    assert r.status_code == 201 and r.json()["name"] == "Real Owner"
+    assert (await squatter.get("/api/auth/me")).status_code == 401  # squatter's old session is dead
+    assert (await squatter.post("/api/auth/verify-email", json={"token": old_token})).status_code == 400
+    assert (await client.post("/api/auth/verify-email", json={"token": mailed_token("victim@test.es")})).status_code == 200
+    me = (await client.get("/api/auth/me")).json()
+    assert me["name"] == "Real Owner" and me["email_verified"] is True
+    await squatter.aclose()
+
+
+async def test_verified_account_never_overwritten_after_24h(client, db):
+    await make_user(client, email="real@test.es", name="Real", verified=True)
+    await db.execute(update(User).where(User.email == "real@test.es").values(
+        created_at=datetime.now(timezone.utc) - timedelta(hours=48)))
+    await db.commit()
+    OUTBOX.clear()
+
+    other = new_client()
+    r = await other.post("/api/auth/register", json={
+        "email": "real@test.es", "password": "OtherPassword1", "name": "Attacker", "accept_terms": True})
+    assert r.status_code == 409
+    assert any("Alguien intentó registrarse con tu email" in m["Subject"] and m["To"] == "real@test.es"
+               for m in OUTBOX)
+    assert (await client.get("/api/auth/me")).json()["name"] == "Real"
+    await other.aclose()
+
+
+async def test_google_reclaims_unverified_account_after_24h(client, db, monkeypatch):
+    from tests.test_auth import fake_google
+    squatter = new_client()
+    await make_user(squatter, email="gvictim@test.es", name="Squatter", verified=False)
+    await db.execute(update(User).where(User.email == "gvictim@test.es").values(
+        created_at=datetime.now(timezone.utc) - timedelta(hours=25)))
+    await db.commit()
+
+    fake_google(monkeypatch, {"sub": "g-reclaim", "email": "gvictim@test.es", "email_verified": True, "name": "Gina"})
+    await client.get("/api/auth/google/login", params={"role": "client", "terms": 1})
+    r = await client.get("/api/auth/google/callback")
+    assert r.status_code == 200
+    me = (await client.get("/api/auth/me")).json()
+    assert me["name"] == "Gina" and me["has_google"] and not me["has_password"] and me["email_verified"]
+    assert (await squatter.get("/api/auth/me")).status_code == 401
+    await squatter.aclose()

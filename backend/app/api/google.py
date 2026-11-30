@@ -2,7 +2,7 @@
 to the exact site origin. The JWT itself is only in the httpOnly cookie, never in JS."""
 import html
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
@@ -63,11 +63,22 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
     is_new = False
     user = await db.scalar(select(User).where(User.google_sub == sub))
     if not user:
-        user = await db.scalar(select(User).where(User.email == email))
+        user = await db.scalar(select(User).where(User.email == email).with_for_update())
         if user and user.password_hash is not None and user.email_verified_at is None:
-            # an unconfirmed password account with this address may have been created by someone else
-            # (account pre-hijacking). Only a confirmed one is linked: then both sides proved the address.
-            return _popup_result(False, error="Ya existe una cuenta con este email. Entra con tu contraseña.")
+            now = datetime.now(timezone.utc)
+            if user.deleted_at is None and user.created_at <= now - timedelta(hours=settings.EMAIL_TOKEN_HOURS):
+                # stale unconfirmed squatter (>24 h): discard it and let the real Google-verified owner sign up
+                if not request.session.get("oauth_terms", False):
+                    return _popup_result(False, error="Aún no tienes cuenta. Ve a «Crear cuenta», acepta los Términos "
+                                                      "y la Política de privacidad y vuelve a pulsar Google.")
+                await db.delete(user)
+                await db.flush()
+                user = None
+            else:
+                # an unconfirmed password account with this address may have been created by someone else
+                # (account pre-hijacking). Only a confirmed one is linked: then both sides proved the address.
+                return _popup_result(False, error="No se pudo vincular este email con Google. Si es tu correo, "
+                                                  "recupera el acceso con «¿Olvidaste tu contraseña?».")
         if user:
             user.google_sub = sub
         else:

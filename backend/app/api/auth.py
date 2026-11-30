@@ -3,6 +3,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -30,16 +31,42 @@ _REG_CONFLICT = HTTPException(
 _RESEND_OK = {"message": "Si hay una confirmación pendiente, hemos enviado un nuevo enlace a tu correo."}
 
 
+async def _can_reclaim_unverified(db: AsyncSession, user: User, now: datetime) -> bool:
+    """An unconfirmed password account older than EMAIL_TOKEN_HOURS (24 h) can be overwritten by the real
+    owner of the address. Never touch verified, Google, deleted, or payment-bearing accounts."""
+    if user.email_verified_at is not None or user.google_sub is not None or user.deleted_at is not None:
+        return False
+    if user.created_at > now - timedelta(hours=settings.EMAIL_TOKEN_HOURS):
+        return False
+    from app.models.payment import AdminAction, Payment
+    has_money = await db.scalar(
+        select(Payment.id).where((Payment.client_id == user.id) | (Payment.contractor_id == user.id)).limit(1)
+    ) or await db.scalar(select(AdminAction.id).where(AdminAction.admin_id == user.id).limit(1))
+    return not has_money
+
+
 @router.post("/register", response_model=UserOut, status_code=201,
              dependencies=[Depends(register_limiter)])
 async def register(data: RegisterIn, request: Request, response: Response, bg: BackgroundTasks,
                    db: AsyncSession = Depends(get_db)):
-    if await db.scalar(select(User.id).where(User.email == data.email)):
-        await asyncio.to_thread(verify_password, data.password, None)  # keep timing close to a real sign-up
-        raise _REG_CONFLICT
+    now = datetime.now(timezone.utc)
+    existing = await db.scalar(select(User).where(User.email == data.email).with_for_update())
+    if existing:
+        if await _can_reclaim_unverified(db, existing, now):
+            old_id = existing.id
+            await db.delete(existing)  # cascades EmailToken / ContractorProfile; old JWTs immediately stop working
+            await db.flush()
+            await chat.hub.close_user(old_id)
+        else:
+            await asyncio.to_thread(verify_password, data.password, None)  # keep timing close to a real sign-up
+            if existing.is_active and existing.deleted_at is None:
+                bg.add_task(notifications.register_attempt, existing.email, existing.name,
+                            verified=existing.email_verified)
+            # JSONResponse (not HTTPException) so FastAPI actually runs `bg` to notify the email owner
+            return JSONResponse({"detail": _REG_CONFLICT.detail}, status_code=_REG_CONFLICT.status_code, background=bg)
     user = User(email=data.email, name=data.name, role=Role(data.role),
                 password_hash=await asyncio.to_thread(hash_password, data.password),
-                terms_version=settings.TERMS_VERSION, terms_accepted_at=datetime.now(timezone.utc),
+                terms_version=settings.TERMS_VERSION, terms_accepted_at=now,
                 newsletter=data.newsletter)
     db.add(user)
     await db.flush()

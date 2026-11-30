@@ -97,6 +97,19 @@ def email_changed(to: str, name: str, new_email: str) -> None:
            "Si no has sido tú, responde a este correo enseguida."])
 
 
+def register_attempt(to: str, name: str, *, verified: bool) -> None:
+    """Sent to the real email owner when someone tries to sign up again with their address."""
+    detail = ("Ya tienes una cuenta en ObraMap con este correo; tu cuenta sigue segura."
+              if verified else
+              "Existe una cuenta pendiente de confirmar con este correo. Si fuiste tú, confirma el enlace "
+              "anterior o usa «¿Olvidaste tu contraseña?» para recuperar el acceso.")
+    _send(to, "Alguien intentó registrarse con tu email en ObraMap",
+          [f"Hola {name},",
+           f"Alguien ha intentado crear una cuenta en ObraMap usando esta dirección de correo. {detail}",
+           "Si no has sido tú, puedes ignorar este mensaje."],
+          ("/", "Ir a ObraMap"))
+
+
 # ── chat + proposals (notify_messages) ──
 def new_message(to: str, name: str, from_name: str, preview: str, conversation_id: int) -> None:
     _send(to, f"Nuevo mensaje de {from_name}", [f"Hola {name},", f"{from_name} te ha escrito en ObraMap:"],
