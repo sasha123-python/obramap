@@ -35,15 +35,7 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
 
-    STRIPE_SECRET_KEY: str = ""
-    STRIPE_PUBLISHABLE_KEY: str = ""
-    STRIPE_WEBHOOK_SECRET: str = ""
-    STRIPE_CONNECT_WEBHOOK_SECRET: str = ""  # only if Connect events use a separate endpoint
-    PLATFORM_FEE_PERCENT: int = Field(default=10, ge=0, le=50)
-    # smallest proposal / payment: with 10 % the fee (2,00 €) always covers Stripe's card fee (~1,5 % + 0,25 €)
-    MIN_PAYMENT_CENTS: int = Field(default=2000, ge=50)  # never below Stripe's own 0,50 € minimum
-    CURRENCY: str = "eur"
-    # who may resolve disputes (GET /api/payments/admin/disputes); comma-separated, compared lowercase
+    # who may open admin.html (reports & sanctions); comma-separated, compared lowercase
     ADMIN_EMAILS: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
     # mail: "brevo" (HTTPS API, production) or "smtp" (Gmail, local dev)
@@ -88,8 +80,6 @@ class Settings(BaseSettings):
     # messenger
     REMIND_QUOTE_HOURS: int = 48       # pending proposal → reminder to the client
     REMIND_CONFIRM_HOURS: int = 72     # work marked done but not confirmed → reminder
-    REMIND_CONFIRM_FINAL_HOURS: int = 144  # second reminder ("se confirmará automáticamente mañana")
-    AUTO_CONFIRM_DAYS: int = 7         # no confirmation and no dispute → auto-confirm + transfer
     REMINDER_EVERY_S: int = 600
     RUN_REMINDERS: bool = True  # false in the web container: a separate worker runs the loop
     RESPONSE_STATS_MIN_THREADS: int = 1  # chats needed before "suele responder en…" is shown
@@ -142,10 +132,6 @@ class Settings(BaseSettings):
     @property
     def public_origin(self) -> str:
         return self.PUBLIC_URL.rstrip("/")
-
-    @property
-    def stripe_enabled(self) -> bool:
-        return self.STRIPE_SECRET_KEY.startswith("sk_test_")
 
 
 @lru_cache

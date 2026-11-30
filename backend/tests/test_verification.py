@@ -45,7 +45,6 @@ async def test_register_mails_link_and_stores_only_hash(client, db):
 
 
 async def test_unverified_can_browse_but_not_act(client, db, monkeypatch):
-    from tests.test_payments import fake_stripe  # noqa: F401
     await make_user(client, verified=False)
     assert (await client.get("/api/jobs")).status_code == 200
     assert (await client.get("/api/contractors")).status_code == 200
@@ -68,15 +67,16 @@ async def test_unverified_can_browse_but_not_act(client, db, monkeypatch):
     assert (await lazy.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 5000, "days": 2,
                                                                   "message": "Lo hago esta semana"})).status_code == 403
     assert (await lazy.post("/api/conversations", json={"job_id": job["id"], "text": "Hola"})).status_code == 403
-    assert (await lazy.post("/api/payments/connect/onboard")).status_code == 403
+    assert (await lazy.post("/api/reports", json={
+        "target_type": "job", "target_id": job["id"], "reason": "other", "comment": "Sin verificar",
+    })).status_code == 403
 
-    # quotes: accept + pay need a confirmed email too
+    # quotes: accept needs a confirmed email too
     r = await pro.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 5000, "days": 2, "message": "Hecho en 2 días"})
     qid = r.json()["id"]
     await db.execute(update(User).where(User.email == "bea@test.es").values(email_verified_at=None))
     await db.commit()
     assert (await other.post(f"/api/quotes/{qid}/accept")).status_code == 403
-    assert (await other.post(f"/api/payments/jobs/{job['id']}/checkout")).status_code == 403
     for c in (pro, other, lazy):
         await c.aclose()
 
@@ -234,10 +234,10 @@ async def test_unverified_admin_email_is_not_admin(client, monkeypatch):
     monkeypatch.setattr(settings, "ADMIN_EMAILS", ["boss@test.es"])
     await make_user(client, email="boss@test.es", verified=False)
     assert (await client.get("/api/auth/me")).json()["is_admin"] is False
-    assert (await client.get("/api/admin/disputes")).status_code == 403
+    assert (await client.get("/api/admin/reports")).status_code == 403
     await client.post("/api/auth/verify-email", json={"token": mailed_token("boss@test.es")})
     assert (await client.get("/api/auth/me")).json()["is_admin"] is True
-    assert (await client.get("/api/admin/disputes")).status_code == 200
+    assert (await client.get("/api/admin/reports")).status_code == 200
 
 
 async def test_migration_marks_existing_accounts_verified():

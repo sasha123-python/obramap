@@ -20,7 +20,7 @@ export function accountHtml(u) {
       <span><b>Mensajes y presupuestos nuevos</b><br><span class="hint">Como máximo un correo cada 15 minutos por conversación.</span></span></label>
     <label class="ck-row"><input type="checkbox" data-notify="notify_reminders"${u.notify_reminders ? " checked" : ""}>
       <span><b>Recordatorios</b><br><span class="hint">Presupuestos sin respuesta y obras pendientes de confirmar.</span></span></label>
-    <p class="hint">Los avisos de pagos y disputas se envían siempre: forman parte del pago protegido.</p>
+    <p class="hint">Los avisos de seguridad y moderación de la cuenta se envían siempre.</p>
     <h3 class="h3">Privacidad y seguridad</h3>
     <div class="row account-actions">
       <button class="btn btn-ghost" type="button" data-acc="export">⬇ Descargar mis datos</button>
@@ -133,8 +133,7 @@ function openDelete() {
     <div class="overlay" id="deleteOverlay" role="dialog" aria-modal="true" aria-labelledby="delTitle">
       <form class="modal" id="deleteForm" novalidate>
         <div class="modal-title" id="delTitle">Eliminar <span>cuenta</span></div>
-        <p class="muted">Se borrarán tu perfil, tus fotos, tus anuncios abiertos y el texto de tus mensajes. Los registros de
-          pagos se conservan sin tus datos de contacto por obligación legal. No se puede deshacer.</p>
+        <p class="muted">Se borrarán tu perfil, tus fotos, tus anuncios y el texto de tus mensajes. No se puede deshacer.</p>
         <div class="fg" data-del="password"><label class="fl" for="delPass">Tu contraseña</label>
           <input class="fi" type="password" id="delPass" autocomplete="current-password"></div>
         <div class="fg" data-del="word"><label class="fl" for="delWord">Escribe ELIMINAR para confirmar</label>

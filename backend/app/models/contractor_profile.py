@@ -1,5 +1,5 @@
 from geoalchemy2 import Geography
-from sqlalchemy import ARRAY, JSON, Boolean, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import ARRAY, JSON, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, TimestampMixin
@@ -22,9 +22,6 @@ class ContractorProfile(TimestampMixin, Base):
     rating_avg: Mapped[float] = mapped_column(Float, default=0.0)
     rating_count: Mapped[int] = mapped_column(Integer, default=0)
     jobs_completed: Mapped[int] = mapped_column(Integer, default=0)
-    # Stripe Connect (Express) — filled in by the payments stage
-    stripe_account_id: Mapped[str | None] = mapped_column(String(64), unique=True)
-    payouts_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     auto_reply: Mapped[str | None] = mapped_column(Text)  # sent once when a client writes first
 
     user = relationship("User", lazy="joined")

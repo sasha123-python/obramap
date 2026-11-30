@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Disputas — ObraMap</title>
+  <title>Denuncias y sanciones — ObraMap</title>
   <meta name="theme-color" content="#0f0f0f">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <meta name="robots" content="noindex">
@@ -14,7 +14,7 @@
 </head>
 <body class="app" data-page="admin">
 
-<div class="loading" id="loading"><div class="spin"></div><div class="loading-txt">Cargando disputas…</div></div>
+<div class="loading" id="loading"><div class="spin"></div><div class="loading-txt">Cargando panel de moderación…</div></div>
 
 <header class="topbar">
   <a class="logo" href="./">Obra<span>Map</span></a>
@@ -24,29 +24,39 @@
 
 <main class="page"><div class="wrap adm-wrap" id="content"></div><footer class="site-foot" data-site-footer></footer></main>
 
-<!-- Resolve a dispute: exact amounts + decision text + password (or CONFIRMAR for Google-only admins) -->
-<div class="overlay" id="resolveOverlay" role="dialog" aria-modal="true" aria-labelledby="resTitle">
-  <form class="modal modal-wide adm-modal" id="resolveForm" novalidate>
-    <div class="modal-title" id="resTitle">Resolver</div>
-    <p class="muted adm-modal-job" id="resJob"></p>
-    <div id="resSplit"></div>
+<!-- Sanction modal: warn / ban / unban -->
+<div class="overlay" id="sanctionOverlay" role="dialog" aria-modal="true" aria-labelledby="sancTitle">
+  <form class="modal modal-wide adm-modal" id="sanctionForm" novalidate>
+    <div class="modal-title" id="sancTitle">Sanción</div>
+    <p class="muted adm-modal-job" id="sancTarget"></p>
+    <div class="fg" id="sancReasonWrap">
+      <label class="fl" for="sancReason">Motivo</label>
+      <select class="fi" id="sancReason">
+        <option value="no_payment">No pagó</option>
+        <option value="no_show">No se presentó</option>
+        <option value="bad_work">Trabajo mal hecho</option>
+        <option value="abusive">Trato abusivo</option>
+        <option value="spam_scam">Spam o estafa</option>
+        <option value="other">Otro</option>
+      </select>
+    </div>
     <div class="fg">
-      <label class="fl" for="resComment">Decisión (se envía a las dos partes)</label>
-      <textarea class="fi" id="resComment" rows="4" minlength="10" maxlength="2000" required
-                placeholder="Explica qué has revisado y por qué decides así"></textarea>
-      <div class="hint" id="resCount">Mínimo 10 caracteres</div>
+      <label class="fl" for="sancComment">Comentario (obligatorio)</label>
+      <textarea class="fi" id="sancComment" rows="4" minlength="5" maxlength="2000" required
+                placeholder="Explica el motivo y los detalles de la decisión"></textarea>
+      <div class="hint" id="sancCount">Mínimo 5 caracteres</div>
     </div>
-    <div class="fg" id="resPassWrap">
-      <label class="fl" for="resPass">Tu contraseña</label>
-      <input class="fi" type="password" id="resPass" autocomplete="current-password" maxlength="128">
+    <div class="fg" id="sancPassWrap" hidden>
+      <label class="fl" for="sancPass">Tu contraseña</label>
+      <input class="fi" type="password" id="sancPass" autocomplete="current-password" maxlength="128">
     </div>
-    <div class="fg" id="resConfWrap" hidden>
-      <label class="fl" for="resConf">Escribe CONFIRMAR</label>
-      <input class="fi" id="resConf" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="CONFIRMAR">
+    <div class="fg" id="sancConfWrap" hidden>
+      <label class="fl" for="sancConf">Escribe CONFIRMAR</label>
+      <input class="fi" id="sancConf" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="CONFIRMAR">
     </div>
     <div class="mf">
       <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
-      <button class="btn btn-primary" type="submit" id="resSubmit">Confirmar</button>
+      <button class="btn btn-primary" type="submit" id="sancSubmit">Confirmar</button>
     </div>
   </form>
 </div>

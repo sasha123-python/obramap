@@ -12,7 +12,24 @@ function setUser(u) {
   user = u;
   renderTopbar();
   renderVerifyBanner();
+  renderWarningBanner();
   listeners.forEach(fn => fn(user));
+}
+
+// ── «Advertencia X de 3»: shown on every page while the user has active warnings ──
+function renderWarningBanner() {
+  let el = $("#warningBanner");
+  const w = user?.warnings_count > 0 && user.active_warnings?.[0];
+  if (!w) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "warningBanner";
+    el.className = "warn-banner";
+    el.setAttribute("role", "alert");
+    ($("#verifyBanner") || $(".topbar") || document.body.firstElementChild)?.after(el);
+  }
+  el.innerHTML = `<span>⚠️ <b>Advertencia ${user.warnings_count} de 3 (${esc(w.reason_label)}):</b> ${esc(w.comment)}
+    <small class="muted">Al llegar a 3 advertencias la cuenta se suspende permanentemente.</small></span>`;
 }
 
 // ── «Confirma tu email»: shown on every page until the address is confirmed (the server enforces it anyway) ──
@@ -34,7 +51,7 @@ function renderVerifyBanner() {
   const to = user.pending_email || user.email;
   el.innerHTML = `<span>✉️ <b>Confirma tu email.</b> ${user.email_verified
       ? `Te hemos enviado un enlace a <b>${esc(to)}</b> para cambiar tu email.`
-      : `Te hemos enviado un enlace a <b>${esc(to)}</b>. Hasta entonces puedes ver el mapa y los perfiles, pero no publicar, escribir, enviar presupuestos ni pagar.`}</span>
+      : `Te hemos enviado un enlace a <b>${esc(to)}</b>. Hasta entonces puedes ver el mapa y los perfiles, pero no publicar, escribir ni enviar presupuestos.`}</span>
     <button class="btn btn-ghost btn-sm" type="button" data-resend>Reenviar</button>`;
 }
 
@@ -240,7 +257,7 @@ function renderTopbar() {
     ${isPro ? `<a class="btn btn-ghost" href="contractor.html?id=${user.id}" title="Mi perfil">${icon("profesionales", 20)}<span class="lbl"> Mi perfil</span></a>`
             : `<button class="btn btn-ghost" data-act="post" title="Publicar obra">+<span class="lbl"> Publicar obra</span></button>`}
     <a class="btn btn-ghost" href="dashboard.html" title="Mi panel">${icon("mi-panel", 20)}<span class="lbl"> Mi panel</span></a>
-    ${user.is_admin ? `<a class="btn btn-ghost msg-btn" href="admin.html" title="Admin: disputas">${icon("admin", 20)}<span class="lbl"> Admin</span><span class="count-badge" id="adminBadge" hidden></span></a>` : ""}
+    ${user.is_admin ? `<a class="btn btn-ghost msg-btn" href="admin.html" title="Admin: denuncias y sanciones">${icon("admin", 20)}<span class="lbl"> Admin</span><span class="count-badge" id="adminBadge" hidden></span></a>` : ""}
     <a class="btn btn-ghost msg-btn" href="messages.html" title="Mensajes" aria-label="Mensajes">${icon("mensajes", 20)}<span class="lbl"> Mensajes</span><span class="count-badge" id="msgBadge" hidden></span></a>
     <span class="user-badge" title="${esc(user.email)}"><span class="avatar">${esc(initials(user.name))}</span><span class="uname">${esc(user.name)}</span></span>
     <button class="btn btn-ghost btn-sm" data-act="logout" title="Cerrar sesión" aria-label="Cerrar sesión">⎋</button>`;

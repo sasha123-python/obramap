@@ -10,7 +10,12 @@ Create Date: 2026-11-29 22:00:00
 from alembic import op
 import sqlalchemy as sa
 
-from app.models.payment import ADMIN_ACTIONS_IMMUTABLE
+ADMIN_ACTIONS_IMMUTABLE = [
+    """CREATE OR REPLACE FUNCTION admin_actions_immutable() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'admin_actions is append-only'; END $$ LANGUAGE plpgsql""",
+    """CREATE TRIGGER admin_actions_no_change BEFORE UPDATE OR DELETE ON admin_actions
+FOR EACH ROW EXECUTE FUNCTION admin_actions_immutable()""",
+]
 
 revision = '0014'
 down_revision = '0013'

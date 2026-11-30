@@ -42,12 +42,11 @@
       <tr><td><code>obramap_session</code></td><td>Propia (HttpOnly, no accesible desde JavaScript)</td><td>Mantener la sesión iniciada y autenticarte</td><td>Hasta cerrar el navegador; 30 días si marcas «Recordarme». Se invalida al cerrar sesión</td><td>Necesaria</td></tr>
       <tr><td><code>obramap_oauth</code></td><td>Propia</td><td>Proteger el inicio de sesión con Google frente a falsificaciones (solo durante ese proceso)</td><td>10 minutos</td><td>Necesaria</td></tr>
       <tr><td><code>obramap_consent</code></td><td>Propia</td><td>Recordar tu elección sobre cookies (versión de la política, fecha y categorías aceptadas)</td><td>12 meses</td><td>Necesaria</td></tr>
-      <tr><td>Cookies de Stripe (p. ej. <code>__stripe_mid</code>, <code>__stripe_sid</code>, <code>m</code>)</td><td>De terceros: Stripe, en checkout.stripe.com / connect.stripe.com</td><td>Prevenir el fraude y procesar el pago. Solo en las páginas de Stripe, cuando pulsas «Pagar» o activas los cobros; nunca en ObraMap</td><td>Según <a href="https://stripe.com/es/legal/cookies-policy" rel="noopener">la política de Stripe</a></td><td>Necesaria para el pago</td></tr>
       <tr><td>Cookies de Google</td><td>De terceros: Google, en accounts.google.com</td><td>Solo si eliges «Entrar con Google», en la ventana de Google</td><td>Según <a href="https://policies.google.com/technologies/cookies?hl=es" rel="noopener">la política de Google</a></td><td>Necesaria para ese inicio de sesión</td></tr>
     </tbody>
   </table>
   </div>
-  <p>ObraMap no usa localStorage ni sessionStorage. Las cookies de Stripe y de Google se guardan en sus propios dominios: ObraMap no puede leerlas ni borrarlas; puedes eliminarlas desde tu navegador.</p>
+  <p>ObraMap no usa localStorage ni sessionStorage. Las cookies de Google se guardan en su propio dominio: ObraMap no puede leerlas ni borrarlas; puedes eliminarlas desde tu navegador.</p>
 
   <h2>4. Recursos de terceros sin cookies</h2>
   <p>Las fuentes tipográficas y la librería del mapa (Leaflet) se sirven desde nuestro propio servidor: no se descarga nada de Google Fonts ni de otros CDN. El único recurso externo que se carga antes de que elijas es:</p>

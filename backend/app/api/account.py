@@ -19,7 +19,6 @@ from app.core.security import client_ip, clear_auth_cookie, consent_limiter, exp
 from app.models.contractor_profile import ContractorProfile
 from app.models.conversation import Conversation, Message, MessageKind, OfferTemplate, SavedReply
 from app.models.job import Job, JobStatus
-from app.models.payment import Payment, PaymentStatus
 from app.models.quote import Quote, QuoteStatus
 from app.models.review import Review
 from app.models.user import ConsentLog, EmailToken, User
@@ -118,8 +117,6 @@ async def export_my_data(user: User = Depends(get_current_user), db: AsyncSessio
     my_quotes = (await db.scalars(select(Quote).where(Quote.contractor_id == user.id).order_by(Quote.id))).all()
     received = (await db.scalars(select(Quote).join(Job, Job.id == Quote.job_id)
                                  .where(Job.owner_id == user.id).order_by(Quote.id))).all()
-    pays = (await db.scalars(select(Payment).where(or_(Payment.client_id == user.id, Payment.contractor_id == user.id))
-                             .order_by(Payment.id))).all()
     reviews_written = (await db.scalars(select(Review).where(Review.client_id == user.id))).all()
     reviews_received = (await db.scalars(select(Review).where(Review.contractor_id == user.id))).all()
     convs = (await db.scalars(select(Conversation).where(or_(Conversation.client_id == user.id,
@@ -152,7 +149,7 @@ async def export_my_data(user: User = Depends(get_current_user), db: AsyncSessio
             "precio_hora_cents": prof.hourly_rate_cents, "años_experiencia": prof.years_experience,
             "fotos": [f"/uploads/{n}" for n in prof.photos], "respuesta_automatica": prof.auto_reply,
             "valoracion_media": prof.rating_avg, "valoraciones": prof.rating_count,
-            "obras_completadas": prof.jobs_completed, "cobros_activos": prof.payouts_enabled,
+            "obras_completadas": prof.jobs_completed,
         },
         "obras_publicadas": [{
             "titulo": j.title, "descripcion": j.description, "categoria": j.category.value,
@@ -166,12 +163,6 @@ async def export_my_data(user: User = Depends(get_current_user), db: AsyncSessio
         "presupuestos_recibidos": [{
             "obra": q.job.title, "profesional": "Usuario", "precio_cents": q.price_cents, "estado": q.status.value,
             "fecha": _iso(q.created_at)} for q in received],
-        "pagos": [{
-            "obra": p.job.title, "mi_papel": "cliente" if p.client_id == user.id else "profesional",
-            "importe_cents": p.amount_cents, "comision_cents": p.fee_cents, "moneda": p.currency,
-            "estado": p.status.value, "fecha": _iso(p.created_at),
-            "disputa": p.dispute_reason if p.client_id == user.id else None,
-        } for p in pays],
         "valoraciones_escritas": [{"obra": r.job.title, "puntuacion": r.rating, "comentario": r.comment,
                                    "fecha": _iso(r.created_at)} for r in reviews_written],
         "valoraciones_recibidas": [{"autor": "Usuario", "puntuacion": r.rating, "comentario": r.comment,
@@ -224,21 +215,6 @@ class DeleteIn(BaseModel):
     confirm: str | None = Field(default=None, max_length=20)  # Google-only accounts type ELIMINAR
 
 
-async def deletion_blocker(db: AsyncSession, uid: int) -> str | None:
-    """Money in flight keeps the account: held / disputed payments, a checkout that may be paying right now,
-    an open in-app dispute, or a refund after a transfer that has not finished."""
-    mine = or_(Payment.client_id == uid, Payment.contractor_id == uid)
-    pid = await db.scalar(select(Payment.id).join(Job, Job.id == Payment.job_id).where(mine, or_(
-        Payment.status.in_([PaymentStatus.held, PaymentStatus.disputed]),
-        and_(Payment.status == PaymentStatus.pending, Job.status == JobStatus.in_progress),
-        and_(Payment.dispute_opened_at.is_not(None), Payment.dispute_resolved_at.is_(None)),
-        and_(Payment.status == PaymentStatus.released, Payment.refund_id.is_not(None)))).limit(1))
-    if pid:
-        return ("No puedes eliminar la cuenta mientras tengas una obra pagada en curso, un pago pendiente de "
-                "liberar o una disputa abierta. Termina o cancela la obra y vuelve a intentarlo.")
-    return None
-
-
 def _unlink(folder, names) -> None:
     for n in names:
         if n and "/" not in n and "\\" not in n:
@@ -250,8 +226,6 @@ async def delete_account(data: DeleteIn, response: Response, user: User = Depend
                          db: AsyncSession = Depends(get_db)):
     await check_reauth(user, data.password, data.confirm, "ELIMINAR")
     user = await db.scalar(select(User).where(User.id == user.id).with_for_update())
-    if msg := await deletion_blocker(db, user.id):
-        raise HTTPException(status.HTTP_409_CONFLICT, msg)
 
     uid, now = user.id, datetime.now(timezone.utc)
     files_public, files_chat = [], []
@@ -265,18 +239,11 @@ async def delete_account(data: DeleteIn, response: Response, user: User = Depend
         if q.status == QuoteStatus.pending:
             q.status = QuoteStatus.withdrawn
         elif q.status == QuoteStatus.accepted and q.job.status == JobStatus.in_progress:
-            # hired but never paid (a payment would have blocked the deletion): the client can hire again
             q.status = QuoteStatus.withdrawn
             q.job.status = JobStatus.open
-    # client side: jobs without a payment disappear; jobs with one stay (accounting) without personal details
-    paid_jobs = set((await db.scalars(select(Payment.job_id).where(Payment.client_id == uid))).all())
+    # client side: delete user's jobs
     for j in (await db.scalars(select(Job).where(Job.owner_id == uid))).all():
-        if j.id in paid_jobs:
-            j.description, j.contact_phone, j.address = "", None, j.district or "Barcelona"
-            if j.status in (JobStatus.open, JobStatus.in_progress):
-                j.status = JobStatus.cancelled
-        else:
-            await db.delete(j)
+        await db.delete(j)
     # chat: own messages lose their content; the other participant keeps the thread
     for m in (await db.scalars(select(Message).where(Message.sender_id == uid))).all():
         files_chat.append(m.photo)

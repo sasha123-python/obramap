@@ -5,8 +5,6 @@ import asyncio
 import mimetypes
 from contextlib import asynccontextmanager, suppress
 
-import stripe
-
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -25,8 +23,8 @@ from app.services import chat
 # static icons (frontend/assets/icons): neither Windows nor the slim Docker image always know .webp
 mimetypes.add_type("image/webp", ".webp")
 
-from app.api import (account, admin, auth, chat_tools, contractors, conversations, google, jobs, payments, quotes,
-                     reviews, stripe_webhook)
+from app.api import (account, admin, auth, chat_tools, contractors, conversations, google, jobs, quotes,
+                     reports, reviews)
 
 
 @asynccontextmanager
@@ -63,9 +61,9 @@ app.add_middleware(SessionMiddleware, secret_key=settings.JWT_SECRET, session_co
 
 def content_security_policy() -> str:
     """Only our own scripts/styles/fonts (self-hosted, no inline scripts: pages load js/main.js), OSM tiles,
-    the chat socket on our own host. Stripe Checkout / Connect and Google sign-in are top-level navigations or a
-    popup on their own domains, so no Stripe/Google script or frame is allowed here. Inline style attributes stay
-    allowed ('unsafe-inline' in style-src: Leaflet and templates set style=; no script can run from them)."""
+    the chat socket on our own host. Google sign-in is a popup on its own domain, so no third-party script or
+    frame is allowed here. Inline style attributes stay allowed ('unsafe-inline' in style-src: Leaflet and
+    templates set style=; no script can run from them)."""
     ws = settings.public_origin.replace("https://", "wss://").replace("http://", "ws://")
     return "; ".join([
         "default-src 'self'",
@@ -78,7 +76,7 @@ def content_security_policy() -> str:
         "frame-ancestors 'none'",
         "object-src 'none'",
         "base-uri 'self'",
-        "form-action 'self' https://checkout.stripe.com https://accounts.google.com",
+        "form-action 'self' https://accounts.google.com",
         "report-uri /api/csp-report",
     ])
 
@@ -113,11 +111,6 @@ async def validation_error(request: Request, exc: RequestValidationError):
     # pydantic puts the submitted value in "input" (passwords, tokens…): never echo it back
     errs = [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in exc.errors()]
     return JSONResponse({"detail": jsonable_encoder(errs)}, status_code=422)
-
-@app.exception_handler(stripe.StripeError)
-async def stripe_error(request, exc: stripe.StripeError):
-    logging.getLogger("obramap.stripe").warning("Stripe error: %s", exc.user_message or exc)
-    return JSONResponse({"detail": "Stripe no pudo procesar la operación. Inténtalo de nuevo."}, status_code=502)
 
 
 @app.exception_handler(Exception)
@@ -163,8 +156,8 @@ async def public_config():
 
 
 for r in (auth.router, account.router, google.router, jobs.router, jobs.geo_router, contractors.router, quotes.router,
-          payments.router, stripe_webhook.router, reviews.router, conversations.router, conversations.ws_router,
-          chat_tools.router, admin.router):
+          reviews.router, conversations.router, conversations.ws_router, chat_tools.router, reports.router,
+          admin.router):
     api.include_router(r)
 app.include_router(api)
 

@@ -1,20 +1,21 @@
 """Jobs CRUD, radius search (ST_DWithin), auto-expiry, contact reveal, geocoding."""
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.deps import get_current_user, get_optional_user, require_contractor, require_verified_client
+from app.core.deps import (get_current_user, get_optional_user, require_contractor, require_verified,
+                            require_verified_client, require_verified_contractor)
 from app.core.security import contact_limiter, contact_user_limiter, geo_limiter
 from app.models.contractor_profile import ContractorProfile
 from app.models.job import Category, Job, JobStatus
 from app.models.quote import Quote, QuoteStatus
 from app.models.user import User
 from app.schemas.job import JobContact, JobCreate, JobOut, JobOwnerOut, JobUpdate
-from app.services import geo
+from app.services import chat, geo, notifications
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 geo_router = APIRouter(prefix="/geo", tags=["geo"])
@@ -47,7 +48,7 @@ def _out(job: Job, lat: float, lng: float, qc: int = 0, dist_m: float | None = N
         id=job.id, title=job.title, description=job.description, category=job.category.value,
         budget_cents=job.budget_cents, district=job.district,
         status=job.status.value, owner_id=job.owner_id, owner_name=job.owner.name.split(" ")[0],
-        created_at=job.created_at, expires_at=job.expires_at,
+        created_at=job.created_at, expires_at=job.expires_at, work_done_at=job.work_done_at,
         distance_km=round(dist_m / 1000, 2) if dist_m is not None else None, quotes_count=qc or 0,
     )
     if owner_view:
@@ -56,8 +57,11 @@ def _out(job: Job, lat: float, lng: float, qc: int = 0, dist_m: float | None = N
     return JobOut(**data, lat=round(lat, 3), lng=round(lng, 3))
 
 
-async def _get_job(db: AsyncSession, job_id: int):
-    row = (await db.execute(select(Job, _LAT, _LNG, _QC).where(Job.id == job_id))).first()
+async def _get_job(db: AsyncSession, job_id: int, *, include_banned: bool = False):
+    stmt = select(Job, _LAT, _LNG, _QC).join(User, User.id == Job.owner_id).where(Job.id == job_id)
+    if not include_banned:
+        stmt = stmt.where(User.is_active.is_(True), User.banned_at.is_(None))
+    row = (await db.execute(stmt)).first()
     if not row:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Obra no encontrada")
     return row
@@ -77,12 +81,14 @@ async def list_jobs(
     limit: int = Query(500, ge=1, le=1000),
 ):
     await expire_stale(db)
-    stmt = select(Job, _LAT, _LNG, _QC).where(Job.status == status_)
+    active_owner = (User.is_active.is_(True), User.banned_at.is_(None))
+    stmt = select(Job, _LAT, _LNG, _QC).join(User, User.id == Job.owner_id).where(Job.status == status_, *active_owner)
     if lat is not None and lng is not None:
         here = geo.geog_point(lat, lng)
         dist = func.ST_Distance(Job.location, here)
         stmt = (select(Job, _LAT, _LNG, _QC, dist.label("dist"))
-                .where(Job.status == status_, func.ST_DWithin(Job.location, here, radius_km * 1000))
+                .join(User, User.id == Job.owner_id)
+                .where(Job.status == status_, *active_owner, func.ST_DWithin(Job.location, here, radius_km * 1000))
                 .order_by(dist))
     else:
         stmt = stmt.order_by(Job.created_at.desc())
@@ -179,6 +185,69 @@ async def job_contact(job_id: int, user: User = Depends(require_contractor),
     contact_user_limiter.check(f"u{user.id}")
     return JobContact(name=j.owner.name, email=j.owner.email,
                       phone=j.contact_phone or j.owner.phone, address=j.address)
+
+
+@router.post("/{job_id}/done", response_model=JobOut)
+async def mark_work_done(job_id: int, bg: BackgroundTasks, user: User = Depends(require_verified_contractor),
+                         db: AsyncSession = Depends(get_db)):
+    """Hired contractor marks the work as finished; client can then confirm and leave a review."""
+    job = await lock_job(db, job_id)
+    if job.status != JobStatus.in_progress:
+        raise HTTPException(status.HTTP_409_CONFLICT, "La obra no está en curso")
+    q = await db.scalar(select(Quote).where(Quote.job_id == job.id, Quote.contractor_id == user.id,
+                                            Quote.status == QuoteStatus.accepted))
+    if not q:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "No eres el profesional asignado a esta obra")
+    if job.work_done_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "La obra ya está marcada como terminada")
+    job.work_done_at = datetime.now(timezone.utc)
+    await chat.post_system(db, bg, job_id=job.id, contractor_id=user.id,
+                           text=f"🔨 {user.name} ha marcado el trabajo como terminado. "
+                                "Confírmalo cuando lo hayas revisado para completar la obra y dejar una valoración.")
+    await db.commit()
+    bg.add_task(notifications.work_done, job.owner.email, job.owner.name, job.title, user.name)
+    return _out(*await _get_job(db, job.id))
+
+
+@router.post("/{job_id}/confirm", response_model=JobOwnerOut)
+async def confirm_work_done(job_id: int, bg: BackgroundTasks, user: User = Depends(require_verified),
+                            db: AsyncSession = Depends(get_db)):
+    """Job owner confirms completion → job becomes completed, contractor jobs_completed += 1, review unlocked."""
+    job = await lock_job(db, job_id, owner=user)
+    if job.status != JobStatus.in_progress:
+        raise HTTPException(status.HTTP_409_CONFLICT, "La obra no está en curso")
+    q = await db.scalar(select(Quote).where(Quote.job_id == job.id, Quote.status == QuoteStatus.accepted))
+    if not q:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esta obra no tiene un presupuesto aceptado")
+    now = datetime.now(timezone.utc)
+    if job.work_done_at is None:
+        job.work_done_at = now
+    job.status = JobStatus.completed
+    await db.execute(update(ContractorProfile).where(ContractorProfile.user_id == q.contractor_id)
+                     .values(jobs_completed=ContractorProfile.jobs_completed + 1))
+    await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id,
+                           text=f"🎉 {user.name} ha confirmado el trabajo terminado. ¡Ya puede dejar una valoración!")
+    await db.commit()
+    bg.add_task(notifications.work_confirmed, q.contractor.email, q.contractor.name, job.title)
+    return _out(*await _get_job(db, job.id), owner_view=True)
+
+
+@router.post("/{job_id}/cancel", response_model=JobOwnerOut)
+async def cancel_job(job_id: int, bg: BackgroundTasks, user: User = Depends(require_verified),
+                     db: AsyncSession = Depends(get_db)):
+    """Job owner cancels an in-progress job before completion."""
+    job = await lock_job(db, job_id, owner=user)
+    if job.status != JobStatus.in_progress:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se pueden cancelar obras en curso")
+    q = await db.scalar(select(Quote).where(Quote.job_id == job.id, Quote.status == QuoteStatus.accepted))
+    job.status = JobStatus.cancelled
+    if q:
+        await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id,
+                               text=f"✖ {user.name} ha cancelado la obra.")
+    await db.commit()
+    if q:
+        bg.add_task(notifications.job_cancelled, q.contractor.email, q.contractor.name, job.title)
+    return _out(*await _get_job(db, job.id), owner_view=True)
 
 
 @geo_router.get("/search", dependencies=[Depends(geo_limiter)])

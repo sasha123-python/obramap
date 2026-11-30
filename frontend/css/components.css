@@ -667,8 +667,17 @@ body :is(.job-count #countNum, .detail-price, .quote-price, .adm-stat-n) { font-
 }
 .verify-banner span { flex: 1; }
 .verify-banner .btn { flex-shrink: 0; }
+.warn-banner {
+  position: fixed; top: calc(var(--topbar-h) + 8px); left: 50%; transform: translateX(-50%); z-index: 1149;
+  width: min(720px, calc(100vw - 32px)); display: flex; align-items: center; gap: 12px;
+  background: #2a1414; border: 1px solid var(--red); border-radius: var(--r); color: #ffd4cc;
+  padding: 10px 14px; box-shadow: var(--shadow); font-size: 13px; line-height: 1.45;
+}
+.warn-banner b { color: #ff8a73; }
+.warn-banner small { display: block; margin-top: 2px; color: #d8a9a0; }
+.verify-banner + .warn-banner { top: calc(var(--topbar-h) + 64px); }
 @media (max-width: 768px) {
-  .verify-banner { top: calc(var(--topbar-h) + 6px); font-size: 12px; padding: 8px 10px; gap: 8px; }
+  .verify-banner, .warn-banner { top: calc(var(--topbar-h) + 6px); font-size: 12px; padding: 8px 10px; gap: 8px; }
 }
 
 /* ── verificar.html / restablecer.html: result of the email link ── */

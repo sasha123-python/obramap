@@ -1,70 +1,80 @@
-"""admin.html end to end at phone width, Stripe test mode: the client pays with 4242 → the contractor marks
-«Hecho» → the client opens a dispute → the admin decides on a 375 px screen: «Devolver al cliente» on one deal,
-«Pagar al profesional» on another → the amounts in Stripe are exact. Run like test_payments_e2e.py."""
+"""Browser E2E for the free-platform deal flow, reporting, and admin moderation (375 px phone + desktop)."""
 import time
 
 import pytest
-from playwright.sync_api import expect
 
-from tests.e2e.conftest import BASE, PWD, own_errors
-from tests.e2e.test_payments_e2e import complete_sessions, fee, our_transfers, pay_via_dashboard
+from tests.e2e.conftest import Api, BASE, PWD, _ctx, consent_cookie, own_errors
 
 pytestmark = pytest.mark.e2e
 
 
-def disputed(deal, client_api, pro_api, client_ctx, price):
-    d = deal(price, chat=True, title="E2E disputa admin")
-    pg, p = pay_via_dashboard(client_ctx, client_api, d["job_id"])  # real Checkout, card 4242
-    pg.close()
-    pro_api.post(f"/payments/jobs/{d['job_id']}/done")
-    client_api.post(f"/payments/jobs/{d['job_id']}/dispute", {"reason": "E2E: faltan remates en la cocina"})
-    return d, p
+def test_free_deal_flow_in_chat_and_dashboard(deal, client_ctx, pro_ctx, client_api, console_errors):
+    """Accepted quote → contractor marks Trabajo terminado in chat → client confirms in chat → completed."""
+    d = deal(price_cents=1500, chat=True, title="E2E gratis")
+    pro_pg = pro_ctx.new_page()
+    pro_pg.goto(f"{BASE}/messages.html?c={d['conv_id']}")
+    pro_pg.locator("#dealBar [data-deal='done']").wait_for()
+    pro_pg.locator("#dealBar [data-deal='done']").click()
+    pro_pg.locator("#dealBar", has_text="Marcado como terminado").wait_for()
+
+    cl_pg = client_ctx.new_page()
+    cl_pg.goto(f"{BASE}/messages.html?c={d['conv_id']}")
+    cl_pg.locator("#dealBar [data-deal='confirm']").wait_for()
+    cl_pg.locator("#dealBar [data-deal='confirm']").click()
+    cl_pg.locator("#dealBar", has_text="Trabajo completado").wait_for()
+
+    assert client_api.job(d["job_id"])["status"] == "completed"
+    assert own_errors(console_errors) == []
 
 
-def decide_on_phone(ctx, payment_id, action, expect_client, expect_pro):
-    page = ctx.new_page()
-    page.goto(f"{BASE}/admin.html")
-    assert page.evaluate("document.documentElement.scrollWidth") <= 375, "horizontal scroll at 375 px"
-    card = page.locator(f'.adm-row[data-id="{payment_id}"]')
-    expect(card).to_be_visible(timeout=15000)
-    card.click()
-    btn = page.locator(f'[data-resolve="{action}"]')
-    expect(btn).to_be_visible()
-    btn.click()
-    expect(page.locator("#resolveOverlay")).to_have_class(r"overlay open", timeout=5000)
-    split = page.locator("#resSplit")
-    expect(split).to_contain_text(expect_client)
-    expect(split).to_contain_text(expect_pro)
-    page.fill("#resComment", "E2E: revisado el chat y las fotos con las dos partes.")
-    page.fill("#resPass", PWD)
-    page.click("#resSubmit")
-    expect(page.locator("#toast")).to_contain_text("Avisamos a las dos partes", timeout=30000)
-    # the same dispute cannot be decided twice: the buttons are gone, the API says 409
-    expect(page.locator(f'[data-resolve="{action}"]')).to_have_count(0)
-    page.close()
+def test_admin_moderation_report_warn_banner_and_ban_375px(browser, admin_phone_ctx, admin_api, client_api, console_errors):
+    """Report a fresh user → admin views report on 375 px → issues warning → user sees banner → admin bans & unbans."""
+    email = f"e2e-mod-{int(time.time() * 1000) % 10**8}@test.es"
+    target = Api(email, register_as="client", name="Usuario Denunciado")
+    job = target.post("/jobs", {
+        "title": "Obra E2E denunciada", "description": "Descripción para denuncia E2E.",
+        "category": "painting", "budget_cents": 50000, "address": "Carrer de Mallorca 401",
+        "district": "Eixample", "lat": 41.4036, "lng": 2.1744})
+    rep = client_api.post("/reports", {
+        "target_type": "job", "target_id": job["id"], "reason": "spam_scam",
+        "comment": "Anuncio sospechoso en prueba E2E",
+    })
+
+    # Admin opens admin.html at 375 px phone width, opens report, issues warning 1/3
+    pg = admin_phone_ctx.new_page()
+    pg.goto(f"{BASE}/admin.html")
+    pg.locator(f"#admList [data-id='r-{rep['id']}']").wait_for()
+    assert pg.evaluate("document.documentElement.scrollWidth") <= 375
+    pg.locator(f"#admList [data-id='r-{rep['id']}']").click()
+    pg.locator("#admDetail [data-sanction='warn']").wait_for()
+    pg.locator("#admDetail [data-sanction='warn']").click()
+    pg.locator("#sanctionOverlay.open").wait_for()
+    pg.fill("#sancComment", "Primera advertencia de prueba E2E")
+    pg.locator("#sancSubmit").click()
+    pg.locator("#toast.show").wait_for()
+
+    # Target user sees «Advertencia 1 de 3» banner on the site
+    t_ctx = _ctx(browser, target, console_errors, "target")
+    t_pg = t_ctx.new_page()
+    t_pg.goto(f"{BASE}/dashboard.html")
+    t_pg.locator("#warningBanner").wait_for()
+    assert "Advertencia 1 de 3" in t_pg.locator("#warningBanner").inner_text()
+    t_ctx.close()
+
+    # Admin bans the user with password confirmation, then verifies user cannot log in
+    pg.locator("#admDetail [data-sanction='ban']").click()
+    pg.locator("#sanctionOverlay.open").wait_for()
+    pg.fill("#sancComment", "Baneo de prueba E2E")
+    pg.fill("#sancPass", PWD)
+    pg.locator("#sancSubmit").click()
+    pg.locator("#admDetail", has_text="Desbanear").wait_for()
+
+    assert target.http.get("/auth/me").status_code == 401
+    assert own_errors(console_errors) == []
 
 
-def test_admin_phone_refund_and_release(deal, client_api, pro_api, admin_api, client_ctx, admin_phone_ctx,
-                                        stripe_client, env_tag, console_errors):
-    since = int(time.time())
-    (d1, p1), (d2, p2) = (disputed(deal, client_api, pro_api, client_ctx, 3333),
-                          disputed(deal, client_api, pro_api, client_ctx, 2500))
-
-    decide_on_phone(admin_phone_ctx, p1["id"], "refund", "33,33", "0,00")
-    p = client_api.wait_payment(d1["job_id"], lambda p: p["status"] == "refunded", what="admin refund")
-    pi = complete_sessions(stripe_client, env_tag, p["id"], since)[0].payment_intent
-    assert [r.amount for r in stripe_client.v1.refunds.list({"payment_intent": pi}).data] == [3333]
-    assert not our_transfers(stripe_client, env_tag, d1["job_id"])
-
-    decide_on_phone(admin_phone_ctx, p2["id"], "release", "0,00", "22,50")
-    client_api.wait_payment(d2["job_id"], lambda p: p["status"] == "released", what="admin release")
-    tr = our_transfers(stripe_client, env_tag, d2["job_id"])
-    assert len(tr) == 1 and tr[0].amount == 2500 - fee(2500) == 2250
-
-    again = admin_api.http.post(f"/admin/disputes/{p2['id']}/resolve",
-                                json={"action": "refund", "comment": "E2E: segundo intento", "password": PWD})
-    assert again.status_code == 409
-    journal = admin_api.get("/admin/actions?limit=50")
-    mine = [(a["payment_id"], a["action"], a["amount_cents"]) for a in journal if a["action"] != "view_chat"]
-    assert (p1["id"], "refund", 3333) in mine and (p2["id"], "release", 2250) in mine
-    assert not own_errors(console_errors), console_errors
+def test_admin_page_gate_for_non_admin(client_ctx, console_errors):
+    pg = client_ctx.new_page()
+    pg.goto(f"{BASE}/admin.html")
+    pg.locator(".adm-gate", has_text="Solo para administradores").wait_for()
+    assert own_errors(console_errors) == []

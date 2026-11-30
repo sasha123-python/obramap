@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import ARRAY, Boolean, DateTime, Enum, ForeignKey, Integer, String, func
+from sqlalchemy import ARRAY, Boolean, DateTime, Enum, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, TimestampMixin
@@ -39,10 +39,18 @@ class User(TimestampMixin, Base):
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # «Cambiar email»: the new address waits here until its link is opened; the old one keeps working
     pending_email: Mapped[str | None] = mapped_column(String(254))
+    # moderation: 3 active warnings → automatic permanent ban; data is retained as evidence
+    warnings_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    banned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ban_reason: Mapped[str | None] = mapped_column(Text)
 
     @property
     def email_verified(self) -> bool:
         return self.email_verified_at is not None
+
+    @property
+    def is_banned(self) -> bool:
+        return self.banned_at is not None
 
 
 class EmailToken(Base):

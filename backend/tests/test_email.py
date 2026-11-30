@@ -15,7 +15,7 @@ from app.services import notifications as n
 from app.services.email import OUTBOX
 from tests.conftest import make_job, make_pro, make_user, quote
 from tests.test_jobs import new_client
-from tests.test_payments import fake_stripe, pay, scenario  # noqa: F401  (autouse Stripe mock)
+from tests.test_reviews import scenario
 
 KEY = "xkeysib-" + "a" * 64 + "-TESTKEY"
 
@@ -88,15 +88,12 @@ def test_every_template_has_text_version_and_settings_link():
         lambda: n.quote_accepted("t@test.es", "Jordi", "Baño", 25000),
         lambda: n.quote_rejected("t@test.es", "Jordi", "Baño"),
         lambda: n.reminder("t@test.es", "Ana", "Baño", "Recordatorio de prueba"),
-        lambda: n.payment_held("t@test.es", "Jordi", "Baño", 25000),
-        lambda: n.payment_held_client("t@test.es", "Ana", "Baño", 25000),
-        lambda: n.work_done("t@test.es", "Ana", "Baño", "Jordi", 7),
-        lambda: n.payout_sent("t@test.es", "Jordi", "Baño", 22500),
-        lambda: n.refunded("t@test.es", "Ana", "Baño", 25000),
-        lambda: n.refund_failed("t@test.es", "Ana", "Baño"),
+        lambda: n.work_done("t@test.es", "Ana", "Baño", "Jordi"),
+        lambda: n.work_confirmed("t@test.es", "Jordi", "Baño"),
         lambda: n.job_cancelled("t@test.es", "Jordi", "Baño"),
-        lambda: n.dispute_opened("t@test.es", "Ana", "Baño", "No terminó", for_client=True),
-        lambda: n.dispute_resolved("t@test.es", "Ana", "Baño", "refund"),
+        lambda: n.user_warning("t@test.es", "Ana", 1, "Spam o estafa", "No repetir"),
+        lambda: n.user_banned("t@test.es", "Ana", "3 advertencias acumuladas"),
+        lambda: n.user_unbanned("t@test.es", "Ana"),
     ]
     for call in calls:
         OUTBOX.clear()
@@ -144,17 +141,16 @@ async def test_chat_mail_throttled_and_respects_opt_out(client):
     await pro.aclose()
 
 
-async def test_work_done_and_dispute_mails(client, db):
-    job, pro = await scenario(client, db)
-    await pay(client, job)
-    assert any("Pago reservado" in m["Subject"] and m["To"] == "ana@test.es" for m in OUTBOX)
+async def test_work_done_and_confirmed_mails(client, db):
+    job, pro = await scenario(client)
     OUTBOX.clear()
-    assert (await pro.post(f"/api/payments/jobs/{job['id']}/done")).status_code == 200
+    assert (await pro.post(f"/api/jobs/{job['id']}/done")).status_code == 200
     assert [m["Subject"] for m in OUTBOX if m["To"] == "ana@test.es"] == [
-        f"Obra marcada como «Hecho»: «{job['title']}»"]
+        f"Trabajo terminado: «{job['title']}»"]
     OUTBOX.clear()
-    await client.post(f"/api/payments/jobs/{job['id']}/dispute", json={"reason": "Faltan azulejos"})
-    assert sorted(m["To"] for m in OUTBOX if "Disputa abierta" in m["Subject"]) == ["ana@test.es", "pro@test.es"]
+    assert (await client.post(f"/api/jobs/{job['id']}/confirm")).status_code == 200
+    assert [m["Subject"] for m in OUTBOX if m["To"] == "pro@test.es"] == [
+        f"Obra confirmada: «{job['title']}»"]
     await pro.aclose()
 
 

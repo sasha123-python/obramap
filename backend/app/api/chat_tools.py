@@ -19,8 +19,8 @@ SUGGESTIONS = {
     Role.contractor: [
         "¡Hola! Gracias por escribir. ¿Me puedes enviar unas fotos de la zona y los metros aproximados?",
         "Puedo pasar a verlo esta semana sin compromiso. ¿Qué día te va mejor?",
-        "Te envío el presupuesto por aquí en cuanto lo tenga. El pago queda protegido en ObraMap.",
-        "¡Obra terminada! Cuando lo revises, confirma en el chat para liberar el pago. ¡Gracias!",
+        "Te envío el presupuesto por aquí en cuanto lo tenga.",
+        "¡Trabajo terminado! Cuando lo revises, confírmalo en el chat para poder dejar tu valoración. ¡Gracias!",
     ],
     Role.client: [
         "Hola, ¿cuándo podrías pasar a ver la obra?",

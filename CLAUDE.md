@@ -3,28 +3,30 @@
 Відповідай українською. Інтерфейс сайту іспанською (пізніше додамо каталанську).
 
 ## Ідея
-Маркетплейс ремонтних і будівельних робіт у Барселоні з картою.
+Безкоштовна платформа ремонтних і будівельних робіт у Барселоні з картою (як InfoJobs, але для ремонтів).
 - **Клієнт** публікує роботу (назва, опис, бюджет, адреса, категорія), і вона з'являється маркером на карті.
-- **Майстер** має профіль (категорії, зона роботи, фото робіт, рейтинг), бачить роботи поруч і надсилає пропозицію з ціною.
-- Клієнт шукає майстра на карті або в списку за категорією, радіусом і рейтингом, порівнює пропозиції й приймає одну.
-- **Оплата з комісією:** клієнт платить через Stripe, гроші тримаються до завершення роботи, після підтвердження клієнтом переходять майстру, а платформа бере комісію (`PLATFORM_FEE_PERCENT`, за замовчуванням 10).
-- Після завершення клієнт залишає відгук.
+- **Майстер** має профіль (категорії, зона роботи, фото робіт, рейтинг), бачить роботи поруч і надсилає орієнтовний кошторис (`Presupuesto`).
+- Клієнт шукає майстра на карті або в списку за категорією, радіусом і рейтингом, спілкується в чаті, приймає чи відхиляє пропозицію.
+- **Без оплат і комісій:** сайт — безкоштовний посередник для знайомства; ціну й оплату сторони вирішують між собою поза сайтом.
+- Після «Trabajo terminado» → «Confirmar» клієнт залишає відгук.
+- **Модерація:** скарги з профілю, чату й оголошень → адмін-черга `/admin.html`, попередження (1 і 2 — лист + банер; 3-тє — автобан), прямий бан/розбан з підтвердженням, незмінний журнал дій.
 
 ## Стек (не міняти без мого дозволу)
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2 (async) + asyncpg, GeoAlchemy2, Alembic, Pydantic v2 + pydantic-settings.
 - **БД:** PostgreSQL 16 + PostGIS (у Docker). Гео-пошук через `ST_DWithin`.
 - **Auth:** email+пароль (argon2) і Google OAuth (Authlib). JWT (тільки PyJWT) в httpOnly cookie.
-- **Оплата:** Stripe Connect (Express accounts, "separate charges and transfers"). Тільки test mode. Перед кодом перевір актуальну документацію Stripe.
-- **Пошта:** SMTP (Gmail) через фонові задачі.
+- **Пошта:** Brevo API (прод) / SMTP Gmail (локально) через фонові задачі.
 - **Геокодинг:** Nominatim з кешем у БД і debounce на фронті.
 - **Frontend:** чистий HTML + CSS + JS (ES-модулі), без фреймворків і без збирача. Карта на Leaflet 1.9.
-- **Тести:** pytest + httpx.
+- **Тести:** pytest + httpx, E2E — Playwright (Chromium).
 
 ## Структура
 ```
 ObraMap2.0/
 ├── CLAUDE.md
+├── GEMINI.md
 ├── README.md
+├── TODO.md
 ├── docker-compose.yml        # postgres+postgis
 ├── .env.example
 ├── backend/
@@ -32,19 +34,21 @@ ObraMap2.0/
 │   ├── alembic.ini
 │   ├── alembic/
 │   ├── app/
-│   │   ├── main.py           # створення app, CORS, роутери, lifespan
+│   │   ├── main.py           # створення app, CORS, CSP, роутери, lifespan
 │   │   ├── core/             # config.py, db.py, security.py, deps.py
-│   │   ├── models/           # user, contractor_profile, job, quote, payment, review, geocode_cache
+│   │   ├── models/           # user, contractor_profile, job, quote, moderation, review, conversation, geocode_cache
 │   │   ├── schemas/          # pydantic-схеми для кожної моделі
-│   │   ├── api/              # auth, google, jobs, contractors, quotes, payments, stripe_webhook, reviews
-│   │   └── services/         # geo, email, stripe_service, notifications
+│   │   ├── api/              # auth, account, google, jobs, contractors, quotes, reviews, conversations, chat_tools, reports, admin
+│   │   └── services/         # geo, email, notifications, chat, verification
 │   └── tests/
 ├── frontend/
 │   ├── index.html            # карта + список (головна)
 │   ├── contractor.html       # публічний профіль майстра
-│   ├── dashboard.html        # мої роботи / мої пропозиції / оплати
-│   ├── css/                  # tokens.css, base.css, components.css
-│   └── js/                   # api.js, auth.js, map.js, jobs.js, contractors.js, quotes.js, payments.js, ui.js
+│   ├── dashboard.html        # мої роботи / мої пропозиції / Mi cuenta
+│   ├── messages.html         # месенджер
+│   ├── admin.html            # Denuncias y sanciones (тільки ADMIN_EMAILS)
+│   ├── css/                  # tokens.css, base.css, components.css, admin.css
+│   └── js/                   # api.js, auth.js, map.js, jobs.js, contractors.js, quotes.js, reviews.js, messages.js, inbox.js, admin.js, ui.js
 └── _old/                     # СТАРА версія, тільки як довідка, не імпортувати
 ```
 Нові папки або файли створюй тільки якщо без них не обійтись, і поясни чому.
@@ -53,11 +57,10 @@ ObraMap2.0/
 Еталон: `_old/v2-google-oauth/frontend/index.html`.
 - Темна тема: `--bg #0f0f0f`, `--surface #1a1a1a`, `--surface2 #242424`, `--border #2e2e2e`, `--text #f0ede8`, `--dim #888`, `--dimmer #555`.
 - Акцент: помаранчевий `--accent #f5a623`, `--red #e8380e`, `--green #22c55e`, радіус `10px`.
-- Шрифти: **Syne** для заголовків і логотипа, **Inter** для тексту. Логотип: `Obra<span>Map</span>`, де "Map" акцентним кольором.
+- Шрифти: **Syne** для заголовків і логотипа, **Inter** для тексту (self-hosted у `frontend/fonts`). Логотип: `Obra<span>Map</span>`, де "Map" акцентним кольором.
 - Макет: topbar 56px (логотип, фільтри-пігулки з емодзі, кнопки), зліва сайдбар зі списком, справа карта на весь екран, панель деталей знизу справа, модалки, toast.
 - Категорії: renovation 🏗 Reformas, electrical ⚡ Electricidad, plumbing 🔧 Fontanería, painting 🎨 Pintura, carpentry 🪵 Carpintería, tiling 🪟 Suelos, roofing 🏠 Cubiertas, demolition ⛏ Demolición.
 - Мобільна версія: сайдбар стає нижньою шторкою, а не зникає.
-- Винеси токени в `css/tokens.css`, а стилі з HTML у css-файли.
 
 ## Помилки старої версії, які не можна повторити
 - Дублікати коду: одна функція — одне місце (`api.js` єдиний HTTP-клієнт, `ui.js` для toast/модалок).
@@ -67,17 +70,15 @@ ObraMap2.0/
 - CORS додавати до роутерів, origins брати з `.env`, без `*`.
 - OAuth `postMessage` тільки з конкретним origin.
 - Без захардкоджених шляхів і URL: `API_BASE` визначається з `location`.
-- Контакти клієнта видно тільки авторизованому майстру. Rate limit на логін і контакт, блокування після 5 невдалих входів.
-- Гроші: тільки в цілих центах (`int`), статуси платежу міняє тільки вебхук Stripe із перевіркою підпису, ідемпотентність за `event.id`.
+- Контакти клієнта видно тільки авторизованому майстру. Rate limit на логін, контакт і скарги, блокування після 5 невдалих входів.
 
 ## Сервер (продакшн)
-- Сайт: https://obramap.eu (редирект 301 з `www.obramap.eu` і `165.22.27.210.sslip.io` через `deploy/Caddyfile`), DigitalOcean droplet (Ubuntu 24.04, 2 GB, FRA1). AWS / Lightsail / Oracle не використовуємо.
-- Вхід: `ssh obramap` (тільки ключ). Код у `/opt/obramap`, секрети в `/opt/obramap/.env` (600). Ключі й паролі в чат і логи не виводити, максимум перші 8 символів.
-- Працює: реєстрація з підтвердженням email і відновлення пароля (Brevo API від `noreply@obramap.eu` з DKIM/DMARC), карта, роботи, майстри, месенджер (wss), пропозиції, Google OAuth (домен `obramap.eu` додано), Stripe Connect + Checkout + вебхуки + повернення (test mode), «Mi cuenta» (зміна email, експорт, видалення), адмін-сторінка спорів `/admin.html` (тільки `ADMIN_EMAILS` з підтвердженим email). Не працює: SMTP (DO блокує, тому Brevo). Решта — `TODO.md`.
+- Сайт: https://obramap.eu (редирект 301 з `www.obramap.eu` і `165.22.27.210.sslip.io` через `deploy/Caddyfile`), DigitalOcean droplet (Ubuntu 24.04, 2 GB, FRA1).
+- Вхід: `ssh obramap` (тільки ключ). Код у `/opt/obramap`, секрети в `/opt/obramap/.env` (600). Ключі й паролі в чат і логи не виводити.
+- Працює: реєстрація з підтвердженням email і відновлення пароля (Brevo API від `noreply@obramap.eu` з DKIM/DMARC), карта, роботи, майстри, месенджер (wss), пропозиції, Google OAuth (`obramap.eu`), «Mi cuenta» (зміна email, експорт, видалення), адмінка «Denuncias y sanciones» `/admin.html` (тільки `ADMIN_EMAILS` з підтвердженим email). Не працює: SMTP (DO блокує, тому Brevo). Решта — `TODO.md`.
 - Деплой: `git push prod master`, потім `ssh obramap /opt/obramap/deploy/deploy.sh` (git pull → build → alembic → restart → /api/health). Зміни на сервері — тільки після мого «так».
 - Відновити базу: `ssh obramap /opt/obramap/deploy/backup.sh restore /var/backups/obramap/db-….dump` (щоденний бекап о 03:30 UTC, 7 останніх).
 - Логи: `ssh obramap "cd /opt/obramap && docker compose -f docker-compose.prod.yml logs --tail 200 api"` (також worker, caddy, db).
-- Dev і прод ділять один test-акаунт Stripe: усі ключі ідемпотентності й `metadata` мають `env_tag()`, автоматичні повернення — тільки для своїх сесій. Не прибирати.
 
 ## Як працювати
 - Перед зміною читай існуючий код і не роби зайвих рефакторів.

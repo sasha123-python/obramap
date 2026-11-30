@@ -41,7 +41,6 @@ class ContractorOut(BaseModel):
     rating_avg: float
     rating_count: int
     jobs_completed: int
-    payouts_enabled: bool
     response_rate: int | None = None     # % of client chats answered within 24 h (last 90 days)
     response_hours: float | None = None  # average first-reply time
     distance_km: float | None = None
@@ -49,4 +48,3 @@ class ContractorOut(BaseModel):
 
 class ContractorMe(ContractorOut):
     base_address: str
-    has_stripe_account: bool

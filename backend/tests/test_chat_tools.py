@@ -16,7 +16,6 @@ from app.services.email import OUTBOX
 from tests.conftest import job_body, make_job, make_pro, make_user, profile_body
 from tests.test_jobs import new_client
 from tests.test_messages import ORIGIN, _register, setup_pair, start
-from tests.test_payments import fake_stripe, send_event  # noqa: F401
 
 
 @pytest.fixture(autouse=True)
@@ -52,7 +51,7 @@ async def test_offer_templates_contractor_only(client):
     t = (await pro.post("/api/chat/offer-templates", json=body)).json()
     assert t["price_cents"] == 8000
     assert [x["title"] for x in (await pro.get("/api/chat/offer-templates")).json()] == ["Cambio de grifo"]
-    assert (await pro.post("/api/chat/offer-templates", json={**body, "price_cents": 10})).status_code == 422
+    assert (await pro.post("/api/chat/offer-templates", json={**body, "price_cents": 0})).status_code == 422
     assert (await pro.delete(f"/api/chat/offer-templates/{t['id']}")).status_code == 204
     await pro.aclose()
 
@@ -170,19 +169,12 @@ def test_email_retries_then_465(monkeypatch):
     assert "=?utf-8?" in m.as_string().lower()  # RFC 2047-encoded subject
 
 
-async def test_confirm_reminder(client, db, fake_stripe):  # noqa: F811
+async def test_confirm_reminder(client, db):
     pro, me, job = await setup_pair(client)
-    await db.execute(update(ContractorProfile).where(ContractorProfile.user_id == me["id"])
-                     .values(stripe_account_id="acct_123", payouts_enabled=True))
-    await db.commit()
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"]))["id"]
     card = (await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 9000, "message": "Precio final"})).json()
     await client.post(f"/api/quotes/{card['quote']['id']}/accept")
-    await client.post(f"/api/payments/jobs/{job['id']}/checkout")
-    p = (await client.get("/api/payments/mine")).json()[0]
-    await send_event(client, "checkout.session.completed", {"id": "cs_test_1", "payment_status": "paid",
-                     "payment_intent": "pi_1", "metadata": {"payment_id": str(p["id"])}})
-    await pro.post(f"/api/payments/jobs/{job['id']}/done")
+    assert (await pro.post(f"/api/jobs/{job['id']}/done")).status_code == 200
     assert (await client.get("/api/conversations")).json()[0]["needs_action"] is True  # confirm
     await db.execute(update(Job).where(Job.id == job["id"]).values(
         work_done_at=datetime.now(timezone.utc) - timedelta(hours=settings.REMIND_CONFIRM_HOURS + 1)))

@@ -143,7 +143,9 @@ export_limiter = RateLimiter(5, 3600, "export")  # «Descargar mis datos» per a
 csp_limiter = RateLimiter(60, 60, "csp")
 verify_limiter = RateLimiter(20, 60, "verify")  # per IP: guessing tokens / hammering «Reenviar»
 reset_limiter = RateLimiter(5, 60, "password-reset")  # per IP: password reset requests & confirm
-admin_limiter = RateLimiter(60, 60, "admin")    # per IP on admin money actions + re-auth (password guessing)
+admin_limiter = RateLimiter(60, 60, "admin")    # per IP on admin actions + re-auth (password guessing)
+report_limiter = RateLimiter(5, 3600, "report")       # per account: prevent spam reporting
+report_ip_limiter = RateLimiter(15, 3600, "report-ip")  # per IP: prevent spam reporting
 ALL_LIMITERS = (login_limiter, register_limiter, contact_limiter, contact_user_limiter, geo_limiter,
                 message_limiter, chat_start_limiter, upload_limiter, consent_limiter, export_limiter, csp_limiter,
-                verify_limiter, reset_limiter, admin_limiter)
+                verify_limiter, reset_limiter, admin_limiter, report_limiter, report_ip_limiter)

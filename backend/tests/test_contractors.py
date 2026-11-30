@@ -20,7 +20,7 @@ async def test_only_contractor_can_have_profile(client):
 
 async def test_upsert_profile_and_public_view(client):
     me = await make_pro(client)
-    assert me["base_address"] and me["categories"] == ["plumbing"] and me["has_stripe_account"] is False
+    assert me["base_address"] and me["categories"] == ["plumbing"] and "has_stripe_account" not in me
     me2 = (await client.put("/api/contractors/me",
                             json=profile_body(categories=["plumbing", "electrical", "plumbing"]))).json()
     assert me2["categories"] == ["plumbing", "electrical"]

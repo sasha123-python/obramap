@@ -31,7 +31,7 @@ async def test_quote_rules(client):
     await quote(p1, job["id"])
     dup = await p1.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 2500, "message": "otra vez aquí"})
     assert dup.status_code == 409
-    bad = await p2.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 1999, "message": "casi gratis aqui"})  # < 20 € minimum
+    bad = await p2.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 0, "message": "precio cero invalido"})
     assert bad.status_code == 422
     # client cannot quote; contractor without profile cannot quote
     assert (await client.post(f"/api/jobs/{job['id']}/quotes",

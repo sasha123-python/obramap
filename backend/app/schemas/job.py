@@ -90,6 +90,7 @@ class JobOut(BaseModel):
     owner_name: str
     created_at: datetime
     expires_at: datetime
+    work_done_at: datetime | None = None
     distance_km: float | None = None
     quotes_count: int = 0
 

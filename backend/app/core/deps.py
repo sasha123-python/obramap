@@ -23,7 +23,7 @@ async def session_user(db: AsyncSession, token: str | None) -> tuple[User, dict]
     except (jwt.PyJWTError, ValueError, KeyError):
         return None
     user = await db.get(User, user_id)
-    if not user or not user.is_active or user.deleted_at is not None:
+    if not user or not user.is_active or user.deleted_at is not None or user.banned_at is not None:
         return None
     if claims.get("tv", 0) != user.token_version:
         return None
@@ -60,7 +60,7 @@ UNVERIFIED ="Confirma tu email para continuar. Te hemos enviado un enlace; puede
 
 
 def check_verified(user: User) -> None:
-    """Publishing, chatting, proposals and payments need a confirmed email (browsing does not)."""
+    """Publishing, chatting, proposals and reports need a confirmed email (browsing does not)."""
     if user.email_verified_at is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, UNVERIFIED, headers={"X-Reason": "email_unverified"})
 
@@ -87,9 +87,10 @@ require_verified_contractor = require_role(Role.contractor, verified=True)
 
 
 def is_admin(user: User | None) -> bool:
-    """ADMIN_EMAILS only counts for a *confirmed* address: otherwise anyone could register the admin's email
-    before the admin does and resolve disputes (money)."""
-    return bool(user and user.email_verified_at is not None and user.email.lower() in settings.ADMIN_EMAILS)
+    """ADMIN_EMAILS only counts for a *confirmed* active address: otherwise anyone could register the admin's email
+    before the admin does and access moderation tools."""
+    return bool(user and user.email_verified_at is not None and user.banned_at is None
+                and user.email.lower() in settings.ADMIN_EMAILS)
 
 
 async def require_admin(user: User = Depends(get_current_user)) -> User:

@@ -1,7 +1,7 @@
 """Business emails in Spanish (HTML + plain text, ObraMap dark style). Take plain values only — they run after
 the request ends. Every mail links to the notification settings. Who may be emailed is decided by the caller:
-new messages / proposals respect `notify_messages`, reminders `notify_reminders`; payment and dispute mails
-are part of the protected payment and always go. Deleted accounts (*.invalid) are skipped in send_email."""
+new messages / proposals respect `notify_messages`, reminders `notify_reminders`; account security and moderation
+mails always go. Deleted accounts (*.invalid) are skipped in send_email."""
 from html import escape as e
 
 from app.core.config import settings
@@ -65,8 +65,8 @@ def welcome(to: str, name: str, role: str) -> None:
 
 def verify_email(to: str, name: str, role: str, link: str, hours: int) -> None:
     """Sign-up with email + password: welcome + the one-time confirmation link (always sent)."""
-    what = ("publicar obras, escribir a profesionales y pagar" if role == "client"
-            else "enviar presupuestos, escribir a clientes y cobrar")
+    what = ("publicar obras y escribir a profesionales" if role == "client"
+            else "enviar presupuestos y escribir a clientes")
     _send(to, "Confirma tu email en ObraMap",
           [f"Hola {name},", "Gracias por crear tu cuenta en ObraMap. Confirma que este correo es tuyo para poder "
                             f"{what}.",
@@ -142,8 +142,8 @@ def new_quote(to: str, client_name: str, job_title: str, pro_name: str, price_ce
 def quote_accepted(to: str, pro_name: str, job_title: str, price_cents: int) -> None:
     _send(to, f"¡Tu presupuesto para «{job_title}» ha sido aceptado!",
           [f"Hola {pro_name},", f"El cliente ha aceptado tu presupuesto de {eur(price_cents)}. "
-                                "Recibirás otro aviso cuando el pago quede reservado."],
-          ("/dashboard.html", "Ir a mi panel"))
+                                "Podéis coordinar los detalles y el pago directamente por el chat."],
+          ("/messages.html", "Ir a mis mensajes"))
 
 
 def quote_rejected(to: str, pro_name: str, job_title: str) -> None:
@@ -152,69 +152,48 @@ def quote_rejected(to: str, pro_name: str, job_title: str) -> None:
                                 "¡Hay más obras esperándote en el mapa!"], ("/", "Ver obras"))
 
 
-# ── reminders (notify_reminders) ──
-def reminder(to: str, name: str, job_title: str, text_: str) -> None:
-    _send(to, f"Recordatorio: «{job_title}»", [f"Hola {name},", text_], ("/messages.html", "Ir a mis mensajes"))
-
-
-# ── protected payment (always sent) ──
-def payment_held(to: str, pro_name: str, job_title: str, amount_cents: int) -> None:
-    _send(to, f"Pago reservado: «{job_title}»",
-          [f"Hola {pro_name},", f"El cliente ha pagado {eur(amount_cents)}. ObraMap guarda el dinero hasta que el "
-                                "cliente confirme que la obra está terminada. ¡Puedes empezar!"],
-          ("/dashboard.html", "Ir a mi panel"))
-
-
-def payment_held_client(to: str, name: str, job_title: str, amount_cents: int) -> None:
-    _send(to, f"Pago reservado: «{job_title}»",
-          [f"Hola {name},", f"Hemos recibido tu pago de {eur(amount_cents)}. Queda reservado en ObraMap y solo se "
-                            "transfiere al profesional cuando confirmes que la obra está terminada."],
-          ("/dashboard.html", "Ver mi obra"))
-
-
-def work_done(to: str, name: str, job_title: str, pro_name: str, days: int) -> None:
-    _send(to, f"Obra marcada como «Hecho»: «{job_title}»",
-          [f"Hola {name},", f"{pro_name} ha marcado la obra como terminada. Revísala y confirma para liberar el pago. "
-                            "Si algo no está bien, abre una disputa.",
-           f"Si no respondes en {days} días, la obra se confirmará automáticamente."],
+# ── work progress ──
+def work_done(to: str, name: str, job_title: str, pro_name: str) -> None:
+    _send(to, f"Trabajo terminado: «{job_title}»",
+          [f"Hola {name},", f"{pro_name} ha marcado el trabajo como terminado. Revísalo y confírmalo en ObraMap "
+                            "para poder dejar una valoración."],
           ("/dashboard.html", "Revisar y confirmar"))
 
 
-def payout_sent(to: str, pro_name: str, job_title: str, amount_cents: int) -> None:
-    _send(to, f"Has cobrado «{job_title}»",
-          [f"Hola {pro_name},", f"El cliente ha confirmado la obra. Hemos transferido {eur(amount_cents)} a tu "
-                                "cuenta de Stripe."], ("/dashboard.html", "Ver mis cobros"))
-
-
-def refunded(to: str, name: str, job_title: str, amount_cents: int) -> None:
-    _send(to, f"Reembolso de «{job_title}»",
-          [f"Hola {name},", f"Hemos devuelto {eur(amount_cents)} a tu tarjeta. Puede tardar 5–10 días en aparecer."])
-
-
-def refund_failed(to: str, name: str, job_title: str) -> None:
-    _send(to, f"No se pudo completar el reembolso de «{job_title}»",
-          [f"Hola {name},", "Stripe no pudo devolver el pago. El dinero sigue reservado y seguro; vuelve a pedir el "
-                            "reembolso desde tu panel."], ("/dashboard.html", "Ir a mi panel"))
+def work_confirmed(to: str, pro_name: str, job_title: str) -> None:
+    _send(to, f"Obra confirmada: «{job_title}»",
+          [f"Hola {pro_name},", f"El cliente ha confirmado que el trabajo «{job_title}» está terminado."],
+          ("/dashboard.html", "Ir a mi panel"))
 
 
 def job_cancelled(to: str, pro_name: str, job_title: str) -> None:
     _send(to, f"Obra cancelada: «{job_title}»", [f"Hola {pro_name},", f"El cliente ha cancelado la obra «{job_title}»."])
 
 
-def dispute_opened(to: str, name: str, job_title: str, reason: str, *, for_client: bool) -> None:
-    first = ("Hemos recibido tu disputa. El pago queda congelado y ObraMap la revisará con los dos."
-             if for_client else "El cliente ha abierto una disputa sobre la obra. El pago queda congelado hasta "
-                                "que ObraMap la resuelva; puedes explicar tu versión en el chat.")
-    _send(to, f"Disputa abierta: «{job_title}»", [f"Hola {name},", first], ("/messages.html", "Ir al chat"),
-          quote=reason[:300])
+# ── reminders (notify_reminders) ──
+def reminder(to: str, name: str, job_title: str, text_: str) -> None:
+    _send(to, f"Recordatorio: «{job_title}»", [f"Hola {name},", text_], ("/messages.html", "Ir a mis mensajes"))
 
 
-def dispute_resolved(to: str, name: str, job_title: str, action: str, comment: str | None = None,
-                     amount_cents: int | None = None) -> None:
-    what = ("a favor del cliente: se le devolverá el pago" if action == "refund"
-            else "a favor del profesional: el pago se le transferirá")
-    if amount_cents is not None:
-        what += f" ({eur(amount_cents)})"
-    _send(to, f"Disputa resuelta: «{job_title}»", [f"Hola {name},", f"ObraMap ha resuelto la disputa {what}."]
-          + (["Decisión de ObraMap:"] if comment else []),
-          ("/dashboard.html", "Ir a mi panel"), quote=comment[:1000] if comment else None)
+# ── moderation (always sent) ──
+def user_warning(to: str, name: str, count: int, reason_label: str, comment: str) -> None:
+    _send(to, f"Advertencia {count} de 3 en ObraMap",
+          [f"Hola {name},",
+           f"Has recibido una advertencia ({count} de 3) en tu cuenta de ObraMap por el motivo: {reason_label}.",
+           "Al acumular 3 advertencias, tu cuenta será suspendida de forma permanente."],
+          ("/", "Ir a ObraMap"), quote=comment[:1000])
+
+
+def user_banned(to: str, name: str, reason: str) -> None:
+    _send(to, "Tu cuenta de ObraMap ha sido suspendida",
+          [f"Hola {name},",
+           "Tu cuenta en ObraMap ha sido suspendida de forma permanente por incumplir las normas de la plataforma.",
+           "Todas tus sesiones se han cerrado y tus anuncios o perfil ya no son visibles."],
+          quote=reason[:1000])
+
+
+def user_unbanned(to: str, name: str) -> None:
+    _send(to, "Tu cuenta de ObraMap ha sido reactivada",
+          [f"Hola {name},",
+           "Hemos levantado la suspensión de tu cuenta en ObraMap. Ya puedes volver a iniciar sesión."],
+          ("/", "Ir a ObraMap"))

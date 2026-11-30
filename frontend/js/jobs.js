@@ -5,7 +5,8 @@ import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
 import { createMap } from "./map.js";
 import {
   $, $$, CATEGORIES, attachAddressAutocomplete, busy, catLabel, categoryOptions, closeModal, debounce, errorState, esc,
-  fmtDate, haversineKm, hideLoading, icon, initFilterScroll, initSheet, revealPill, money, openModal, plural, toCents, toast, toastError,
+  fmtDate, haversineKm, hideLoading, icon, initFilterScroll, initSheet, revealPill, money, openModal, openReportModal,
+  plural, toCents, toast, toastError,
 } from "./ui.js";
 
 // ── Jobs mode ──
@@ -56,6 +57,7 @@ export const jobsMode = {
       </div>
       <div id="contactSlot"></div>
       <div class="detail-actions">${actions}
+        ${!owner && u ? `<button class="btn btn-ghost btn-sm" data-act="report">⚑ Denunciar anuncio</button>` : ""}
         <button class="btn btn-ghost btn-sm" data-act="center">🗺 Centrar en el mapa</button></div>`;
   },
   async action(act, j, ctx) {
@@ -73,6 +75,9 @@ export const jobsMode = {
     if (act === "quote") {
       const { openQuoteModal } = await import("./quotes.js");
       openQuoteModal(j);
+    }
+    if (act === "report") {
+      openReportModal({ targetType: "job", targetId: j.id, title: j.title });
     }
     if (act === "delete") {
       if (!confirm("¿Eliminar esta obra? No se puede deshacer.")) return;
