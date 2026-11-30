@@ -163,7 +163,7 @@ ssh obramap "cd /opt/obramap && docker compose -f docker-compose.prod.yml logs -
 ssh obramap "tail -n 50 /var/log/obramap-backup.log"
 ```
 
-**Stripe:** у test-акаунті два вебхуки на `https://165.22.27.210.sslip.io/api/stripe/webhook` (platform і connect), обидва `whsec_` у серверному `.env`. Локальний dev і сервер працюють з **одним** test-акаунтом Stripe, тому ключі ідемпотентності й `metadata.env` містять мітку середовища (хеш `PUBLIC_URL`), вебхук ігнорує чужі події, а автоматичні повернення робить тільки для сесій зі своєю міткою. Після оновлення коду перезапускай локальний сервер, який слухає `stripe listen`: стара збірка 28.11 повернула гроші за оплату на сервері.
+**Stripe:** у test-акаунті два вебхуки на `https://165.22.27.210.sslip.io/api/stripe/webhook` (platform — 10 подій і connect — `account.updated`; разом код обробляє 11 подій), обидва `whsec_` у серверному `.env`. Локальний dev і сервер працюють з **одним** test-акаунтом Stripe, тому ключі ідемпотентності й `metadata.env` містять мітку середовища (хеш `PUBLIC_URL`), вебхук ігнорує чужі події, а автоматичні повернення робить тільки для сесій зі своєю міткою. Після оновлення коду перезапускай локальний сервер, який слухає `stripe listen`: стара збірка 28.11 повернула гроші за оплату на сервері.
 
 - Веб-воркер один, бо хаб чату, «в мережі» і rate limit живуть у пам'яті процесу. Нагадування не дублюються навіть при кількох процесах (таблиця `chat_reminders`).
 
@@ -195,5 +195,5 @@ frontend/             index.html (карта), contractor.html, dashboard.html, 
 - `frontend/aviso-legal.html`, `privacidad.html`, `cookies.html`, `terminos.html` — юридичні сторінки (Іспанія: LSSI-CE, RGPD); посилання у футері з `ui.js`;
 - `frontend/404.html`, `500.html`, `favicon.svg` — сторінки помилок і іконка;
 - `frontend/assets/icons/` — іконки категорій і розділів (WebP 64 px); відповідність категорія → іконка тільки в `CATEGORIES` у `js/ui.js`;
-- `frontend/verificar.html` + `js/verify.js` — результат посилання з листа; `backend/app/services/verification.py` — токени й ліміти (спільні для реєстрації, «Reenviar» і зміни email);
+- `frontend/verificar.html` + `js/verify.js`, `frontend/restablecer.html` + `js/reset.js` — підтвердження email і відновлення пароля; `backend/app/services/verification.py` — одноразові хешовані токени й ліміти (реєстрація, «Reenviar», зміна email, скидання пароля);
 - `frontend/admin.html` + `js/admin.js` + `css/admin.css`, `backend/app/api/admin.py`, `schemas/admin.py` — сторінка спорів (окремий домен з власними правами доступу).

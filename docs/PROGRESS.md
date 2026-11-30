@@ -1,3 +1,15 @@
+# Безпека і UX (`fix/security-ux`, 30.11.2026)
+
+- **Rate limit за Caddy**: `TRUSTED_PROXIES` (`172.16.0.0/12` у `docker-compose.prod.yml`), `client_ip()` у `core/security.py` читає `X-Forwarded-For` справа лише від довіреного проксі (у `Dockerfile` прибрано `--forwarded-allow-ips "*"`). Тести: `tests/test_client_ip.py` (6).
+- **Нейтральні відповіді**: логін більше не віддає 423 (однаковий 401 і таймінг для невідомого/заблокованого акаунта), реєстрація — нейтральний текст 409, «Reenviar» — однаковий 202 без `sent_to`.
+- **Непідтверджений «чужий» акаунт**: старше 24 год перезаписується при реєстрації або Google-вході (стара сесія і токени стають невалідними); молодше 24 год або підтверджений — лист власнику «Alguien intentó registrarse con tu email».
+- **Модалка спору**: `askText()` у `js/ui.js` замість `prompt()` у `js/payments.js` (CSP-сумісна), оновлено E2E (`test_payments_e2e.py`, `e2e/conftest.py`).
+- **Відновлення пароля** («¿Olvidaste tu contraseña?»): `POST /api/auth/password-reset/request` (нейтральний 202, rate limit 5/хв, токен SHA-256 на 1 год через `EmailToken`, лист через Brevo/SMTP) і `POST /api/auth/password-reset/confirm` (відкликає всі сесії через `token_version` і WS, підтверджує email, знімає блокування), сторінка `restablecer.html` + `js/reset.js` + форма в модалці входу. Тести: `tests/test_password_reset.py` (5).
+- **Документація**: створено `GEMINI.md`, `PROMPT.md` → `docs/old/PROMPT.md`, звірено 11 подій вебхука (10 platform + `account.updated` Connect).
+- Тести: **252 passed** (pytest) + **21 E2E** (Playwright, запускаються окремо з `E2E=1`).
+
+---
+
 # UI-правки + власні іконки (29.11.2026, ніч)
 
 - **Категорії в топбарі** (`ui.js initFilterScroll`): горизонтальний скрол без скролбару, fade і ‹ › тільки з того боку, де ще є категорії (на тачскрінах стрілок немає — свайп), колесо миші крутить убік, ← → Home End між пігулками, вибрана категорія доїжджає у видиму зону (`revealPill`).
