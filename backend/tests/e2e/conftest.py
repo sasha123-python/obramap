@@ -181,6 +181,7 @@ def client_ctx(browser, client_api, console_errors):
 def admin_phone_ctx(browser, admin_api, console_errors):
     """The admin moderating reports from a phone (375 px)."""
     ctx = _ctx(browser, admin_api, console_errors, "admin", viewport={"width": 375, "height": 812})
+    ctx.add_init_script(f"localStorage.setItem('obramap_tour_done:{admin_api.me['id']}:admin', '1');")
     yield ctx
     ctx.close()
 

@@ -65,7 +65,9 @@ export function createMap(el, { center = BCN_CENTER, zoom = 13, onSelect, cluste
         m.setLatLng([it.lat, it.lng]);
         m._om.category = it.category;
         m._om.available = !!it.is_available;
-        m.setIcon(pinIcon(kind, it.category, active === key, !!it.is_available));
+        const ic = pinIcon(kind, it.category, active === key, !!it.is_available);
+        if (m._map) m.setIcon(ic);
+        else m.options.icon = ic;
       }
     }
     const drop = [];

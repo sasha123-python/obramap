@@ -574,12 +574,14 @@ body :is(.job-count #countNum, .detail-price, .quote-price, .adm-stat-n) { font-
   .topbar-actions { gap: 6px; }
   .user-badge { padding: 3px; }
   .user-badge .avatar { width: 34px; height: 34px; }
-  @media (max-width: 420px) { /* up to 5 tap targets (admin) + logo must fit 375px */
+  @media (max-width: 480px) { /* up to 8 compact icons + logo must fit 375px without page overflow */
     .user-badge { display: none; }
-    .topbar { gap: 6px; padding: 0 8px; }
-    .logo { font-size: 15px; }
-    .topbar-actions { gap: 4px; }
-    .topbar-actions .btn { min-width: 38px; padding: 6px 8px; }
+    .topbar { gap: 5px; padding: 0 8px; overflow: hidden; }
+    .logo { font-size: 15px; flex-shrink: 0; }
+    .topbar-actions { gap: 3px; min-width: 0; flex-shrink: 1; overflow-x: auto; scrollbar-width: none; }
+    .topbar-actions::-webkit-scrollbar { display: none; }
+    .topbar-actions .btn { min-width: 32px; min-height: 36px; padding: 5px 6px; flex-shrink: 0; }
+    .topbar-actions .lang-sel { height: 34px; padding: 2px 3px; font-size: 11px; flex-shrink: 0; }
   }
   /* touch: every tappable control at least 40px high */
   .btn, .btn-sm, .filter-btn, .seg button, .fi { min-height: 40px; }

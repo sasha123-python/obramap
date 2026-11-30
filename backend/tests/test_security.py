@@ -24,6 +24,7 @@ PUBLIC = {
     ("GET", "/api/auth/session"),
     ("GET", "/api/auth/google/login"), ("GET", "/api/auth/google/callback"),
     ("GET", "/api/jobs"), ("GET", "/api/jobs/{job_id}"), ("GET", "/api/geo/search"),
+    ("GET", "/api/jobs/photos/{photo_id}"), ("GET", "/api/jobs/photos/{photo_id}/thumb"),
     ("GET", "/api/contractors"), ("GET", "/api/contractors/{user_id}"),
     ("GET", "/api/contractors/{contractor_id}/reviews"),
     ("POST", "/api/stripe/webhook"),

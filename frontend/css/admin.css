@@ -176,6 +176,8 @@ body.adm-detail-open .page { overflow: hidden; }
   .adm-wrap { padding-top: 18px; }
   .overlay#resolveOverlay { padding: 8px; }
   .adm-modal { max-height: calc(100dvh - 16px); }
+  .adm-tabs { overflow-x: auto; scrollbar-width: none; }
+  .adm-tabs .tab { white-space: nowrap; padding: 8px 10px; font-size: 13px; }
 }
 
 /* ── Statistics tab (pure SVG charts, no CDN) ── */
