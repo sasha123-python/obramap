@@ -14,8 +14,9 @@ from app.core.config import settings
 from app.models.user import EmailToken, User
 from app.services import notifications
 
-VERIFY, CHANGE = "verify", "change"
+VERIFY, CHANGE, RESET = "verify", "change", "reset"
 VERIFY_PATH = "/verificar.html"
+RESET_PATH = "/restablecer.html"
 
 
 def hash_token(token: str) -> str:
@@ -37,18 +38,22 @@ async def check_resend_limit(db: AsyncSession, user_id: int) -> None:
 
 
 async def issue(db: AsyncSession, bg: BackgroundTasks, user: User, purpose: str) -> None:
-    """New link for `user` (VERIFY → user.email, CHANGE → user.pending_email) + the mail in the background.
+    """New link for `user` (VERIFY/RESET → user.email, CHANGE → user.pending_email) + the mail in the background.
     The caller commits; a rolled-back request sends a mail whose link simply does not work."""
-    to = user.email if purpose == VERIFY else user.pending_email
+    to = user.pending_email if purpose == CHANGE else user.email
+    hours = settings.PASSWORD_RESET_HOURS if purpose == RESET else settings.EMAIL_TOKEN_HOURS
     token = secrets.token_urlsafe(32)
     db.add(EmailToken(user_id=user.id, token_hash=hash_token(token), purpose=purpose, email=to,
-                      expires_at=datetime.now(timezone.utc) + timedelta(hours=settings.EMAIL_TOKEN_HOURS)))
+                      expires_at=datetime.now(timezone.utc) + timedelta(hours=hours)))
     await db.flush()
-    link = f"{VERIFY_PATH}?token={token}"
+    path = RESET_PATH if purpose == RESET else VERIFY_PATH
+    link = f"{path}?token={token}"
     if purpose == VERIFY:
-        bg.add_task(notifications.verify_email, to, user.name, user.role.value, link, settings.EMAIL_TOKEN_HOURS)
+        bg.add_task(notifications.verify_email, to, user.name, user.role.value, link, hours)
+    elif purpose == RESET:
+        bg.add_task(notifications.password_reset, to, user.name, link, hours)
     else:
-        bg.add_task(notifications.confirm_new_email, to, user.name, link, settings.EMAIL_TOKEN_HOURS)
+        bg.add_task(notifications.confirm_new_email, to, user.name, link, hours)
 
 
 async def find(db: AsyncSession, token: str, *, lock: bool = False) -> EmailToken | None:

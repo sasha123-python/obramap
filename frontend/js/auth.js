@@ -129,11 +129,19 @@ function ensureModal() {
       <form class="tab-pane active" id="tLogin" novalidate>
         <div class="fg"><label class="fl" for="lEmail">Email</label><input class="fi" type="email" id="lEmail" autocomplete="email" placeholder="tu@email.com" required></div>
         <div class="fg"><label class="fl" for="lPass">Contraseña</label><input class="fi" type="password" id="lPass" autocomplete="current-password" placeholder="••••••••" required></div>
-        <label class="consent-row"><input type="checkbox" id="lRemember"><span>Recordarme 30 días en este dispositivo</span></label>
+        <div class="auth-meta">
+          <label class="consent-row"><input type="checkbox" id="lRemember"><span>Recordarme 30 días en este dispositivo</span></label>
+          <button type="button" class="link-btn" data-tab="forgot">¿Olvidaste tu contraseña?</button>
+        </div>
         <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Entrar</button></div>
         <div class="auth-divider"><hr><span>o continuar con</span><hr></div>
         <button type="button" class="google-btn" data-google>${GOOGLE_SVG} Iniciar sesión con Google</button>
         <p class="hint google-off" hidden>El acceso con Google aún no está disponible. Entra con tu email y contraseña.</p>
+      </form>
+      <form class="tab-pane" id="tForgot" novalidate>
+        <p class="muted">Escribe tu email y te enviaremos un enlace de un solo uso (válido 1 hora) para elegir una contraseña nueva.</p>
+        <div class="fg"><label class="fl" for="fEmail">Email</label><input class="fi" type="email" id="fEmail" autocomplete="email" placeholder="tu@email.com" required></div>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-tab="login">Volver</button><button class="btn btn-primary" type="submit">Enviar enlace</button></div>
       </form>
       <form class="tab-pane" id="tReg" novalidate>
         <div class="fg"><label class="fl" for="rName">Nombre</label><input class="fi" id="rName" autocomplete="name" placeholder="Carlos Pérez" required></div>
@@ -175,6 +183,18 @@ function ensureModal() {
       } catch (err) { toastError(err); }
     });
   });
+  $("#tForgot").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const email = $("#fEmail").value.trim();
+    if (!email) { $("#fEmail").focus(); return toast("Introduce tu email", "error"); }
+    busy(e.submitter, async () => {
+      try {
+        const r = await api.post("/auth/password-reset/request", { email });
+        toast(r.message || "Revisa tu correo.", "success");
+        switchTab("login");
+      } catch (err) { toastError(err); }
+    });
+  });
   $("#tReg").addEventListener("submit", (e) => {
     e.preventDefault();
     if (!$("#rTerms").checked) {
@@ -199,7 +219,9 @@ function switchTab(tab) {
   ov.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === tab));
   $("#tLogin").classList.toggle("active", tab === "login");
   $("#tReg").classList.toggle("active", tab === "register");
-  (tab === "login" ? $("#lEmail") : $("#rName")).focus();
+  $("#tForgot").classList.toggle("active", tab === "forgot");
+  if (tab === "forgot" && !$("#fEmail").value && $("#lEmail").value) $("#fEmail").value = $("#lEmail").value;
+  (tab === "login" ? $("#lEmail") : tab === "forgot" ? $("#fEmail") : $("#rName")).focus();
 }
 
 // ── Topbar ──

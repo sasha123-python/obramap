@@ -110,6 +110,23 @@ def register_attempt(to: str, name: str, *, verified: bool) -> None:
           ("/", "Ir a ObraMap"))
 
 
+def password_reset(to: str, name: str, link: str, hours: int) -> None:
+    dur = "1 hora" if hours == 1 else f"{hours} horas"
+    _send(to, "Restablece tu contraseña en ObraMap",
+          [f"Hola {name},",
+           "Hemos recibido una solicitud para cambiar la contraseña de tu cuenta de ObraMap.",
+           f"El enlace funciona una sola vez y caduca en {dur}. Si no lo has pedido tú, ignora este correo."],
+          (link, "Elegir nueva contraseña"))
+
+
+def password_changed(to: str, name: str) -> None:
+    _send(to, "Tu contraseña de ObraMap ha cambiado",
+          [f"Hola {name},",
+           "La contraseña de tu cuenta de ObraMap se ha actualizado y se han cerrado todas las sesiones anteriores.",
+           "Si no has sido tú, restablece tu contraseña de nuevo o responde a este correo enseguida."],
+          ("/", "Ir a ObraMap"))
+
+
 # ── chat + proposals (notify_messages) ──
 def new_message(to: str, name: str, from_name: str, preview: str, conversation_id: int) -> None:
     _send(to, f"Nuevo mensaje de {from_name}", [f"Hola {name},", f"{from_name} te ha escrito en ObraMap:"],

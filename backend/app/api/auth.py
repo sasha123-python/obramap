@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
-from sqlalchemy import select
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,10 +14,10 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import get_current_user, get_optional_user, session_user
 from app.core.security import (
-    clear_auth_cookie, hash_password, login_limiter, register_limiter,
+    clear_auth_cookie, hash_password, login_limiter, register_limiter, reset_limiter,
     set_auth_cookie, verify_limiter, verify_password,
 )
-from app.models.user import RevokedToken, Role, User
+from app.models.user import EmailToken, RevokedToken, Role, User
 from app.schemas.user import LoginIn, RegisterIn, UserOut, UserUpdate
 from app.services import chat, notifications, verification
 
@@ -91,7 +91,7 @@ class ResendIn(BaseModel):
 async def verify_email(data: TokenIn, bg: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     """200 {purpose, email} · 410 expired (verificar.html offers «Enviar un enlace nuevo») · 400 invalid / used."""
     t = await verification.find(db, data.token, lock=True)
-    if not t or t.used_at:
+    if not t or t.used_at or t.purpose not in (verification.VERIFY, verification.CHANGE):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
     user = await db.scalar(select(User).where(User.id == t.user_id).with_for_update())
     if not user or user.deleted_at is not None or not user.is_active:
@@ -128,7 +128,7 @@ async def resend_verification(bg: BackgroundTasks, data: ResendIn | None = None,
     if user is None and data and data.token:
         anon = True
         t = await verification.find(db, data.token)
-        if not t or t.used_at:
+        if not t or t.used_at or t.purpose not in (verification.VERIFY, verification.CHANGE):
             return _RESEND_OK
         user, purpose = await db.get(User, t.user_id), t.purpose
         if not user or not user.is_active or user.deleted_at is not None:
@@ -215,6 +215,66 @@ async def logout_all(response: Response, user: User = Depends(get_current_user),
 class PasswordIn(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=8, max_length=128)
+
+
+class ResetRequestIn(BaseModel):
+    email: EmailStr
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _norm(cls, v):
+        return v.strip().lower() if isinstance(v, str) else v
+
+
+class ResetConfirmIn(BaseModel):
+    token: str = Field(min_length=10, max_length=100)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+_RESET_OK = {"message": "Si existe una cuenta con este email, te hemos enviado un enlace para restablecer la contraseña."}
+
+
+@router.post("/password-reset/request", status_code=202, dependencies=[Depends(reset_limiter)])
+async def request_password_reset(data: ResetRequestIn, bg: BackgroundTasks, db: AsyncSession = Depends(get_db)):
+    """«¿Olvidaste tu contraseña?»: same 202 response whether the address exists or not.
+    One-time hashed token (1 h) mailed via Brevo/SMTP; per-account resend limits apply silently."""
+    user = await db.scalar(select(User).where(User.email == data.email).with_for_update())
+    if user and user.is_active and user.deleted_at is None:
+        try:
+            await verification.check_resend_limit(db, user.id)
+        except HTTPException:
+            return _RESET_OK
+        await verification.issue(db, bg, user, verification.RESET)
+        await db.commit()
+    return _RESET_OK
+
+
+@router.post("/password-reset/confirm", dependencies=[Depends(reset_limiter)])
+async def confirm_password_reset(data: ResetConfirmIn, bg: BackgroundTasks, db: AsyncSession = Depends(get_db)):
+    """Consume a one-time reset token, set the new password, confirm email ownership, and revoke all sessions."""
+    t = await verification.find(db, data.token, lock=True)
+    if not t or t.purpose != verification.RESET or t.used_at:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
+    user = await db.scalar(select(User).where(User.id == t.user_id).with_for_update())
+    if not user or user.deleted_at is not None or not user.is_active or t.email != user.email:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
+    if verification.expired(t):
+        raise HTTPException(status.HTTP_410_GONE, "El enlace ha caducado. Solicita uno nuevo.")
+    now = datetime.now(timezone.utc)
+    t.used_at = now
+    # burn any older reset links for this user too
+    await db.execute(update(EmailToken).where(
+        EmailToken.user_id == user.id, EmailToken.purpose == verification.RESET, EmailToken.used_at.is_(None),
+    ).values(used_at=now))
+    user.password_hash = await asyncio.to_thread(hash_password, data.new_password)
+    user.failed_logins, user.locked_until = 0, None
+    if user.email_verified_at is None:
+        user.email_verified_at = now  # opening the emailed link proved ownership of the address
+    await revoke_all(db, user)
+    await db.commit()
+    await chat.hub.close_user(user.id)
+    bg.add_task(notifications.password_changed, user.email, user.name)
+    return {"message": "Contraseña actualizada. Ya puedes iniciar sesión."}
 
 
 @router.post("/password", status_code=204, dependencies=[Depends(login_limiter)])

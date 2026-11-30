@@ -75,8 +75,9 @@ class Settings(BaseSettings):
     # header is ignored and the TCP peer is the client. Production: the compose network (only Caddy talks to api)
     TRUSTED_PROXIES: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
-    # email confirmation links («Confirma tu email», «Cambiar email»)
+    # email confirmation links («Confirma tu email», «Cambiar email») and password reset
     EMAIL_TOKEN_HOURS: int = 24
+    PASSWORD_RESET_HOURS: int = 1
     EMAIL_RESEND_GAP_S: int = 120   # «Reenviar»: at most one link every 2 minutes…
     EMAIL_RESEND_PER_DAY: int = 5   # …and 5 links a day per account (the sign-up mail counts)
 

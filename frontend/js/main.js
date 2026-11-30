@@ -15,5 +15,7 @@ if (page === "index") {
   (await import("./admin.js")).initAdminPage();
 } else if (page === "verify") {
   (await import("./verify.js")).initVerifyPage();
+} else if (page === "reset") {
+  (await import("./reset.js")).initResetPage();
 }
 // legal and error pages load ui.js directly (footer + cookie banner)
