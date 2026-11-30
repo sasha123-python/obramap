@@ -40,6 +40,9 @@ services:
     <<: *app
     environment:
       RUN_REMINDERS: "false"
+      # X-Forwarded-For is believed only from this range: the private compose network, where Caddy is the only
+      # client of api (api publishes no port). Caddy itself overwrites any X-Forwarded-For sent by a visitor.
+      TRUSTED_PROXIES: "172.16.0.0/12"
     mem_limit: 512m
     volumes:
       - uploads:/app/backend/uploads

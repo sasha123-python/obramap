@@ -1,8 +1,10 @@
-"""Passwords (argon2), JWT (PyJWT only), auth cookie, in-memory rate limiter."""
+"""Passwords (argon2), JWT (PyJWT only), auth cookie, client IP behind the proxy, in-memory rate limiter."""
+import ipaddress
 import secrets
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 
 import jwt
 from argon2 import PasswordHasher
@@ -70,6 +72,37 @@ def clear_auth_cookie(response: Response) -> None:
     response.delete_cookie(settings.COOKIE_NAME, path="/")
 
 
+@lru_cache(maxsize=1)
+def _proxy_nets(raw: tuple[str, ...]) -> tuple:
+    return tuple(ipaddress.ip_network(n, strict=False) for n in raw)
+
+
+def _is_proxy(ip: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(addr in net for net in _proxy_nets(tuple(settings.TRUSTED_PROXIES)))
+
+
+def client_ip(request: Request) -> str:
+    """The real visitor IP. X-Forwarded-For is read ONLY when the TCP peer is a trusted proxy (Caddy), and then
+    from the right: each proxy appends the address it saw, so entries a client typed itself sit on the left
+    and are never reached. Anything unparsable → the peer (never a client-chosen string)."""
+    peer = request.client.host if request.client else "?"
+    if not _is_proxy(peer):
+        return peer
+    hops = [h.strip() for v in request.headers.getlist("x-forwarded-for") for h in v.split(",")]
+    for hop in reversed(hops):
+        try:
+            ip = str(ipaddress.ip_address(hop))
+        except ValueError:
+            return peer
+        if not _is_proxy(ip):
+            return ip
+    return peer
+
+
 class RateLimiter:
     """Sliding-window limiter per (client IP, bucket). Single-process only."""
 
@@ -78,7 +111,7 @@ class RateLimiter:
         self.hits: dict[str, deque] = defaultdict(deque)
 
     def __call__(self, request: Request) -> None:
-        self.check(request.client.host if request.client else "?")
+        self.check(client_ip(request))
 
     def check(self, key: str) -> None:
         now = time.monotonic()

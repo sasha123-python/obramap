@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import CHAT_UPLOAD_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
 from app.core.deps import check_reauth, get_current_user, get_optional_user
-from app.core.security import clear_auth_cookie, consent_limiter, export_limiter, login_limiter
+from app.core.security import client_ip, clear_auth_cookie, consent_limiter, export_limiter, login_limiter
 from app.models.contractor_profile import ContractorProfile
 from app.models.conversation import Conversation, Message, MessageKind, OfferTemplate, SavedReply
 from app.models.job import Job, JobStatus
@@ -54,7 +54,7 @@ async def log_consent(db: AsyncSession, request: Request, user_id: int, version:
         return
     db.add(ConsentLog(user_id=user_id, policy_version=version, categories=cats, consented_at=at,
                       user_agent=(request.headers.get("user-agent") or "")[:255] or None,
-                      ip_truncated=truncate_ip(request.client.host if request.client else None)))
+                      ip_truncated=truncate_ip(client_ip(request))))
 
 
 def consent_from_cookie(request: Request) -> tuple[list[str], int] | None:

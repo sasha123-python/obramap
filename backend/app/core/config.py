@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     # true → Content-Security-Policy-Report-Only (violations only reported to /api/csp-report)
     CSP_REPORT_ONLY: bool = False
 
+    # reverse proxies whose X-Forwarded-For is believed (comma-separated IPs / CIDR). Empty (local dev) → the
+    # header is ignored and the TCP peer is the client. Production: the compose network (only Caddy talks to api)
+    TRUSTED_PROXIES: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
     # email confirmation links («Confirma tu email», «Cambiar email»)
     EMAIL_TOKEN_HOURS: int = 24
     EMAIL_RESEND_GAP_S: int = 120   # «Reenviar»: at most one link every 2 minutes…
@@ -104,6 +108,19 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             v = v.split(",")
         return [e.strip().lower() for e in v if e.strip()]
+
+    @field_validator("TRUSTED_PROXIES", mode="before")
+    @classmethod
+    def _split_proxies(cls, v):
+        import ipaddress
+        if isinstance(v, str):
+            v = v.split(",")
+        nets = [p.strip() for p in v if p.strip()]
+        for n in nets:
+            if n == "*":
+                raise ValueError("TRUSTED_PROXIES must list explicit proxies, '*' would let anyone fake their IP")
+            ipaddress.ip_network(n, strict=False)  # a typo fails at start-up, not silently
+        return nets
 
     @field_validator("JWT_ALGORITHM")
     @classmethod
