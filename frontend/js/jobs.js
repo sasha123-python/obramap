@@ -4,9 +4,9 @@ import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
 import { createMap } from "./map.js";
 import {
-  $, $$, CATEGORIES, attachAddressAutocomplete, busy, catLabel, categoryOptions, closeModal, debounce, errorState, esc,
-  fmtDate, haversineKm, hideLoading, icon, initFilterScroll, initSheet, revealPill, money, openModal, openReportModal,
-  plural, toCents, toast, toastError,
+  $, $$, CATEGORIES, attachAddressAutocomplete, bindGallery, busy, catLabel, categoryOptions, closeModal,
+  createPhotoPicker, debounce, errorState, esc, fmtDate, haversineKm, hideLoading, icon, initFilterScroll, initSheet,
+  money, openModal, openReportModal, plural, renderGalleryHtml, revealPill, toCents, toast, toastError,
 } from "./ui.js";
 
 // ── Jobs mode ──
@@ -23,10 +23,14 @@ export const jobsMode = {
     return true;
   },
   card(j) {
-    return `<div class="card-top"><div class="card-title">${esc(j.title)}</div><div class="card-price">${money(j.budget_cents)}</div></div>
+    const thumb = j.photos?.[0]
+      ? `<div class="card-thumb-wrap"><img src="${esc(j.photos[0].thumb_url)}" alt="" loading="lazy" decoding="async">${j.photos.length > 1 ? `<span class="card-thumb-cnt">📷 ${j.photos.length}</span>` : ""}</div>`
+      : "";
+    const inner = `<div class="card-top"><div class="card-title">${esc(j.title)}</div><div class="card-price">${money(j.budget_cents)}</div></div>
       <div class="card-tags"><span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
       <p class="card-desc">${esc(j.description)}</p>
       <div class="card-date">Publicado el ${fmtDate(j.created_at)}${j._km != null ? ` · a ${j._km.toFixed(1)} km` : ""}</div>`;
+    return thumb ? `<div class="card-with-thumb">${thumb}<div class="card-body">${inner}</div></div>` : inner;
   },
   detail(j) {
     const u = getUser();
@@ -49,6 +53,7 @@ export const jobsMode = {
     return `<div class="detail-cat">${catLabel(j.category, 20)}</div>
       <h2 class="detail-title">${esc(j.title)}</h2>
       <div class="detail-price">${money(j.budget_cents)} ${j.budget_cents != null ? "<small>presupuesto</small>" : ""}</div>
+      ${renderGalleryHtml(j.photos)}
       <p class="detail-desc">${esc(j.description)}</p>
       <div class="detail-meta">
         ${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}
@@ -164,6 +169,18 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
     const it = mode.items.find(i => i.id === selected);
     if (!it) return closeDetail();
     $("#detailBody").innerHTML = mode.detail(it);
+    if (mode.kind === "job" && it.photos?.length) {
+      const u = getUser();
+      bindGallery($("#detailBody"), it.photos, {
+        onAdminDelete: u?.is_admin ? async (pid) => {
+          await api.del(`/admin/job-photos/${pid}`);
+          it.photos = it.photos.filter(p => p.id !== pid);
+          toast("Foto eliminada", "success");
+          renderList();
+          renderDetail();
+        } : null,
+      });
+    }
     $("#detail").classList.add("open");
     sheet.set("peek");
   }
@@ -262,6 +279,7 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
 // ── Post a job ──
 function setupPostJob(mapCtl, onCreated) {
   $("#pCat").innerHTML = categoryOptions("renovation");
+  const photoPicker = $("#postPhotos") ? createPhotoPicker($("#postPhotos"), { max: 5 }) : null;
   let loc = null, picking = false;
   const hint = $("#pAddrHint");
   const setLoc = (l, how) => {
@@ -305,8 +323,16 @@ function setupPostJob(mapCtl, onCreated) {
           district: loc.district || null, lat: loc.lat, lng: loc.lng,
           contact_phone: $("#pPhone").value.trim() || null,
         });
+        const files = photoPicker ? photoPicker.getFiles() : [];
+        job.photos = [];
+        for (const file of files) {
+          const fd = new FormData();
+          fd.append("file", file);
+          try { job.photos.push(await api.upload(`/jobs/${job.id}/photos`, fd)); }
+          catch (err) { toastError(err); }
+        }
         closeModal("postOverlay");
-        e.target.reset(); setLoc(null);
+        e.target.reset(); setLoc(null); photoPicker?.reset();
         toast("¡Obra publicada!", "success");
         onCreated(job);
       } catch (err) { toastError(err); }

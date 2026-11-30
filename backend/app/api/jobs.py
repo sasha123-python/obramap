@@ -1,20 +1,25 @@
-"""Jobs CRUD, radius search (ST_DWithin), auto-expiry, contact reveal, geocoding."""
+"""Jobs CRUD, radius search (ST_DWithin), auto-expiry, contact reveal, geocoding, job photos."""
+import asyncio
+import io
+import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
+from PIL import Image, ImageOps
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
+from app.core.config import JOB_UPLOAD_DIR, settings
 from app.core.db import get_db
-from app.core.deps import (get_current_user, get_optional_user, require_contractor, require_verified,
+from app.core.deps import (get_current_user, get_optional_user, is_admin, require_contractor, require_verified,
                             require_verified_client, require_verified_contractor)
-from app.core.security import contact_limiter, contact_user_limiter, geo_limiter
+from app.core.security import contact_limiter, contact_user_limiter, geo_limiter, upload_limiter
 from app.models.contractor_profile import ContractorProfile
-from app.models.job import Category, Job, JobStatus
+from app.models.job import Category, Job, JobPhoto, JobStatus
 from app.models.quote import Quote, QuoteStatus
 from app.models.user import User
-from app.schemas.job import JobContact, JobCreate, JobOut, JobOwnerOut, JobUpdate
+from app.schemas.job import JobContact, JobCreate, JobOut, JobOwnerOut, JobPhotoOrderIn, JobPhotoOut, JobUpdate
 from app.services import chat, geo, notifications
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -23,6 +28,54 @@ geo_router = APIRouter(prefix="/geo", tags=["geo"])
 _LAT, _LNG = geo.lat_lng_cols(Job.location)
 _QC = (select(func.count(Quote.id)).where(Quote.job_id == Job.id, Quote.status == QuoteStatus.pending)
        .correlate(Job).scalar_subquery().label("qc"))
+
+MAX_PHOTO_BYTES = 5 * 1024 * 1024
+MAX_PHOTO_PIXELS = 40_000_000
+_ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+_FULL_MAX = (1600, 1600)
+_THUMB_MAX = (480, 480)
+
+
+def _encode_webp_pair(data: bytes) -> tuple[bytes, bytes] | None:
+    """Validate format/pixels, apply EXIF orientation, strip all EXIF/GPS metadata,
+    and return (full_webp_bytes, thumb_webp_bytes)."""
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            if im.format not in _ALLOWED_FORMATS or im.width * im.height > MAX_PHOTO_PIXELS:
+                return None
+            im = ImageOps.exif_transpose(im)
+            if im.mode not in ("RGB", "RGBA"):
+                im = im.convert("RGB")
+            # Copy pixel data into a clean image so no EXIF/GPS/comments/profiles survive
+            clean = Image.new(im.mode, im.size)
+            clean.putdata(list(im.getdata()))
+            full = clean.copy()
+            full.thumbnail(_FULL_MAX, Image.Resampling.LANCZOS)
+            full_buf = io.BytesIO()
+            full.save(full_buf, "WEBP", quality=82, method=4)
+
+            thumb = clean.copy()
+            thumb.thumbnail(_THUMB_MAX, Image.Resampling.LANCZOS)
+            thumb_buf = io.BytesIO()
+            thumb.save(thumb_buf, "WEBP", quality=78, method=4)
+            return full_buf.getvalue(), thumb_buf.getvalue()
+    except (OSError, ValueError, Image.DecompressionBombError, SyntaxError):
+        return None
+
+
+def _photo_out(ph: JobPhoto) -> JobPhotoOut:
+    return JobPhotoOut(
+        id=ph.id,
+        url=f"/api/jobs/photos/{ph.id}",
+        thumb_url=f"/api/jobs/photos/{ph.id}/thumb",
+        position=ph.position,
+    )
+
+
+def remove_photo_files(ph: JobPhoto) -> None:
+    for fn in (ph.filename, ph.thumb_filename):
+        if fn and "/" not in fn and "\\" not in fn:
+            (JOB_UPLOAD_DIR / fn).unlink(missing_ok=True)
 
 
 async def lock_job(db: AsyncSession, job_id: int, owner: User | None = None) -> Job:
@@ -50,6 +103,7 @@ def _out(job: Job, lat: float, lng: float, qc: int = 0, dist_m: float | None = N
         status=job.status.value, owner_id=job.owner_id, owner_name=job.owner.name.split(" ")[0],
         created_at=job.created_at, expires_at=job.expires_at, work_done_at=job.work_done_at,
         distance_km=round(dist_m / 1000, 2) if dist_m is not None else None, quotes_count=qc or 0,
+        photos=[_photo_out(ph) for ph in (job.photos or [])],
     )
     if owner_view:
         return JobOwnerOut(**data, lat=lat, lng=lng, address=job.address, contact_phone=job.contact_phone)
@@ -130,6 +184,108 @@ async def create_job(data: JobCreate, user: User = Depends(require_verified_clie
     return _out(*await _get_job(db, job.id), owner_view=True)
 
 
+@router.get("/photos/{photo_id}", include_in_schema=False)
+async def get_job_photo(photo_id: int, db: AsyncSession = Depends(get_db),
+                        user: User | None = Depends(get_optional_user)):
+    return await _serve_job_photo(db, photo_id, user, thumb=False)
+
+
+@router.get("/photos/{photo_id}/thumb", include_in_schema=False)
+async def get_job_photo_thumb(photo_id: int, db: AsyncSession = Depends(get_db),
+                              user: User | None = Depends(get_optional_user)):
+    return await _serve_job_photo(db, photo_id, user, thumb=True)
+
+
+async def _serve_job_photo(db: AsyncSession, photo_id: int, user: User | None, *, thumb: bool):
+    row = (await db.execute(
+        select(JobPhoto, User)
+        .join(Job, Job.id == JobPhoto.job_id)
+        .join(User, User.id == Job.owner_id)
+        .where(JobPhoto.id == photo_id)
+    )).first()
+    if not row:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto no encontrada")
+    ph, owner = row
+    # Banned or inactive owners' photos are hidden from everyone except verified admins
+    if (not owner.is_active or owner.banned_at is not None) and not (user and is_admin(user)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto no encontrada")
+    fn = ph.thumb_filename if thumb else ph.filename
+    path = JOB_UPLOAD_DIR / fn
+    if "/" in fn or "\\" in fn or not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto no encontrada")
+    return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "private, max-age=300"})
+
+
+@router.post("/{job_id}/photos", response_model=JobPhotoOut, status_code=201)
+async def add_job_photo(job_id: int, file: UploadFile, user: User = Depends(require_verified_client),
+                        db: AsyncSession = Depends(get_db)):
+    j = (await _get_job(db, job_id))[0]
+    if j.owner_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "No es tu obra")
+    if j.status != JobStatus.open:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se pueden editar obras abiertas")
+    if len(j.photos) >= settings.MAX_JOB_PHOTOS:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Máximo {settings.MAX_JOB_PHOTOS} fotos por obra")
+    total = await db.scalar(
+        select(func.count(JobPhoto.id)).join(Job, Job.id == JobPhoto.job_id).where(Job.owner_id == user.id)
+    ) or 0
+    if total >= settings.MAX_USER_JOB_PHOTOS:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Has alcanzado el límite de {settings.MAX_USER_JOB_PHOTOS} fotos")
+    upload_limiter.check(f"u{user.id}")
+    raw = await file.read(MAX_PHOTO_BYTES + 1)
+    if len(raw) > MAX_PHOTO_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "La foto supera 5 MB")
+    res = await asyncio.to_thread(_encode_webp_pair, raw)
+    if not res:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Solo fotos JPG, PNG o WEBP")
+    full_bytes, thumb_bytes = res
+    token = secrets.token_hex(8)
+    fn = f"j{job_id}_{token}.webp"
+    thumb_fn = f"j{job_id}_{token}_thumb.webp"
+    JOB_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    (JOB_UPLOAD_DIR / fn).write_bytes(full_bytes)
+    (JOB_UPLOAD_DIR / thumb_fn).write_bytes(thumb_bytes)
+    next_pos = max((p.position for p in j.photos), default=-1) + 1
+    ph = JobPhoto(job_id=job_id, filename=fn, thumb_filename=thumb_fn, position=next_pos)
+    db.add(ph)
+    await db.commit()
+    await db.refresh(ph)
+    return _photo_out(ph)
+
+
+@router.delete("/{job_id}/photos/{photo_id}", status_code=204)
+async def delete_job_photo(job_id: int, photo_id: int, user: User = Depends(require_verified_client),
+                           db: AsyncSession = Depends(get_db)):
+    j = (await _get_job(db, job_id))[0]
+    if j.owner_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "No es tu obra")
+    if j.status != JobStatus.open:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se pueden editar obras abiertas")
+    ph = next((p for p in j.photos if p.id == photo_id), None)
+    if not ph:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto no encontrada")
+    await db.delete(ph)
+    await db.commit()
+    remove_photo_files(ph)
+
+
+@router.put("/{job_id}/photos/order", response_model=list[JobPhotoOut])
+async def reorder_job_photos(job_id: int, data: JobPhotoOrderIn, user: User = Depends(require_verified_client),
+                             db: AsyncSession = Depends(get_db)):
+    j = (await _get_job(db, job_id))[0]
+    if j.owner_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "No es tu obra")
+    if j.status != JobStatus.open:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se pueden editar obras abiertas")
+    by_id = {p.id: p for p in j.photos}
+    if set(data.photo_ids) != set(by_id.keys()) or len(data.photo_ids) != len(by_id):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lista de fotos no válida")
+    for idx, pid in enumerate(data.photo_ids):
+        by_id[pid].position = idx
+    await db.commit()
+    return [_photo_out(by_id[pid]) for pid in data.photo_ids]
+
+
 @router.get("/{job_id}", response_model=JobOut | JobOwnerOut)
 async def get_job(job_id: int, db: AsyncSession = Depends(get_db),
                   user: User | None = Depends(get_optional_user)):
@@ -166,8 +322,11 @@ async def delete_job(job_id: int, user: User = Depends(get_current_user),
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No es tu obra")
     if j.status not in (JobStatus.open, JobStatus.expired):
         raise HTTPException(status.HTTP_409_CONFLICT, "La obra ya está en curso y no se puede borrar")
+    photos = list(j.photos or [])
     await db.delete(j)
     await db.commit()
+    for ph in photos:
+        remove_photo_files(ph)
 
 
 @router.get("/{job_id}/contact", response_model=JobContact, dependencies=[Depends(contact_limiter)])

@@ -75,6 +75,17 @@ class JobUpdate(BaseModel):
         return self
 
 
+class JobPhotoOut(BaseModel):
+    id: int
+    url: str
+    thumb_url: str
+    position: int = 0
+
+
+class JobPhotoOrderIn(BaseModel):
+    photo_ids: list[int] = Field(min_length=1, max_length=10)
+
+
 class JobOut(BaseModel):
     """Public view: approximate location (~100 m), no address/contacts."""
     id: int
@@ -93,6 +104,7 @@ class JobOut(BaseModel):
     work_done_at: datetime | None = None
     distance_km: float | None = None
     quotes_count: int = 0
+    photos: list[JobPhotoOut] = []
 
 
 class JobOwnerOut(JobOut):

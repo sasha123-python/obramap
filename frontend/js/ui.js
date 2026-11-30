@@ -418,3 +418,230 @@ export function initSheet(sheet) {
   sheet.addEventListener("pointercancel", onUp);
   return { set: (s) => { if (mq.matches) sheet.dataset.state = s; } };
 }
+
+// ── Fullscreen photo lightbox (swipe + arrows + keyboard + optional admin delete) ──
+export function openLightbox(photos, startIndex = 0, { onAdminDelete = null } = {}) {
+  if (!photos?.length) return;
+  let items = [...photos];
+  let idx = Math.max(0, Math.min(startIndex, items.length - 1));
+  let lb = $("#sharedLightbox");
+  if (!lb) {
+    document.body.insertAdjacentHTML("beforeend", `
+      <div class="lightbox" id="sharedLightbox" role="dialog" aria-modal="true" aria-label="Galería">
+        <button class="lightbox-close" type="button" id="lbClose" aria-label="Cerrar">✕</button>
+        <button class="lightbox-nav prev" type="button" id="lbPrev" aria-label="Anterior">‹</button>
+        <img class="lightbox-img" id="lbImg" alt="">
+        <button class="lightbox-nav next" type="button" id="lbNext" aria-label="Siguiente">›</button>
+        <div class="lightbox-bar">
+          <span id="lbCount"></span>
+          <button class="btn btn-danger btn-sm" type="button" id="lbDel" hidden>🗑 Eliminar foto</button>
+        </div>
+      </div>`);
+    lb = $("#sharedLightbox");
+  }
+  const img = $("#lbImg", lb), prev = $("#lbPrev", lb), next = $("#lbNext", lb);
+  const cnt = $("#lbCount", lb), delBtn = $("#lbDel", lb), closeBtn = $("#lbClose", lb);
+
+  const render = () => {
+    if (!items.length) return close();
+    idx = (idx + items.length) % items.length;
+    const p = items[idx];
+    img.src = p.url || p.thumb_url || p;
+    cnt.textContent = `${idx + 1} / ${items.length}`;
+    prev.hidden = next.hidden = items.length < 2;
+    delBtn.hidden = !(onAdminDelete && p.id);
+  };
+  const step = (d) => { idx += d; render(); };
+  const close = () => {
+    lb.classList.remove("open");
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowLeft" && items.length > 1) step(-1);
+    else if (e.key === "ArrowRight" && items.length > 1) step(1);
+  };
+
+  prev.onclick = () => step(-1);
+  next.onclick = () => step(1);
+  closeBtn.onclick = close;
+  lb.onclick = (e) => { if (e.target === lb) close(); };
+  delBtn.onclick = async () => {
+    const cur = items[idx];
+    if (!cur?.id || !onAdminDelete) return;
+    if (!confirm("¿Eliminar esta foto definitivamente?")) return;
+    await busy(delBtn, async () => {
+      await onAdminDelete(cur.id);
+      items = items.filter(x => x.id !== cur.id);
+      render();
+    });
+  };
+  let sx = 0;
+  img.onpointerdown = (e) => { sx = e.clientX; };
+  img.onpointerup = (e) => {
+    const dx = e.clientX - sx;
+    if (Math.abs(dx) > 40 && items.length > 1) step(dx < 0 ? 1 : -1);
+  };
+  document.addEventListener("keydown", onKey);
+  lb.classList.add("open");
+  render();
+}
+
+// ── Detail gallery carousel (swipe + arrows + counter + lightbox) ──
+export function renderGalleryHtml(photos) {
+  if (!photos?.length) return "";
+  return `<div class="detail-gallery" data-gallery>
+    <div class="detail-gallery-track">${photos.map((p, i) =>
+      `<div class="detail-gallery-slide" data-slide="${i}"><img src="${esc(p.thumb_url || p.url)}" alt="" loading="lazy" decoding="async"></div>`
+    ).join("")}</div>
+    ${photos.length > 1 ? `<button class="detail-gallery-nav prev" type="button" data-gnav="-1" aria-label="Anterior">‹</button>
+      <button class="detail-gallery-nav next" type="button" data-gnav="1" aria-label="Siguiente">›</button>` : ""}
+    <div class="detail-gallery-count" data-gcount>1 / ${photos.length}</div>
+  </div>`;
+}
+
+export function bindGallery(root, photos, { onAdminDelete = null } = {}) {
+  const box = root?.querySelector("[data-gallery]");
+  if (!box || !photos?.length) return;
+  const track = box.querySelector(".detail-gallery-track");
+  const counter = box.querySelector("[data-gcount]");
+  const curIdx = () => Math.max(0, Math.min(photos.length - 1, Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
+  track.addEventListener("scroll", () => {
+    if (counter) counter.textContent = `${curIdx() + 1} / ${photos.length}`;
+  }, { passive: true });
+  box.addEventListener("click", (e) => {
+    const nav = e.target.closest("[data-gnav]");
+    if (nav) {
+      const next = (curIdx() + Number(nav.dataset.gnav) + photos.length) % photos.length;
+      track.scrollTo({ left: next * track.clientWidth, behavior: "smooth" });
+      return;
+    }
+    const slide = e.target.closest("[data-slide]");
+    if (slide) openLightbox(photos, Number(slide.dataset.slide), { onAdminDelete });
+  });
+}
+
+// ── Photo picker (drag & drop + mobile picker + preview + delete + reorder) ──
+export function createPhotoPicker(container, { max = 5, initial = [], onUpload = null, onDelete = null, onReorder = null } = {}) {
+  // Each entry: { id?: number, file?: File, url: string, local?: boolean }
+  let items = (initial || []).map(p => ({ id: p.id, url: p.thumb_url || p.url }));
+  let dragFrom = -1;
+
+  container.innerHTML = `
+    <div class="photo-drop" data-drop tabindex="0" role="button">
+      <div class="photo-drop-txt">📷 Arrastra fotos aquí o <b>elige desde tu dispositivo</b> (máx. ${max}, JPG/PNG/WEBP ≤ 5 MB)</div>
+      <input type="file" accept="image/jpeg,image/png,image/webp" multiple>
+    </div>
+    <div class="photo-grid" data-grid></div>`;
+  const drop = container.querySelector("[data-drop]");
+  const input = drop.querySelector("input");
+  const grid = container.querySelector("[data-grid]");
+
+  const render = () => {
+    drop.hidden = items.length >= max;
+    grid.innerHTML = items.map((it, i) => `
+      <div class="photo-item" draggable="true" data-idx="${i}">
+        <img src="${esc(it.url)}" alt="" loading="lazy">
+        <button class="photo-item-del" type="button" data-del="${i}" aria-label="Eliminar">✕</button>
+        ${items.length > 1 ? `<div class="photo-item-ord">
+          <button type="button" data-mv="-1" data-idx="${i}" ${i === 0 ? "disabled" : ""} aria-label="Mover izquierda">‹</button>
+          <button type="button" data-mv="1" data-idx="${i}" ${i === items.length - 1 ? "disabled" : ""} aria-label="Mover derecha">›</button>
+        </div>` : ""}
+      </div>`).join("");
+  };
+
+  async function addFiles(fileList) {
+    const files = [...fileList];
+    for (const file of files) {
+      if (items.length >= max) { toast(`Máximo ${max} fotos`, "error"); break; }
+      if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) { toast("Solo fotos JPG, PNG o WEBP", "error"); continue; }
+      if (file.size > 5 * 1024 * 1024) { toast("La foto supera 5 MB", "error"); continue; }
+      if (onUpload) {
+        try {
+          const uploaded = await onUpload(file);
+          items.push({ id: uploaded.id, url: uploaded.thumb_url || uploaded.url });
+          render();
+        } catch (err) { toastError(err); }
+      } else {
+        items.push({ file, url: URL.createObjectURL(file), local: true });
+        render();
+      }
+    }
+    input.value = "";
+  }
+
+  async function move(from, to) {
+    if (to < 0 || to >= items.length || from === to) return;
+    const [moved] = items.splice(from, 1);
+    items.splice(to, 0, moved);
+    render();
+    if (onReorder && items.every(x => x.id)) {
+      try { await onReorder(items.map(x => x.id)); } catch (err) { toastError(err); }
+    }
+  }
+
+  drop.addEventListener("click", () => input.click());
+  drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("dragover"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("dragover"));
+  drop.addEventListener("drop", (e) => {
+    e.preventDefault(); drop.classList.remove("dragover");
+    if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+  });
+  input.addEventListener("change", () => { if (input.files?.length) addFiles(input.files); });
+
+  grid.addEventListener("click", async (e) => {
+    const del = e.target.closest("[data-del]");
+    if (del) {
+      const i = Number(del.dataset.del), it = items[i];
+      if (!it) return;
+      if (onDelete && it.id) {
+        try { await onDelete(it.id); } catch (err) { return toastError(err); }
+      }
+      if (it.local) URL.revokeObjectURL(it.url);
+      items.splice(i, 1);
+      render();
+      return;
+    }
+    const mv = e.target.closest("[data-mv]");
+    if (mv) move(Number(mv.dataset.idx), Number(mv.dataset.idx) + Number(mv.dataset.mv));
+  });
+
+  grid.addEventListener("dragstart", (e) => {
+    const el = e.target.closest(".photo-item");
+    if (!el) return;
+    dragFrom = Number(el.dataset.idx);
+    el.classList.add("dragging");
+  });
+  grid.addEventListener("dragend", (e) => {
+    e.target.closest(".photo-item")?.classList.remove("dragging");
+    $$(".photo-item.dragover", grid).forEach(x => x.classList.remove("dragover"));
+    dragFrom = -1;
+  });
+  grid.addEventListener("dragover", (e) => {
+    if (dragFrom < 0) return;
+    const el = e.target.closest(".photo-item");
+    if (!el) return;
+    e.preventDefault();
+    $$(".photo-item.dragover", grid).forEach(x => x.classList.remove("dragover"));
+    el.classList.add("dragover");
+  });
+  grid.addEventListener("drop", (e) => {
+    if (dragFrom < 0) return;
+    const el = e.target.closest(".photo-item");
+    if (!el) return;
+    e.preventDefault();
+    move(dragFrom, Number(el.dataset.idx));
+  });
+
+  render();
+  return {
+    getFiles: () => items.filter(x => x.file).map(x => x.file),
+    getItems: () => items,
+    reset: () => {
+      items.forEach(x => { if (x.local) URL.revokeObjectURL(x.url); });
+      items = [];
+      render();
+    },
+  };
+}

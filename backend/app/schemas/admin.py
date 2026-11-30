@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.schemas.job import clean_text
+from app.schemas.job import JobPhotoOut, clean_text
 
 ReasonKey = Literal["no_payment", "no_show", "bad_work", "abusive", "spam_scam", "other"]
 TargetType = Literal["profile", "chat", "job"]
@@ -94,6 +94,7 @@ class ReportDetail(BaseModel):
     has_chat: bool
     journal: list[JournalItem]
     needs_password: bool
+    job_photos: list[JobPhotoOut] = []
 
 
 class UserRow(BaseModel):

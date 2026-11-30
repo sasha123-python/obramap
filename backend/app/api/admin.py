@@ -11,11 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import revoke_all
 from app.api.conversations import _MEDIA
+from app.api.jobs import _photo_out, remove_photo_files
 from app.core.config import CHAT_UPLOAD_DIR
 from app.core.db import get_db
 from app.core.deps import check_reauth, require_admin
 from app.core.security import admin_limiter
 from app.models.conversation import Conversation, Message, MessageKind
+from app.models.job import Job, JobPhoto
 from app.models.moderation import REPORT_REASONS, AdminAction, Report, UserWarning
 from app.models.user import User
 from app.schemas.admin import (AdminStats, BanIn, ChatMessage, DismissIn, JournalItem, Party, ReportDetail, ReportList,
@@ -131,10 +133,17 @@ async def _build_report_detail(db: AsyncSession, r: Report, admin: User) -> Repo
         .order_by(AdminAction.id.desc()).limit(100))).all()
     emails = await _user_emails(db, actions)
     conv = await _report_conversation(db, r)
+    job_photos = []
+    if r.job_id:
+        phs = (await db.scalars(
+            select(JobPhoto).where(JobPhoto.job_id == r.job_id).order_by(JobPhoto.position, JobPhoto.id)
+        )).all()
+        job_photos = [_photo_out(p) for p in phs]
     return ReportDetail(
         row=_report_row(r), warnings=[_warning_out(w) for w in warnings],
         has_chat=conv is not None, journal=[_journal_out(a, emails) for a in actions],
         needs_password=admin.password_hash is not None,
+        job_photos=job_photos,
     )
 
 
@@ -384,6 +393,24 @@ async def unban_user(user_id: int, data: UnbanIn, bg: BackgroundTasks, admin: Us
     bg.add_task(notifications.user_unbanned, u.email, u.name)
     await db.refresh(u)
     return await _build_user_detail(db, u, admin)
+
+
+# ── job photos moderation ──
+@router.delete("/job-photos/{photo_id}", status_code=204, dependencies=[Depends(admin_limiter)])
+async def delete_job_photo_admin(photo_id: int, admin: User = Depends(require_admin),
+                                 db: AsyncSession = Depends(get_db)):
+    """Admin can delete any job photo; recorded in the append-only journal."""
+    ph = await db.get(JobPhoto, photo_id)
+    if not ph:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto no encontrada")
+    job = await db.get(Job, ph.job_id)
+    target_uid = job.owner_id if job else None
+    db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="delete_photo",
+                       target_user_id=target_uid,
+                       comment=f"Foto #{ph.id} eliminada de obra #{ph.job_id}"))
+    await db.delete(ph)
+    await db.commit()
+    remove_photo_files(ph)
 
 
 # ── global append-only journal ──

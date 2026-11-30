@@ -11,6 +11,8 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 UPLOAD_DIR = PROJECT_ROOT / "backend" / "uploads"
 # chat photos are private: NOT under /uploads (public static), served only to participants
 CHAT_UPLOAD_DIR = PROJECT_ROOT / "backend" / "chat_uploads"
+# job photos are served via API so banned users' photos are hidden immediately
+JOB_UPLOAD_DIR = PROJECT_ROOT / "backend" / "job_uploads"
 
 
 class Settings(BaseSettings):
@@ -76,6 +78,8 @@ class Settings(BaseSettings):
     LOGIN_MAX_FAILS: int = 5
     LOGIN_LOCK_MINUTES: int = 15
     JOB_EXPIRE_DAYS: int = 30
+    MAX_JOB_PHOTOS: int = 5
+    MAX_USER_JOB_PHOTOS: int = 50
 
     # messenger
     REMIND_QUOTE_HOURS: int = 48       # pending proposal → reminder to the client

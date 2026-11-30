@@ -2,7 +2,7 @@
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, refreshAdminBadge, requireAuth } from "./auth.js";
 import {
-  $, ICON_SRC, askText, busy, closeModal, debounce, errorState, esc, fmtDate, hideLoading, money, openModal, toast, toastError,
+  $, ICON_SRC, askText, busy, closeModal, debounce, errorState, esc, fmtDate, hideLoading, money, openLightbox, openModal, toast, toastError,
 } from "./ui.js";
 
 const REPORT_FILTERS = [["open", "Abiertas"], ["resolved", "Resueltas"], ["dismissed", "Desestimadas"], ["all", "Todas"]];
@@ -16,6 +16,7 @@ const JOURNAL_ACTION = {
   unban: "Usuario desbaneado",
   dismiss_report: "Denuncia desestimada",
   view_chat: "Consulta del chat",
+  delete_photo: "Foto eliminada",
 };
 
 const st = {
@@ -375,6 +376,11 @@ function renderReportDetail(d) {
       <div class="adm-reason"><span class="fl">Descripción de la denuncia</span><p>${esc(r.comment)}</p></div>
       ${u.banned_at ? `<div class="adm-note bad">Usuario baneado el ${dt(u.banned_at)}: ${esc(u.ban_reason || "")}</div>` : ""}
     </section>
+    ${d.job_photos?.length ? section(`Fotos del anuncio (${d.job_photos.length})`, `<div class="photo-grid">${d.job_photos.map((p, i) => `
+      <div class="photo-item" data-adm-photo-idx="${i}">
+        <img src="${esc(p.thumb_url)}" alt="" loading="lazy">
+        <button class="photo-item-del" type="button" data-del-photo="${p.id}" aria-label="Eliminar foto">✕</button>
+      </div>`).join("")}</div>`) : ""}
     ${d.has_chat ? section("Chat entre las partes", `<div id="admChat"><button class="btn btn-ghost adm-big" type="button" data-act="chat">
       💬 Ver chat (queda registrado)</button><p class="hint">Solo lectura. Cada consulta se apunta en el registro de acciones.</p></div>`) : ""}
     ${section(`Advertencias de ${esc(u.name)} (${u.warnings_count}/3 activas)`, warningsHtml(d.warnings || []))}
@@ -416,6 +422,27 @@ function journalHtml(items) {
 
 // ── detail click handlers ──
 async function onDetailClick(e) {
+  const delPh = e.target.closest("[data-del-photo]");
+  if (delPh) {
+    if (!confirm("¿Eliminar esta foto del anuncio?")) return;
+    return busy(delPh, async () => {
+      try {
+        await api.del(`/admin/job-photos/${+delPh.dataset.delPhoto}`);
+        toast("Foto eliminada", "success");
+        if (st.currentReport) await openReportDetail(st.currentReport.row.id);
+      } catch (err) { toastError(err); }
+    });
+  }
+  const phItem = e.target.closest("[data-adm-photo-idx]");
+  if (phItem && st.currentReport?.job_photos?.length) {
+    return openLightbox(st.currentReport.job_photos, +phItem.dataset.admPhotoIdx, {
+      onAdminDelete: async (pid) => {
+        await api.del(`/admin/job-photos/${pid}`);
+        toast("Foto eliminada", "success");
+        await openReportDetail(st.currentReport.row.id);
+      },
+    });
+  }
   const chatBtn = e.target.closest("[data-act='chat']");
   if (chatBtn) return loadChat(chatBtn);
 

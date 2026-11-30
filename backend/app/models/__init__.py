@@ -1,7 +1,7 @@
 """Import every model here so Alembic autogenerate and tests see the full metadata."""
 from app.core.db import Base  # noqa: F401
 from app.models.user import ConsentLog, EmailToken, RevokedToken, Role, User  # noqa: F401
-from app.models.job import Category, Job, JobStatus  # noqa: F401
+from app.models.job import Category, Job, JobPhoto, JobStatus  # noqa: F401
 from app.models.geocode_cache import GeocodeCache  # noqa: F401
 from app.models.contractor_profile import ContractorProfile  # noqa: F401
 from app.models.quote import Quote, QuoteStatus  # noqa: F401
