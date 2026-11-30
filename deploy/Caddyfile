@@ -1,0 +1,10 @@
+# Production reverse proxy (Caddy 2.8, automatic HTTPS via Let's Encrypt).
+# reverse_proxy passes WebSocket upgrades (/api/ws) and sets X-Forwarded-For to the real visitor IP.
+
+obramap.eu {
+	reverse_proxy api:8000
+}
+
+www.obramap.eu, 165.22.27.210.sslip.io {
+	redir https://obramap.eu{uri} 301
+}

@@ -68,9 +68,9 @@ services:
     image: caddy:2.8
     restart: unless-stopped
     ports: ["80:80", "443:443", "443:443/udp"]
-    # automatic HTTPS (Let's Encrypt); reverse_proxy passes WebSocket upgrades as is
-    command: ["caddy", "reverse-proxy", "--from", "${SITE_ADDRESS}", "--to", "api:8000"]
+    # automatic HTTPS (Let's Encrypt) + 301 redirects from www / sslip.io; passes WebSocket upgrades as is
     volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [api]
