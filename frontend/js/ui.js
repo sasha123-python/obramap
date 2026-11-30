@@ -172,6 +172,67 @@ export async function busy(btn, fn) {
   try { return await fn(); } finally { btn.disabled = false; }
 }
 
+/** Site-styled replacement for prompt(): resolves with the trimmed text, or null if cancelled (Cancelar, Esc,
+ *  backdrop). One shared overlay, no inline handlers (CSP). `min`/`max` mirror the server-side validation. */
+export function askText({ title, text = "", label = "", placeholder = "", min = 1, max = 2000,
+                          confirmLabel = "Aceptar", danger = false }) {
+  let ov = $("#askOverlay");
+  if (!ov) {
+    document.body.insertAdjacentHTML("beforeend", `
+    <div class="overlay" id="askOverlay" role="dialog" aria-modal="true" aria-labelledby="askTitle">
+      <form class="modal modal-wide" id="askForm" novalidate>
+        <div class="modal-title" id="askTitle"></div>
+        <p class="muted" id="askText"></p>
+        <div class="fg"><label class="fl" for="askInput" id="askLabel"></label>
+          <textarea class="fi" id="askInput" rows="4"></textarea>
+          <div class="hint" id="askHint" aria-live="polite"></div></div>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+          <button type="submit" class="btn" id="askOk"></button></div>
+      </form>
+    </div>`);
+    ov = $("#askOverlay");
+  }
+  $("#askTitle").textContent = title;
+  $("#askText").textContent = text;
+  $("#askText").hidden = !text;
+  $("#askLabel").textContent = label;
+  const input = $("#askInput"), hint = $("#askHint"), ok = $("#askOk");
+  input.value = "";
+  input.placeholder = placeholder;
+  input.maxLength = max;
+  ok.textContent = confirmLabel;
+  ok.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
+  const left = () => {
+    const n = input.value.trim().length;
+    hint.textContent = n < min ? `Mínimo ${min} caracteres (faltan ${min - n}).` : `${n} / ${max}`;
+    return n >= min;
+  };
+  left();
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      watch.disconnect();
+      input.removeEventListener("input", left);
+      $("#askForm").removeEventListener("submit", submit);
+      closeModal("askOverlay");
+      resolve(v);
+    };
+    const submit = (e) => {
+      e.preventDefault();
+      if (!left()) { input.focus(); return; }
+      finish(input.value.trim());
+    };
+    // Cancelar / Esc / backdrop only remove .open (generic handlers above) → treat as cancel
+    const watch = new MutationObserver(() => { if (!ov.classList.contains("open")) finish(null); });
+    watch.observe(ov, { attributes: true, attributeFilter: ["class"] });
+    input.addEventListener("input", left);
+    $("#askForm").addEventListener("submit", submit);
+    openModal("askOverlay");
+  });
+}
+
 export function categoryOptions(selected = "") {
   return Object.entries(CATEGORIES)
     .map(([k, c]) => `<option value="${k}"${k === selected ? " selected" : ""}>${c.label}</option>`).join(""); // no images in <option>

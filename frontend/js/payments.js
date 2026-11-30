@@ -1,7 +1,7 @@
 // Payments UI. The browser never decides a payment status: it only shows what the server
 // (updated by Stripe webhooks) reports, and redirects to Stripe Checkout / onboarding.
 import { api } from "./api.js";
-import { esc, money, toast, toastError } from "./ui.js";
+import { askText, esc, money, toast, toastError } from "./ui.js";
 
 const PAY_LABEL = {
   pending: "Pendiente de pago", held: "Pagado · reservado por ObraMap", released: "Transferido al profesional",
@@ -83,10 +83,16 @@ export async function clientAction(act, jobId, conversationId = null) {
       return true;
     }
     if (act === "dispute") {
-      const reason = prompt("¿Qué problema hay con la obra? ObraMap revisará el caso y decidirá sobre el pago.");
+      const reason = await askText({
+        title: "⚖️ Abrir disputa",
+        text: "El pago quedará congelado. ObraMap revisará el caso con los dos y decidirá si el dinero se devuelve " +
+              "o se paga al profesional.",
+        label: "¿Qué problema hay con la obra?",
+        placeholder: "Por ejemplo: faltan los remates del baño y el profesional no responde.",
+        min: 5, max: 2000, confirmLabel: "Abrir disputa", danger: true,
+      });
       if (reason == null) return false;
-      if (reason.trim().length < 5) { toast("Describe el problema (mínimo 5 caracteres).", "error"); return false; }
-      await api.post(`/payments/jobs/${jobId}/dispute`, { reason: reason.trim() });
+      await api.post(`/payments/jobs/${jobId}/dispute`, { reason });
       toast("Disputa abierta. El pago queda congelado.", "success");
       return true;
     }

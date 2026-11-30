@@ -337,7 +337,10 @@ def test_6c_no_self_refund_after_done_dispute_instead(deal, client_api, pro_api,
     assert r.status_code == 409, f"client self-refunded after «terminada»: {r.status_code} {r.text}"
     pg.reload()
     expect(pg.locator(f'[data-pay-act="cancel"][data-job="{job_id}"]')).to_have_count(0)
-    pg.locator(f'[data-pay-act="dispute"][data-job="{job_id}"]').click()  # prompt → reason (conftest)
+    pg.locator(f'[data-pay-act="dispute"][data-job="{job_id}"]').click()
+    expect(pg.locator("#askOverlay.open")).to_be_visible()
+    pg.fill("#askInput", "E2E: la obra no está terminada")
+    pg.click("#askOk")
     expect(pg.get_by_text(re.compile("Disputa abierta")).first).to_be_visible(timeout=15_000)
     p = client_api.payment(job_id)
     assert p["dispute_open"] and p["status"] == "held" and not our_transfers(stripe_client, env_tag, job_id)

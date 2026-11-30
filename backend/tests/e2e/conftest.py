@@ -208,8 +208,8 @@ def _ctx(browser, api, errors, label, viewport=None):
     ctx.add_cookies(api.cookies_for_browser() + [consent_cookie()])  # the cookie banner would cover buttons
 
     def hook(page):
-        # confirm("¿Confirmas…?") / prompt(reason) in payments.js and messages.js
-        page.on("dialog", lambda d: d.accept("E2E: la obra no está terminada") if d.type == "prompt" else d.accept())
+        # confirm("¿Confirmas…?") in payments.js and messages.js (dispute reason uses the #askOverlay modal)
+        page.on("dialog", lambda d: d.accept())
         page.on("console", lambda m: m.type == "error" and errors.append(f"[{label}] {page.url}: {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[{label}] {page.url}: {e}"))
     ctx.on("page", hook)
