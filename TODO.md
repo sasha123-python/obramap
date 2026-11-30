@@ -1,7 +1,8 @@
 # ObraMap 2.0 — що лишилось (по пріоритету)
 
-Сайт: https://165.22.27.210.sslip.io · сервер `ssh obramap` · деталі в README → «Продакшн».
+Сайт: https://obramap.eu · сервер `ssh obramap` · деталі в README → «Продакшн».
 
+✅ 30.11 (`feat/domain`): власний домен `https://obramap.eu` (Caddyfile, Let's Encrypt, 301 з `www` і `sslip.io`), Google OAuth оновлено, Stripe вебхуки (platform + connect) на `obramap.eu`, Brevo домен `obramap.eu` підтверджено (DKIM + DMARC, відправник `noreply@obramap.eu`), пересилка `info@obramap.eu` → Gmail.
 ✅ 30.11 (`fix/security-ux`): довіра до `X-Forwarded-For` тільки від Caddy (`TRUSTED_PROXIES`), нейтральні відповіді логіну/реєстрації/«Reenviar» (без 423 і 409), перезапис непідтверджених акаунтів старше 24 год + лист власнику, модалка для причини спору замість `prompt()`, відновлення пароля «¿Olvidaste tu contraseña?» (токен 1 год, відкликання всіх сесій). **252 pytest + 22 E2E** — [docs/PROGRESS.md](docs/PROGRESS.md).
 ✅ 29.11 (вечір): банер cookies (RGPD/LSSI/AEPD) і журнал згод, self-host шрифтів і Leaflet, згода з Términos при реєстрації, «Recordarme», «Mi cuenta» (експорт JSON, видалення акаунта, сповіщення, вихід з усіх сесій), відкликання JWT (HTTP + WebSocket), CSP + заголовки, автоматичний reversal при програному чарджбеку, пошта через Brevo API. [docs/PAYMENT_TESTS.md](docs/PAYMENT_TESTS.md).
 ✅ 29.11 (ніч): підтвердження email (одноразові хешовані токени 24 год, обмеження для непідтверджених на HTTP і WebSocket, «Reenviar», зміна email з підтвердженням), адмін-сторінка спорів `admin.html` (внутрішні спори й чарджбеки окремо, точні суми, повторне підтвердження, незмінний журнал, телефон 375 px). Адмін тепер = `ADMIN_EMAILS` + підтверджений email.
@@ -9,8 +10,9 @@
 
 ## Високий пріоритет — до запуску для справжніх людей
 1. ~~Підтвердження email і перехоплення непідтвердженого акаунта~~ ✅ (перезапис через 24 год + лист власнику + відновлення пароля).
-2. **Власний домен** + SPF/DKIM/DMARC у Brevo (без цього листи з @gmail.com через Brevo часто йдуть у спам), потім Google-вхід (потрібен домен), UptimeRobot на новий URL.
-   *Від тебе:* купити домен, A-запис на `165.22.27.210`.
+2. ~~Власний домен `obramap.eu` + Brevo DKIM/DMARC + Google OAuth + Stripe вебхуки~~ ✅. Лишилось:
+   - **Перевести Google OAuth з «Testing» у «In production»** (Google Cloud Console → Google Auth Platform → Audience → Publish app), щоб входити могли не лише тестові користувачі.
+   - **Налаштувати UptimeRobot** на `https://obramap.eu/api/health` (keyword `"db":"ok"`).
 3. **Юридичні сторінки:** вписати реквізити власника (`[NIF]`, адреса) і показати юристу (тексти cookies/privacidad вже описують банер, журнал згод, строки, Brevo, видалення акаунта).
 4. **Адмін-акаунт на проді**: `ADMIN_EMAILS` у серверному `.env` ✅ — переконатись, що акаунт з цією адресою зареєстровано й підтверджено через лист. Сторінка `admin.html` ✅.
 4a. ~~Відновлення пароля («¿Olvidaste tu contraseña?»)~~ ✅.

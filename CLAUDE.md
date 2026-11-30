@@ -71,9 +71,9 @@ ObraMap2.0/
 - Гроші: тільки в цілих центах (`int`), статуси платежу міняє тільки вебхук Stripe із перевіркою підпису, ідемпотентність за `event.id`.
 
 ## Сервер (продакшн)
-- Сайт: https://165.22.27.210.sslip.io, DigitalOcean droplet (Ubuntu 24.04, 2 GB, FRA1). AWS / Lightsail / Oracle не використовуємо.
+- Сайт: https://obramap.eu (редирект 301 з `www.obramap.eu` і `165.22.27.210.sslip.io` через `deploy/Caddyfile`), DigitalOcean droplet (Ubuntu 24.04, 2 GB, FRA1). AWS / Lightsail / Oracle не використовуємо.
 - Вхід: `ssh obramap` (тільки ключ). Код у `/opt/obramap`, секрети в `/opt/obramap/.env` (600). Ключі й паролі в чат і логи не виводити, максимум перші 8 символів.
-- Працює: реєстрація з підтвердженням email (лист через Brevo API), карта, роботи, майстри, месенджер (wss), пропозиції, Stripe Connect + Checkout + вебхуки + повернення (test mode), «Mi cuenta» (зміна email, експорт, видалення), адмін-сторінка спорів `/admin.html` (тільки `ADMIN_EMAILS` з підтвердженим email). Не працює: SMTP (DO блокує, тому Brevo), Google-вхід (немає домену). Решта — `TODO.md`.
+- Працює: реєстрація з підтвердженням email і відновлення пароля (Brevo API від `noreply@obramap.eu` з DKIM/DMARC), карта, роботи, майстри, месенджер (wss), пропозиції, Google OAuth (домен `obramap.eu` додано), Stripe Connect + Checkout + вебхуки + повернення (test mode), «Mi cuenta» (зміна email, експорт, видалення), адмін-сторінка спорів `/admin.html` (тільки `ADMIN_EMAILS` з підтвердженим email). Не працює: SMTP (DO блокує, тому Brevo). Решта — `TODO.md`.
 - Деплой: `git push prod master`, потім `ssh obramap /opt/obramap/deploy/deploy.sh` (git pull → build → alembic → restart → /api/health). Зміни на сервері — тільки після мого «так».
 - Відновити базу: `ssh obramap /opt/obramap/deploy/backup.sh restore /var/backups/obramap/db-….dump` (щоденний бекап о 03:30 UTC, 7 останніх).
 - Логи: `ssh obramap "cd /opt/obramap && docker compose -f docker-compose.prod.yml logs --tail 200 api"` (також worker, caddy, db).

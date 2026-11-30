@@ -129,13 +129,13 @@ $env:E2E="1"; .\.venv\Scripts\python -m pytest tests/e2e -m e2e -v
 
 ## Продакшн (сервер)
 
-**Сайт:** https://165.22.27.210.sslip.io (DigitalOcean droplet, Ubuntu 24.04, 2 GB RAM, FRA1; HTTPS від Let's Encrypt через Caddy). Вхід на сервер: `ssh obramap` (тільки ключ, пароль вимкнено). Що лишилось зробити — у [TODO.md](TODO.md).
+**Сайт:** https://obramap.eu (редирект 301 з `www.obramap.eu` і `165.22.27.210.sslip.io` через `deploy/Caddyfile`; DigitalOcean droplet, Ubuntu 24.04, 2 GB RAM, FRA1; HTTPS від Let's Encrypt через Caddy). Вхід на сервер: `ssh obramap` (тільки ключ, пароль вимкнено). Що лишилось зробити — у [TODO.md](TODO.md).
 
 Стек: `docker-compose.prod.yml` = Caddy (HTTPS, WebSocket) → `api` (gunicorn, 1 uvicorn-воркер) + `worker` (нагадування й листи) + `db` (PostGIS 16, порт назовні закритий). Ліміти пам'яті на всі контейнери, swap 2 GB. Код на сервері: `/opt/obramap` (клон bare-репо `/opt/obramap.git`), секрети: `/opt/obramap/.env` (права 600, не в git).
 
 Безпека: ufw пускає лише 22/80/443, fail2ban на SSH, автооновлення безпеки, `DEBUG=false` (`/api/docs` і `/openapi.json` віддають 404), CORS тільки з адреси сайту.
 
-**Що працює на сервері (перевірено 28.11.2026, оновлено 29.11.2026):** реєстрація і вхід (email+пароль), карта і список, публікація роботи, профілі й пошук майстрів, месенджер у реальному часі (wss) з двох браузерів, пропозиції, Stripe Connect onboarding (test mode), Checkout зі справжніми підписаними вебхуками, повернення коштів. Мобільна версія. 29.11: банер cookies, CSP і заголовки безпеки, відкликання сесій, «Mi cuenta» (експорт, видалення), **листи через Brevo API** (тестовий лист дійшов у «Вхідні» Gmail). Вхід через Google відкриває сторінку Google з правильним redirect_uri; повний вхід ще не перевірено.
+**Що працює на сервері (оновлено 30.11.2026):** домен `https://obramap.eu` з Let's Encrypt і 301-редиректами, реєстрація з підтвердженням email та відновленням пароля (Brevo API від `noreply@obramap.eu`, DKIM/DMARC), карта і список, публікація роботи, профілі й пошук майстрів, месенджер у реальному часі (wss), пропозиції, Stripe Connect + Checkout + підписані вебхуки (test mode), адмінка спорів `/admin.html`, банер cookies, CSP, відкликання сесій, «Mi cuenta» (експорт, видалення), Google OAuth (`obramap.eu` налаштовано в Google Cloud Console).
 
 **Оновити сайт** (з цього ПК; remote `prod` уже додано):
 ```powershell
@@ -151,10 +151,9 @@ ssh obramap /opt/obramap/deploy/backup.sh restore /var/backups/obramap/db-YYYYMM
 
 **Моніторинг (UptimeRobot, безкоштовно):**
 1. Зареєструйся на https://uptimerobot.com (Free plan).
-2. «+ New monitor» → тип **HTTP(s) – Keyword**, URL `https://165.22.27.210.sslip.io/api/health`, keyword `"db":"ok"`, інтервал 5 хв.
+2. «+ New monitor» → тип **HTTP(s) – Keyword**, URL `https://obramap.eu/api/health`, keyword `"db":"ok"`, інтервал 5 хв.
 3. У «Alert contacts» додай свій email (і за бажанням Telegram) і познач його для цього монітора.
 4. Збережи; статус має стати «Up». Лист прийде, якщо сайт або база впадуть.
-5. Після переходу на власний домен заміни URL у моніторі.
 
 **Логи:**
 ```powershell
@@ -163,7 +162,7 @@ ssh obramap "cd /opt/obramap && docker compose -f docker-compose.prod.yml logs -
 ssh obramap "tail -n 50 /var/log/obramap-backup.log"
 ```
 
-**Stripe:** у test-акаунті два вебхуки на `https://165.22.27.210.sslip.io/api/stripe/webhook` (platform — 10 подій і connect — `account.updated`; разом код обробляє 11 подій), обидва `whsec_` у серверному `.env`. Локальний dev і сервер працюють з **одним** test-акаунтом Stripe, тому ключі ідемпотентності й `metadata.env` містять мітку середовища (хеш `PUBLIC_URL`), вебхук ігнорує чужі події, а автоматичні повернення робить тільки для сесій зі своєю міткою. Після оновлення коду перезапускай локальний сервер, який слухає `stripe listen`: стара збірка 28.11 повернула гроші за оплату на сервері.
+**Stripe:** у test-акаунті два вебхуки на `https://obramap.eu/api/stripe/webhook` (platform — 10 подій і connect — `account.updated`; разом код обробляє 11 подій), обидва `whsec_` у серверному `.env`. Локальний dev і сервер працюють з **одним** test-акаунтом Stripe, тому ключі ідемпотентності й `metadata.env` містять мітку середовища (хеш `PUBLIC_URL`), вебхук ігнорує чужі події, а автоматичні повернення робить тільки для сесій зі своєю міткою. Після оновлення коду перезапускай локальний сервер, який слухає `stripe listen`: стара збірка 28.11 повернула гроші за оплату на сервері.
 
 - Веб-воркер один, бо хаб чату, «в мережі» і rate limit живуть у пам'яті процесу. Нагадування не дублюються навіть при кількох процесах (таблиця `chat_reminders`).
 
