@@ -3,7 +3,6 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -24,10 +23,7 @@ from app.services import chat, notifications, verification
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _INVALID = HTTPException(status.HTTP_401_UNAUTHORIZED, "Email o contraseña incorrectos")
-_REG_CONFLICT = HTTPException(
-    status.HTTP_409_CONFLICT,
-    "No se pudo completar el registro. Si ya tienes cuenta, inicia sesión o recupera tu contraseña.",
-)
+_REG_OK = {"message": "Te hemos enviado un email para confirmar tu cuenta."}
 _RESEND_OK = {"message": "Si hay una confirmación pendiente, hemos enviado un nuevo enlace a tu correo."}
 
 
@@ -45,10 +41,11 @@ async def _can_reclaim_unverified(db: AsyncSession, user: User, now: datetime) -
     return not has_money
 
 
-@router.post("/register", response_model=UserOut, status_code=201,
-             dependencies=[Depends(register_limiter)])
-async def register(data: RegisterIn, request: Request, response: Response, bg: BackgroundTasks,
+@router.post("/register", status_code=202, dependencies=[Depends(register_limiter)])
+async def register(data: RegisterIn, request: Request, bg: BackgroundTasks,
                    db: AsyncSession = Depends(get_db)):
+    """Always returns the same 202 body without setting a session cookie, so sign-up never reveals whether an
+    email is already registered. New address → confirmation link; existing address → security notice to owner."""
     now = datetime.now(timezone.utc)
     existing = await db.scalar(select(User).where(User.email == data.email).with_for_update())
     if existing:
@@ -62,8 +59,7 @@ async def register(data: RegisterIn, request: Request, response: Response, bg: B
             if existing.is_active and existing.deleted_at is None:
                 bg.add_task(notifications.register_attempt, existing.email, existing.name,
                             verified=existing.email_verified)
-            # JSONResponse (not HTTPException) so FastAPI actually runs `bg` to notify the email owner
-            return JSONResponse({"detail": _REG_CONFLICT.detail}, status_code=_REG_CONFLICT.status_code, background=bg)
+            return _REG_OK
     user = User(email=data.email, name=data.name, role=Role(data.role),
                 password_hash=await asyncio.to_thread(hash_password, data.password),
                 terms_version=settings.TERMS_VERSION, terms_accepted_at=now,
@@ -73,8 +69,7 @@ async def register(data: RegisterIn, request: Request, response: Response, bg: B
     await log_consent_from_cookie(db, request, user.id)
     await verification.issue(db, bg, user, verification.VERIFY)  # welcome + «Confirmar mi email»
     await db.commit()
-    set_auth_cookie(response, user, data.remember)
-    return UserOut.of(user)
+    return _REG_OK
 
 
 # ── email confirmation (link from the mail → verificar.html → POST here; a GET would be "clicked" by mail

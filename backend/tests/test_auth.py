@@ -8,9 +8,12 @@ from tests.conftest import make_user
 async def test_register_sets_httponly_cookie_and_me(client):
     r = await client.post("/api/auth/register", json={
         "email": "  Ana@Test.ES ", "password": "Secret123", "name": "Ana", "role": "contractor", "accept_terms": True})
-    assert r.status_code == 201
-    assert r.json()["email"] == "ana@test.es" and r.json()["role"] == "contractor"
-    sc = r.headers["set-cookie"].lower()
+    assert r.status_code == 202 and "Te hemos enviado un email" in r.json()["message"]
+    assert "set-cookie" not in r.headers  # no session cookie on register (prevents email-existence oracle)
+    login = await client.post("/api/auth/login", json={"email": "ana@test.es", "password": "Secret123"})
+    assert login.status_code == 200
+    assert login.json()["email"] == "ana@test.es" and login.json()["role"] == "contractor"
+    sc = login.headers["set-cookie"].lower()
     assert "httponly" in sc and "samesite=lax" in sc
     me = await client.get("/api/auth/me")
     assert me.status_code == 200 and me.json()["has_password"] is True
@@ -22,12 +25,19 @@ async def test_jwt_sub_is_string(client):
     assert isinstance(payload["sub"], str)
 
 
-async def test_duplicate_email_409(client):
-    await make_user(client)
-    r = await client.post("/api/auth/register",
-                          json={"email": "ANA@test.es", "password": "Secret123", "name": "Ana", "accept_terms": True})
-    assert r.status_code == 409
-    assert "ya existe" not in r.json()["detail"].lower()  # neutral wording: no direct confirmation of the address
+async def test_duplicate_email_same_response_as_new(client):
+    """New and already-registered emails return the exact same 202 body and no cookie; the owner is notified."""
+    from app.services.email import OUTBOX
+    r_new = await client.post("/api/auth/register", json={
+        "email": "ana@test.es", "password": "Secret123", "name": "Ana", "accept_terms": True})
+    OUTBOX.clear()
+    r_dup = await client.post("/api/auth/register", json={
+        "email": "ANA@test.es", "password": "OtherPassword1", "name": "Other", "accept_terms": True})
+    assert r_new.status_code == r_dup.status_code == 202
+    assert r_new.json() == r_dup.json()
+    assert "set-cookie" not in r_new.headers and "set-cookie" not in r_dup.headers
+    assert any("Alguien intentó registrarse con tu email" in m["Subject"] and m["To"] == "ana@test.es"
+               for m in OUTBOX)
 
 
 @pytest.mark.parametrize("body", [

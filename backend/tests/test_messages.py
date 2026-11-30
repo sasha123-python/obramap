@@ -309,10 +309,12 @@ ORIGIN = settings.CORS_ORIGINS[0]
 
 def _register(tc: TestClient, email, role="client", name="Ana López", verified=True):
     r = tc.post("/api/auth/register", json={"email": email, "password": "Secret123", "name": name, "role": role, "accept_terms": True})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     if verified:  # chat (REST + socket) needs a confirmed email
         assert tc.post("/api/auth/verify-email", json={"token": mailed_token(email)}).status_code == 200
-    return r.json()
+    login = tc.post("/api/auth/login", json={"email": email, "password": "Secret123"})
+    assert login.status_code == 200, login.text
+    return login.json()
 
 
 async def test_ws_requires_cookie_and_origin():

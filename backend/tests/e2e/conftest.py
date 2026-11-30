@@ -107,12 +107,15 @@ class Api:
         self.http = httpx.Client(base_url=f"{BASE}/api", timeout=60, headers={"Origin": BASE})
         r = self.http.post("/auth/login", json={"email": email, "password": PWD})
         if r.status_code == 401 and register_as:
-            r = self.http.post("/auth/register", json={"email": email, "password": PWD, "name": "Admin E2E",
-                                                       "role": register_as, "accept_terms": True})
-        assert r.status_code in (200, 201), f"login {email}: {r.status_code} {r.text}"
+            reg = self.http.post("/auth/register", json={"email": email, "password": PWD, "name": "Admin E2E",
+                                                         "role": register_as, "accept_terms": True})
+            assert reg.status_code == 202, f"register {email}: {reg.status_code} {reg.text}"
+            mark_verified(email)  # the confirmation mail goes to a fake address: confirm in the dev DB
+            r = self.http.post("/auth/login", json={"email": email, "password": PWD})
+        assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
         self.me = r.json()
         if not self.me.get("email_verified"):
-            mark_verified(email)  # the confirmation mail goes to a fake address: confirm in the dev DB
+            mark_verified(email)
             self.me = self.get("/auth/me")
 
     def post(self, path, json=None, ok=(200, 201)):

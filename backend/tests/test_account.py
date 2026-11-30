@@ -31,21 +31,26 @@ async def test_register_requires_terms_and_records_version(client, db):
     r = await client.post("/api/auth/register", json=body)
     assert r.status_code == 422 and "Términos" in r.text
     r = await client.post("/api/auth/register", json={**body, "accept_terms": True})
-    assert r.status_code == 201 and r.json()["newsletter"] is False
-    u = await db.get(User, r.json()["id"])
+    assert r.status_code == 202
+    u = await db.scalar(select(User).where(User.email == "t@test.es"))
+    assert u.newsletter is False
     assert u.terms_version == settings.TERMS_VERSION and u.terms_accepted_at is not None
     assert u.notify_messages and u.notify_reminders  # on by default
 
 
-async def test_newsletter_is_opt_in(client):
+async def test_newsletter_is_opt_in(client, db):
     r = await client.post("/api/auth/register", json={"email": "n@test.es", "password": "Secret123", "name": "Nn",
                                                       "accept_terms": True, "newsletter": True})
-    assert r.json()["newsletter"] is True
+    assert r.status_code == 202
+    u = await db.scalar(select(User).where(User.email == "n@test.es"))
+    assert u.newsletter is True
 
 
 async def test_remember_me_cookie_lifetime(client):
     r = await client.post("/api/auth/register", json={"email": "r@test.es", "password": "Secret123", "name": "Rr",
                                                       "accept_terms": True})
+    assert r.status_code == 202 and "set-cookie" not in r.headers
+    r = await client.post("/api/auth/login", json={"email": "r@test.es", "password": "Secret123", "remember": False})
     sc = r.headers["set-cookie"].lower()
     assert "max-age" not in sc and "expires" not in sc  # browser-session cookie
     assert claims(client)["exp"] - claims(client)["iat"] == settings.JWT_EXPIRE_MINUTES * 60

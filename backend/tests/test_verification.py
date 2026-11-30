@@ -254,10 +254,11 @@ async def test_unverified_account_reclaimed_after_24h(client, db):
     old_token = mailed_token("victim@test.es")
     OUTBOX.clear()
 
-    # within 24 h: neutral 409 + notification email to the real address
+    # within 24 h: identical neutral 202 (no email-existence leak) + notification email to the real address
     r = await client.post("/api/auth/register", json={
         "email": "victim@test.es", "password": "RealPassword1", "name": "Real Owner", "accept_terms": True})
-    assert r.status_code == 409 and "ya existe" not in r.json()["detail"].lower()
+    assert r.status_code == 202 and "Te hemos enviado un email" in r.json()["message"]
+    assert "set-cookie" not in r.headers
     assert any("Alguien intentó registrarse con tu email" in m["Subject"] and m["To"] == "victim@test.es"
                for m in OUTBOX)
 
@@ -269,10 +270,11 @@ async def test_unverified_account_reclaimed_after_24h(client, db):
 
     r = await client.post("/api/auth/register", json={
         "email": "victim@test.es", "password": "RealPassword1", "name": "Real Owner", "accept_terms": True})
-    assert r.status_code == 201 and r.json()["name"] == "Real Owner"
+    assert r.status_code == 202
     assert (await squatter.get("/api/auth/me")).status_code == 401  # squatter's old session is dead
     assert (await squatter.post("/api/auth/verify-email", json={"token": old_token})).status_code == 400
     assert (await client.post("/api/auth/verify-email", json={"token": mailed_token("victim@test.es")})).status_code == 200
+    assert (await client.post("/api/auth/login", json={"email": "victim@test.es", "password": "RealPassword1"})).status_code == 200
     me = (await client.get("/api/auth/me")).json()
     assert me["name"] == "Real Owner" and me["email_verified"] is True
     await squatter.aclose()
@@ -288,7 +290,7 @@ async def test_verified_account_never_overwritten_after_24h(client, db):
     other = new_client()
     r = await other.post("/api/auth/register", json={
         "email": "real@test.es", "password": "OtherPassword1", "name": "Attacker", "accept_terms": True})
-    assert r.status_code == 409
+    assert r.status_code == 202 and "set-cookie" not in r.headers
     assert any("Alguien intentó registrarse con tu email" in m["Subject"] and m["To"] == "real@test.es"
                for m in OUTBOX)
     assert (await client.get("/api/auth/me")).json()["name"] == "Real"

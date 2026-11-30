@@ -88,16 +88,16 @@ def mailed_token(to: str) -> str:
 
 
 async def make_user(client, email="ana@test.es", role="client", password="Secret123", name="Ana", verified=True):
-    """Registers a user; the returned client now carries the auth cookie. `verified` opens the link from the
-    confirmation mail (the real flow), so the account may publish, chat, quote and pay."""
+    """Registers a user, optionally confirms the emailed link, and logs in so `client` carries the auth cookie."""
     r = await client.post("/api/auth/register",
                           json={"email": email, "password": password, "name": name, "role": role, "accept_terms": True})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     if verified:
         v = await client.post("/api/auth/verify-email", json={"token": mailed_token(email)})
         assert v.status_code == 200, v.text
-        return (await client.get("/api/auth/me")).json()
-    return r.json()
+    login = await client.post("/api/auth/login", json={"email": email, "password": password})
+    assert login.status_code == 200, login.text
+    return login.json()
 
 
 SAGRADA = (41.4036, 2.1744)

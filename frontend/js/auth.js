@@ -203,12 +203,14 @@ function ensureModal() {
     }
     busy(e.submitter, async () => {
       try {
-        const u = await api.post("/auth/register", {
+        const r = await api.post("/auth/register", {
           name: $("#rName").value, email: $("#rEmail").value,
           password: $("#rPass").value, role: $("#rRole").value,
           accept_terms: $("#rTerms").checked, newsletter: $("#rNews").checked, remember: $("#rRemember").checked,
         });
-        finish(u, `¡Cuenta creada! Te hemos enviado un enlace a ${u.email} para confirmar tu email.`);
+        $("#rPass").value = "";
+        toast(`${r.message || "Te hemos enviado un email."} Revisa también la carpeta de spam.`, "success");
+        switchTab("login");
       } catch (err) { toastError(err); }
     });
   });
