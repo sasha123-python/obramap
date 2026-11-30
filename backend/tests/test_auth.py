@@ -27,6 +27,7 @@ async def test_duplicate_email_409(client):
     r = await client.post("/api/auth/register",
                           json={"email": "ANA@test.es", "password": "Secret123", "name": "Ana", "accept_terms": True})
     assert r.status_code == 409
+    assert "ya existe" not in r.json()["detail"].lower()  # neutral wording: no direct confirmation of the address
 
 
 @pytest.mark.parametrize("body", [
@@ -57,11 +58,13 @@ async def test_wrong_password_and_unknown_email_same_error(client):
 
 async def test_lockout_after_5_fails(client):
     await make_user(client)
+    ghost = await client.post("/api/auth/login", json={"email": "ghost@test.es", "password": "bad"})
     for _ in range(5):
         r = await client.post("/api/auth/login", json={"email": "ana@test.es", "password": "bad"})
         assert r.status_code == 401
+    # locked account still rejects the right password, with the exact same 401 body (no 423 email-existence leak)
     r = await client.post("/api/auth/login", json={"email": "ana@test.es", "password": "Secret123"})
-    assert r.status_code == 423
+    assert r.status_code == 401 and r.json() == ghost.json()
 
 
 async def test_login_rate_limit_per_ip(client):

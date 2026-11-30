@@ -100,9 +100,9 @@ async def test_lockout_counter_is_atomic_under_concurrency(client):
     async with new_client() as c2:
         bad = [c2.post("/api/auth/login", json={"email": "ana@test.es", "password": f"wrong{i}"}) for i in range(6)]
         codes = [r.status_code for r in await asyncio.gather(*bad)]
-        assert set(codes) <= {401, 423}
+        assert set(codes) == {401}
         r = await c2.post("/api/auth/login", json={"email": "ana@test.es", "password": "Secret123"})
-        assert r.status_code == 423, (codes, r.status_code)
+        assert r.status_code == 401, (codes, r.status_code)  # locked, without leaking existence via 423
 
 
 async def test_photo_uploads_rate_limited_per_account(client):

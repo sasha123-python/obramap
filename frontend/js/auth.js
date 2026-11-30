@@ -41,7 +41,7 @@ function renderVerifyBanner() {
 export async function resendVerification() {
   try {
     const r = await api.post("/auth/verify-email/resend");
-    toast(`Enlace enviado a ${r.sent_to}. Revisa también la carpeta de spam.`, "success");
+    toast(`${r.message || "Enlace enviado."} Revisa también la carpeta de spam.`, "success");
   } catch (e) { toastError(e); }
 }
 

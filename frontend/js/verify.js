@@ -33,7 +33,7 @@ function expired(token) {
   btn.addEventListener("click", () => busy(btn, async () => {
     try {
       const r = await api.post("/auth/verify-email/resend", { token });
-      toast(`Enlace enviado a ${r.sent_to}. Revisa también el spam.`, "success");
+      toast(`${r.message || "Enlace enviado."} Revisa también el spam.`, "success");
       btn.textContent = "Enlace enviado";
     } catch (err) { toastError(err); }
   }));

@@ -23,6 +23,11 @@ from app.services import chat, notifications, verification
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _INVALID = HTTPException(status.HTTP_401_UNAUTHORIZED, "Email o contraseña incorrectos")
+_REG_CONFLICT = HTTPException(
+    status.HTTP_409_CONFLICT,
+    "No se pudo completar el registro. Si ya tienes cuenta, inicia sesión o recupera tu contraseña.",
+)
+_RESEND_OK = {"message": "Si hay una confirmación pendiente, hemos enviado un nuevo enlace a tu correo."}
 
 
 @router.post("/register", response_model=UserOut, status_code=201,
@@ -30,7 +35,8 @@ _INVALID = HTTPException(status.HTTP_401_UNAUTHORIZED, "Email o contraseña inco
 async def register(data: RegisterIn, request: Request, response: Response, bg: BackgroundTasks,
                    db: AsyncSession = Depends(get_db)):
     if await db.scalar(select(User.id).where(User.email == data.email)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe una cuenta con este email")
+        await asyncio.to_thread(verify_password, data.password, None)  # keep timing close to a real sign-up
+        raise _REG_CONFLICT
     user = User(email=data.email, name=data.name, role=Role(data.role),
                 password_hash=await asyncio.to_thread(hash_password, data.password),
                 terms_version=settings.TERMS_VERSION, terms_accepted_at=datetime.now(timezone.utc),
@@ -89,26 +95,35 @@ async def verify_email(data: TokenIn, bg: BackgroundTasks, db: AsyncSession = De
 async def resend_verification(bg: BackgroundTasks, data: ResendIn | None = None,
                               user: User | None = Depends(get_optional_user), db: AsyncSession = Depends(get_db)):
     """«Reenviar»: logged in → a link for whatever is pending (sign-up address or new address);
-    from an expired link (not logged in) → a fresh link of the same kind. 1 per 2 min, 5 per day."""
-    purpose = None
+    from an expired link (not logged in) → a fresh link of the same kind. 1 per 2 min, 5 per day.
+    Always returns the same neutral 202 body without echoing the email address."""
+    purpose, anon = None, False
     if user is None and data and data.token:
+        anon = True
         t = await verification.find(db, data.token)
         if not t or t.used_at:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
+            return _RESEND_OK
         user, purpose = await db.get(User, t.user_id), t.purpose
+        if not user or not user.is_active or user.deleted_at is not None:
+            return _RESEND_OK
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Inicia sesión para pedir un enlace nuevo")
     user = await db.scalar(select(User).where(User.id == user.id).with_for_update())  # serialises double clicks
     if purpose is None:  # a pending new address wins: confirming it also confirms the account (typo fix)
         purpose = verification.CHANGE if user.pending_email else verification.VERIFY
     if purpose == verification.VERIFY and user.email_verified_at is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Tu email ya está confirmado")
+        return _RESEND_OK
     if purpose == verification.CHANGE and not user.pending_email:
-        raise HTTPException(status.HTTP_409_CONFLICT, "No hay ningún cambio de email pendiente")
-    await verification.check_resend_limit(db, user.id)
+        return _RESEND_OK
+    try:
+        await verification.check_resend_limit(db, user.id)
+    except HTTPException:
+        if anon:
+            return _RESEND_OK
+        raise
     await verification.issue(db, bg, user, purpose)
     await db.commit()
-    return {"sent_to": user.email if purpose == verification.VERIFY else user.pending_email}
+    return _RESEND_OK
 
 
 @router.post("/login", response_model=UserOut, dependencies=[Depends(login_limiter)])
@@ -116,14 +131,12 @@ async def login(data: LoginIn, request: Request, response: Response, db: AsyncSe
     # row lock: parallel wrong passwords must not lose increments of failed_logins (lockout bypass)
     user = await db.scalar(select(User).where(User.email == data.email).with_for_update())
     now = datetime.now(timezone.utc)
+    locked = bool(user and user.locked_until and user.locked_until > now)
 
-    if user and user.locked_until and user.locked_until > now:
-        raise HTTPException(status.HTTP_423_LOCKED,
-                            "Cuenta bloqueada temporalmente por intentos fallidos. Inténtalo más tarde.")
-
-    # argon2 is CPU-heavy: off the event loop, so a login flood does not freeze chat and the rest of the API
-    ok = await asyncio.to_thread(verify_password, data.password, user.password_hash if user else None)
-    if not user or not user.is_active:
+    # argon2 is CPU-heavy: off the event loop; also run dummy check when locked so neither status nor timing
+    # reveals that the email exists (no 423 account-enumeration oracle)
+    ok = await asyncio.to_thread(verify_password, data.password, None if (not user or locked) else user.password_hash)
+    if not user or not user.is_active or locked:
         raise _INVALID
     if not ok:
         user.failed_logins += 1

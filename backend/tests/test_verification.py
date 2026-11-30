@@ -116,13 +116,19 @@ async def test_expired_link_then_new_one_from_the_page(client, db):
     assert r.status_code == 410
     assert (await client.get("/api/auth/me")).json()["email_verified"] is False
     r = await anon.post("/api/auth/verify-email/resend", json={"token": old})  # «Enviar un enlace nuevo»
-    assert r.status_code == 202 and r.json()["sent_to"] == "ana@test.es"
+    assert r.status_code == 202 and "sent_to" not in r.json() and "ana@test.es" not in r.text
     new = mailed_token("ana@test.es")
     assert new != old
     assert (await anon.post("/api/auth/verify-email", json={"token": new})).status_code == 200
-    assert (await anon.post("/api/auth/verify-email/resend", json={"token": new})).status_code == 400  # used
+    # neutral 202 for used/bogus tokens and already-confirmed accounts, with no extra mail sent
+    OUTBOX.clear()
+    used_r = await anon.post("/api/auth/verify-email/resend", json={"token": new})
+    bogus_r = await anon.post("/api/auth/verify-email/resend", json={"token": "x" * 43})
+    done_r = await client.post("/api/auth/verify-email/resend")
+    assert used_r.status_code == bogus_r.status_code == done_r.status_code == 202
+    assert used_r.json() == bogus_r.json() == done_r.json() == r.json()
+    assert OUTBOX == []
     assert (await anon.post("/api/auth/verify-email/resend", json={})).status_code == 401
-    assert (await client.post("/api/auth/verify-email/resend")).status_code == 409  # already confirmed
     await anon.aclose()
 
 
