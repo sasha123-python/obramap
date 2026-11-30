@@ -4,7 +4,6 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.job import clean_text
-from app.schemas.quote import check_min_price
 
 MAX_TEXT = 2000
 
@@ -124,15 +123,11 @@ class ConversationOut(BaseModel):
 class ConversationDetail(ConversationOut):
     """Everything the chat header and the deal buttons need; all state comes from the DB."""
     other_last_read: int
-    payment_status: str | None
-    payment_amount_cents: int | None
     work_done: bool
     hired: bool                 # this contractor's quote is the accepted one
     quote_id: int | None        # this contractor's latest quote on the job
     quote_status: str | None
     can_quote: bool
-    protected: bool             # paid inside ObraMap → no contact warning
-    dispute_open: bool = False  # client opened an in-app dispute → deal frozen until an admin decides
 
 
 class UnreadOut(BaseModel):
@@ -168,11 +163,9 @@ class RepliesOut(BaseModel):
 
 class TemplateIn(BaseModel):
     title: str = Field(min_length=2, max_length=80)
-    price_cents: int = Field(le=100_000_000)  # ≥ settings.MIN_PAYMENT_CENTS, see check_min_price
+    price_cents: int = Field(gt=0, le=100_000_000)
     days: int | None = Field(default=None, ge=1, le=365)
     message: str = Field(min_length=10, max_length=2000)
-
-    _min_price = field_validator("price_cents")(check_min_price)
 
     @field_validator("title", "message")
     @classmethod

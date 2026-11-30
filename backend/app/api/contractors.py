@@ -61,18 +61,18 @@ def _out(p: CP, lat: float, lng: float, dist_m: float | None = None, me=False, s
         district=p.district, service_radius_km=p.service_radius_km, hourly_rate_cents=p.hourly_rate_cents,
         years_experience=p.years_experience, photos=[f"/uploads/{n}" for n in p.photos],
         rating_avg=round(p.rating_avg, 2), rating_count=p.rating_count, jobs_completed=p.jobs_completed,
-        payouts_enabled=p.payouts_enabled, response_rate=rate, response_hours=hours,
+        response_rate=rate, response_hours=hours,
         distance_km=round(dist_m / 1000, 2) if dist_m is not None else None,
     )
     if me:
-        return ContractorMe(**data, lat=lat, lng=lng, base_address=p.base_address,
-                            has_stripe_account=p.stripe_account_id is not None)
+        return ContractorMe(**data, lat=lat, lng=lng, base_address=p.base_address)
     return ContractorOut(**data, lat=round(lat, 3), lng=round(lng, 3))
 
 
 async def _load(db: AsyncSession, user_id: int):
     row = (await db.execute(select(CP, _LAT, _LNG).join(User)
-                            .where(CP.user_id == user_id, User.role == Role.contractor))).first()
+                            .where(CP.user_id == user_id, User.role == Role.contractor,
+                                   User.is_active.is_(True), User.banned_at.is_(None)))).first()
     if not row:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Perfil no encontrado")
     return row
@@ -89,7 +89,7 @@ async def search(
     limit: int = Query(500, ge=1, le=1000),
     sort: Literal["relevance", "distance", "rating"] = "relevance",
 ):
-    active = (User.is_active.is_(True), User.role == Role.contractor)
+    active = (User.is_active.is_(True), User.banned_at.is_(None), User.role == Role.contractor)
     stmt = select(CP, _LAT, _LNG).join(User).where(*active)
     if lat is not None and lng is not None:
         here = geo.geog_point(lat, lng)

@@ -57,7 +57,7 @@ export async function acceptQuote(btn) {
   return busy(btn, async () => {
     try {
       await api.post(`/quotes/${id}/accept`);
-      toast("Presupuesto aceptado. Ahora puedes pagar de forma segura.", "success");
+      toast("Presupuesto aceptado. Coordina los detalles y el pago en el chat.", "success");
       return true;
     } catch (err) { toastError(err); return false; }
   });

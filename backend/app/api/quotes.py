@@ -38,6 +38,8 @@ async def submit_quote(db: AsyncSession, user: User, job_id: int, data: QuoteIn)
         raise HTTPException(status.HTTP_409_CONFLICT, "Crea tu perfil de profesional antes de enviar presupuestos")
     await expire_stale(db)
     job = await lock_job(db, job_id)
+    if not job.owner.is_active or job.owner.banned_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Obra no encontrada")
     if job.owner_id == user.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No puedes ofertar en tu propia obra")
     if job.status != JobStatus.open:
@@ -114,7 +116,7 @@ async def accept_quote(quote_id: int, bg: BackgroundTasks, user: User = Depends(
                                          Quote.status == QuoteStatus.pending).values(status=QuoteStatus.rejected))
     await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id,
                            text=f"✅ {user.name} ha aceptado el presupuesto de {eur(q.price_cents)}. "
-                                f"Siguiente paso: pago seguro en ObraMap.")
+                                f"Acordad los detalles y el pago directamente entre vosotros.")
     for lq in losers:
         await chat.post_system(db, bg, job_id=job.id, contractor_id=lq.contractor_id,
                                text="El cliente ha elegido otro presupuesto para esta obra.")

@@ -2,12 +2,10 @@
 Writes go through REST; the socket only pushes events. Single process (like the rate limiter)."""
 import asyncio
 import logging
-import re
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
-import stripe
 from fastapi import BackgroundTasks, WebSocket
 from sqlalchemy import delete, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -16,20 +14,12 @@ from app.core import db as dbmod
 from app.core.config import settings
 from app.models.conversation import ChatReminder, Conversation, Message, MessageKind
 from app.models.job import Job, JobStatus
-from app.models.payment import Payment, PaymentStatus
 from app.models.quote import Quote, QuoteStatus
 from app.services import notifications
 
 log = logging.getLogger("obramap.chat")
 EMAIL_EVERY = timedelta(minutes=15)
 ONLINE_GRACE_S = 45  # polling clients count as online this long after their last request
-
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
-_PHONE = re.compile(r"(?<!\d)(?:\+?\d[\s.\-()]?){9,}")
-
-
-def has_contact(text: str) -> bool:
-    return bool(_EMAIL.search(text) or _PHONE.search(text))
 
 
 class Hub:
@@ -103,14 +93,6 @@ def other_id(c: Conversation, uid: int) -> int:
     return c.contractor_id if c.client_id == uid else c.client_id
 
 
-async def payment_protected(db, job_id: int | None) -> bool:
-    """True once the client has paid inside ObraMap → no more 'pay inside' warnings."""
-    if not job_id:
-        return False
-    st = await db.scalar(select(Payment.status).where(Payment.job_id == job_id))
-    return st in (PaymentStatus.held, PaymentStatus.released, PaymentStatus.disputed)
-
-
 def add_message(db, c: Conversation, **kw) -> Message:
     m = Message(conversation_id=c.id, **kw)
     db.add(m)
@@ -149,8 +131,9 @@ async def deliver(message_id: int) -> None:
         if m.sender_id is None or m.is_auto:
             return  # system events have their own emails; auto-replies answer someone who is online
         to = other_id(c, m.sender_id)
-        if hub.online(to) or not (c.client if to == c.client_id else c.contractor).notify_messages:
-            return  # online, or switched new-message emails off in «Mi cuenta»
+        rcpt_user = c.client if to == c.client_id else c.contractor
+        if hub.online(to) or not rcpt_user.notify_messages or not rcpt_user.is_active:
+            return  # online, banned, or switched new-message emails off in «Mi cuenta»
         col = Conversation.client_emailed_at if to == c.client_id else Conversation.contractor_emailed_at
         now = datetime.now(timezone.utc)
         won = await db.scalar(update(Conversation).where(Conversation.id == c.id,
@@ -168,7 +151,6 @@ async def deliver(message_id: int) -> None:
 async def push_read(c: Conversation, reader_id: int, last_read: int) -> None:
     await hub.send(other_id(c, reader_id), {"type": "read", "conversation_id": c.id,
                                             "reader_id": reader_id, "last_read": last_read})
-
 
 
 # ── presence + typing ──
@@ -244,29 +226,26 @@ async def run_reminders() -> int:
             Quote.status == QuoteStatus.pending, Job.status == JobStatus.open,
             Quote.created_at < now - timedelta(hours=settings.REMIND_QUOTE_HOURS)))).all()
         for q in quotes:
+            if not q.job.owner.is_active:
+                continue
             if not await _claim(db, f"quote:{q.id}:{q.price_cents}"):
                 continue
             text_ = (f"⏰ Recordatorio: la propuesta de {q.contractor.name} ({notifications.eur(q.price_cents)}) "
                      "sigue pendiente. Acéptala o recházala para que sepa a qué atenerse.")
             to_deliver += await _system_to(db, q.job_id, q.contractor_id, text_)
-            if q.job.owner.notify_reminders:  # «Mi cuenta» → Recordatorios
+            if q.job.owner.notify_reminders:
                 mails.append((q.job.owner.email, q.job.owner.name, q.job.title, text_))
             sent += 1
-        auto_after = timedelta(days=settings.AUTO_CONFIRM_DAYS)
-        auto_jobs = []
-        for j in await _awaiting_confirmation(db, now - timedelta(hours=settings.REMIND_CONFIRM_HOURS)):
-            age = now - j.work_done_at
-            if age >= auto_after:
-                auto_jobs.append(j.id)  # handled below, one locked transaction per job
+        done_jobs = (await db.scalars(select(Job).where(
+            Job.status == JobStatus.in_progress, Job.work_done_at.is_not(None),
+            Job.work_done_at < now - timedelta(hours=settings.REMIND_CONFIRM_HOURS)))).all()
+        for j in done_jobs:
+            if not j.owner.is_active:
                 continue
-            final = age >= timedelta(hours=settings.REMIND_CONFIRM_FINAL_HOURS)
-            if not await _claim(db, f"{'confirm2' if final else 'confirm'}:{j.id}"):
+            if not await _claim(db, f"confirm:{j.id}"):
                 continue
-            days_left = max(1, -(-(auto_after - age) // timedelta(days=1)))  # ceil
-            when = "mañana" if days_left == 1 else f"dentro de {days_left} días"
-            text_ = (("⏰ Último recordatorio" if final else "⏰ Recordatorio")
-                     + ": el profesional marcó la obra como terminada. Confírmala para liberar el pago, o abre "
-                     f"una disputa si algo no está bien. Si no respondes, se confirmará automáticamente {when}.")
+            text_ = ("⏰ Recordatorio: el profesional marcó el trabajo como terminado. "
+                     "Confírmalo en ObraMap cuando esté todo listo para poder dejar una valoración.")
             to_deliver += await _system_to(db, j.id, await _hired(db, j.id), text_)
             if j.owner.notify_reminders:
                 mails.append((j.owner.email, j.owner.name, j.title, text_))
@@ -276,64 +255,12 @@ async def run_reminders() -> int:
         await deliver(mid)
     for args in mails:
         await asyncio.to_thread(notifications.reminder, *args)
-    for job_id in auto_jobs:
-        try:
-            sent += await auto_confirm(job_id)
-        except Exception:  # one broken job must not stop the others
-            log.exception("auto-confirm of job %s failed", job_id)
     return sent
-
-
-def _confirmable():
-    """Held money, work marked done, nothing in flight, no open in-app dispute (a bank chargeback
-    has status 'disputed', so it is excluded by the status)."""
-    return (Job.status == JobStatus.in_progress, Job.work_done_at.is_not(None),
-            Payment.status == PaymentStatus.held, Payment.transfer_id.is_(None), Payment.refund_id.is_(None),
-            Payment.charge_id.is_not(None),
-            or_(Payment.dispute_opened_at.is_(None), Payment.dispute_resolved_at.is_not(None)))
-
-
-async def _awaiting_confirmation(db, done_before: datetime) -> list[Job]:
-    return list((await db.scalars(select(Job).join(Payment, Payment.job_id == Job.id)
-                                  .where(*_confirmable(), Job.work_done_at < done_before))).all())
 
 
 async def _hired(db, job_id: int) -> int | None:
     return await db.scalar(select(Quote.contractor_id).where(Quote.job_id == job_id,
                                                              Quote.status == QuoteStatus.accepted))
-
-
-async def auto_confirm(job_id: int) -> int:
-    """AUTO_CONFIRM_DAYS after "done" without confirmation or dispute → transfer like a client confirm.
-    Idempotent: row locks + re-check (transfer_id set in the same commit) + the transfer's idempotency key.
-    A Stripe error is stored on the payment and retried on the next run. Returns 1 if a transfer started."""
-    from app.api.jobs import lock_job  # late import: api depends on this module
-    from app.api.payments import _locked_payment, contractor_ready, start_transfer
-
-    async with dbmod.SessionLocal() as db:
-        job = await lock_job(db, job_id)
-        p = await _locked_payment(db, job_id)
-        cutoff = datetime.now(timezone.utc) - timedelta(days=settings.AUTO_CONFIRM_DAYS)
-        if not (p and await db.scalar(select(Job.id).join(Payment, Payment.job_id == Job.id)
-                                      .where(Job.id == job_id, *_confirmable(), Job.work_done_at < cutoff))):
-            return 0  # confirmed, disputed or cancelled meanwhile
-        prof = await contractor_ready(db, p.contractor_id)
-        if not prof:
-            p.transfer_error = "La cuenta de cobro del profesional no está activa. El dinero sigue reservado."
-            await db.commit()
-            return 0
-        try:
-            await start_transfer(db, p, prof)
-        except stripe.StripeError:
-            await db.commit()  # error + next idempotency attempt are kept; retried on the next run
-            return 0
-        ids = await _system_to(db, job.id, p.contractor_id,
-                               f"🤖 Han pasado {settings.AUTO_CONFIRM_DAYS} días sin respuesta del cliente: la obra "
-                               "se ha confirmado automáticamente. Transfiriendo el pago al profesional…")
-        await db.commit()
-    for mid in ids:
-        await deliver(mid)
-    return 1
 
 
 async def _system_to(db, job_id: int, contractor_id: int | None, text_: str) -> list[int]:

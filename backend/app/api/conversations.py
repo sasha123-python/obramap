@@ -18,11 +18,11 @@ from app.core import db as dbmod
 from app.core.config import CHAT_UPLOAD_DIR, settings
 from app.core.db import get_db
 from app.core.deps import get_current_user, require_verified, session_user
-from app.core.security import chat_start_limiter, message_limiter, upload_limiter
+from app.core.security import chat_start_limiter, message_limiter, report_ip_limiter, report_limiter, upload_limiter
 from app.models.contractor_profile import ContractorProfile
-from app.models.conversation import ChatReport, Conversation, Message, MessageKind, RequestStatus
+from app.models.conversation import Conversation, Message, MessageKind, RequestStatus
 from app.models.job import Job, JobStatus
-from app.models.payment import Payment, PaymentStatus
+from app.models.moderation import Report
 from app.models.quote import Quote, QuoteStatus
 from app.models.user import Role, User
 from app.schemas.conversation import (INFO_ITEMS, ArchiveIn, ConversationDetail, ConversationOut, InfoAnswerIn,
@@ -71,22 +71,19 @@ def _avatar(prof: ContractorProfile | None) -> str | None:
     return f"/uploads/{prof.photos[0]}" if prof and prof.photos else None
 
 
-def _deal(c: Conversation, role: str, q: Quote | None, pay: Payment | None, info_pending: bool = False) -> dict:
+def _deal(c: Conversation, role: str, q: Quote | None, info_pending: bool = False) -> dict:
     """Deal state shared by the list (filters) and the chat header (buttons). DB values only.
     info_pending: an info_request in this chat still waits for the client's answers."""
     j = c.job
     hired = q is not None and q.status == QuoteStatus.accepted
-    pst = pay.status if pay and hired else None
     has_offer = q is not None and q.status == QuoteStatus.pending and j is not None and j.status == JobStatus.open
     in_prog = j is not None and j.status == JobStatus.in_progress and hired
     if role == "client":
-        needs = has_offer or info_pending or (in_prog and pst in (None, PaymentStatus.pending, PaymentStatus.cancelled,
-                                                  PaymentStatus.failed)) \
-            or (in_prog and pst == PaymentStatus.held and j.work_done_at is not None and not pay.transfer_id)
+        needs = has_offer or info_pending or (in_prog and j.work_done_at is not None)
     else:
         needs = (c.request_status == RequestStatus.pending and c.initiator_id != c.contractor_id) \
-            or (in_prog and pst == PaymentStatus.held and j.work_done_at is None)
-    return dict(hired=hired, pay_status=pst, has_offer=has_offer, needs_action=bool(needs) and c.blocked_by is None)
+            or (in_prog and j.work_done_at is None)
+    return dict(hired=hired, has_offer=has_offer, needs_action=bool(needs) and c.blocked_by is None)
 
 
 def _base(c: Conversation, uid: int, unread: int, last: Message | None, prof: ContractorProfile | None,
@@ -138,27 +135,21 @@ async def _detail(db: AsyncSession, c: Conversation, user: User) -> Conversation
     unread = await db.scalar(select(_unread_expr(user.id)).where(Conversation.id == c.id))
     last = await db.scalar(select(Message).where(Message.conversation_id == c.id).order_by(Message.id.desc()).limit(1))
     prof = await db.get(ContractorProfile, c.contractor_id)
-    pay = await db.scalar(select(Payment).where(Payment.job_id == c.job_id)) if c.job_id else None
     q = await db.scalar(select(Quote).where(Quote.job_id == c.job_id, Quote.contractor_id == c.contractor_id)) \
         if c.job_id else None
     role = chat.participant_role(c, user.id)
     job_open = c.job is not None and c.job.status == JobStatus.open
     info_pending = role == "client" and bool(await db.scalar(
         select(Message.id).where(Message.conversation_id == c.id, _unanswered_info()).limit(1)))
-    deal = _deal(c, role, q, pay, info_pending)
+    deal = _deal(c, role, q, info_pending)
     hired = deal["hired"]
     return ConversationDetail(
         **_base(c, user.id, unread, last, prof, deal),
         other_last_read=c.contractor_last_read if role == "client" else c.client_last_read,
-        payment_status=pay.status.value if pay and hired else None,
-        payment_amount_cents=pay.amount_cents if pay and hired else None,
         work_done=bool(c.job and c.job.work_done_at and hired),
         hired=hired, quote_id=q.id if q else None, quote_status=q.status.value if q else None,
         can_quote=role == "contractor" and job_open and c.blocked_by is None and c.request_status != RequestStatus.declined
                   and (q is None or q.status in (QuoteStatus.withdrawn, QuoteStatus.rejected)),
-        protected=bool(pay and hired and pay.status in (PaymentStatus.held, PaymentStatus.released,
-                                                                PaymentStatus.disputed)),
-        dispute_open=bool(pay and hired and pay.dispute_open),
     )
 
 
@@ -181,14 +172,13 @@ async def list_conversations(user: User = Depends(get_current_user), db: AsyncSe
         select(ContractorProfile).where(ContractorProfile.user_id.in_({c.contractor_id for c, _ in rows})))}
     job_ids = {c.job_id for c, _ in rows if c.job_id}
     quotes = {(q.job_id, q.contractor_id): q for q in await db.scalars(select(Quote).where(Quote.job_id.in_(job_ids)))}
-    pays = {p.job_id: p for p in await db.scalars(select(Payment).where(Payment.job_id.in_(job_ids)))}
     as_client = [c.id for c, _ in rows if c.client_id == user.id]
     info_wait = set((await db.scalars(select(Message.conversation_id).distinct().where(
         Message.conversation_id.in_(as_client), _unanswered_info()))).all()) if as_client else set()
     out = []
     for c, n in rows:
         role = chat.participant_role(c, user.id)
-        deal = _deal(c, role, quotes.get((c.job_id, c.contractor_id)), pays.get(c.job_id), c.id in info_wait)
+        deal = _deal(c, role, quotes.get((c.job_id, c.contractor_id)), c.id in info_wait)
         out.append(ConversationOut(**_base(c, user.id, n, lasts.get(c.id), profs.get(c.contractor_id), deal)))
     return out
 
@@ -210,7 +200,7 @@ async def start_conversation(data: StartIn, bg: BackgroundTasks, user: User = De
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Falta el profesional")
         pro = await db.scalar(select(User).join(ContractorProfile, ContractorProfile.user_id == User.id)
                               .where(User.id == data.contractor_id, User.role == Role.contractor,
-                                     User.is_active.is_(True)))
+                                     User.is_active.is_(True), User.banned_at.is_(None)))
         if not pro:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Profesional no encontrado")
         job = None
@@ -225,7 +215,7 @@ async def start_conversation(data: StartIn, bg: BackgroundTasks, user: User = De
         if not await db.get(ContractorProfile, user.id):
             raise HTTPException(status.HTTP_409_CONFLICT, "Crea tu perfil de profesional para escribir a clientes")
         job = await db.get(Job, data.job_id)
-        if not job:
+        if not job or not job.owner.is_active or job.owner.banned_at is not None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Obra no encontrada")
         mine = await db.scalar(select(Quote.status).where(Quote.job_id == job.id, Quote.contractor_id == user.id))
         if job.status != JobStatus.open and mine != QuoteStatus.accepted:
@@ -284,8 +274,7 @@ def _check_can_write(c: Conversation) -> None:
 async def _send_text(db, bg, c: Conversation, user: User, text: str) -> Message:
     _check_can_write(c)
     message_limiter.check(f"u{user.id}")
-    warn = chat.has_contact(text) and not await chat.payment_protected(db, c.job_id)
-    m = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.text, body=text, contact_warning=warn)
+    m = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.text, body=text, contact_warning=False)
     await db.flush()
     bg.add_task(chat.deliver, m.id)
     await _maybe_auto_reply(db, bg, c, user, m)
@@ -334,8 +323,7 @@ async def send_photo(conv_id: int, file: UploadFile, bg: BackgroundTasks, text: 
     (CHAT_UPLOAD_DIR / name).write_bytes(data)
     from app.schemas.job import clean_text
     body = clean_text(text)
-    warn = bool(body) and chat.has_contact(body) and not await chat.payment_protected(db, c.job_id)
-    m = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.photo, body=body, photo=name, contact_warning=warn)
+    m = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.photo, body=body, photo=name, contact_warning=False)
     await db.commit()
     await db.refresh(m)
     bg.add_task(chat.deliver, m.id)
@@ -476,8 +464,7 @@ async def answer_info_request(conv_id: int, msg_id: int, data: InfoAnswerIn, bg:
     answers = data.model_dump(exclude_none=True)
     req.meta = {"items": [], "note": None, **(req.meta or {}), "answers": answers}  # new dict → JSONB update
     summary = _info_summary(answers)
-    warn = chat.has_contact(summary) and not await chat.payment_protected(db, c.job_id)
-    s = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.text, body=summary, contact_warning=warn)
+    s = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.text, body=summary, contact_warning=False)
     await db.commit()
     await db.refresh(req)
     bg.add_task(chat.deliver, s.id)
@@ -519,11 +506,13 @@ async def unblock(conv_id: int, user: User = Depends(get_current_user), db: Asyn
     return await _detail(db, await _load(db, conv_id, user, lock=True), user)
 
 
-@router.post("/{conv_id}/report", status_code=204)
-async def report(conv_id: int, data: ReportIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+@router.post("/{conv_id}/report", status_code=204, dependencies=[Depends(report_ip_limiter)])
+async def report(conv_id: int, data: ReportIn, user: User = Depends(require_verified), db: AsyncSession = Depends(get_db)):
     c = await _load(db, conv_id, user)
-    message_limiter.check(f"u{user.id}")
-    db.add(ChatReport(conversation_id=c.id, reporter_id=user.id, reason=data.reason))
+    report_limiter.check(f"u{user.id}")
+    other = chat.other_id(c, user.id)
+    db.add(Report(reporter_id=user.id, reported_user_id=other, target_type="chat",
+                  conversation_id=c.id, job_id=c.job_id, reason="other", comment=data.reason))
     await db.commit()
     log.warning("Chat report: conversation=%s reporter=%s", c.id, user.id)
 

@@ -4,16 +4,12 @@
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, openAuth } from "./auth.js";
 import { isLive, onChatEvent, sendTyping, setOpenConversation, setUnread } from "./inbox.js";
-import { clientAction, waitForWebhook } from "./payments.js";
 import {
   $, STATUS_LABEL, busy, cat, closeModal, count, errorState, fmtDate, hideLoading, iconNode, initials, money, openModal, toCents,
   toast, toastError,
 } from "./ui.js";
 
-const CONTACT_RE = /[\w.+-]+@[\w-]+(\.[\w-]+)+|(?<!\d)(?:\+?\d[\s.\-()]?){9,}/; // same idea as the server
 const QSTATUS = { pending: "Pendiente", accepted: "Aceptada", rejected: "Rechazada", withdrawn: "Retirada" };
-const PAY = { pending: "Pendiente de pago", held: "Pagado · reservado", released: "Pagado al profesional",
-  refunded: "Reembolsado", failed: "Pago fallido", cancelled: "Pago cancelado", disputed: "Disputa bancaria" };
 
 const FILTERS = {
   all: (c) => !c.archived, unread: (c) => !c.archived && c.unread > 0, offer: (c) => !c.archived && c.has_offer,
@@ -70,12 +66,6 @@ export async function initMessagesPage() {
   await loadList();
   const cid = +qs.get("c");
   if (cid) await openConv(cid);
-  if (qs.has("paid")) {
-    toast("Pago recibido. Confirmando con Stripe…", "success");
-    waitForWebhook(+qs.get("paid")).then(() => cur && reloadCurrent());
-  }
-  if (qs.has("cancelled")) toast("Pago cancelado");
-  if (qs.has("paid") || qs.has("cancelled")) history.replaceState(null, "", pageUrl(cid));
   syncPolling();
   hideLoading();
 }
@@ -210,7 +200,6 @@ function renderHead() {
     c.job ? h("span", { class: `tag tag-st-${c.job.status}` }, STATUS_LABEL[c.job.status] || c.job.status) : h("span", { class: "tag tag-meta" }, "Consulta"),
     " ", c.job && iconNode(cat(c.job.category).icon, 16, "ic-inline"),
     c.job ? c.job.title : (c.other.role === "contractor" ? "Profesional" : "Cliente"),
-    c.payment_status && h("span", { class: "tag tag-meta", style: "margin-left:6px" }, `💳 ${PAY[c.payment_status]}`),
   ].filter(Boolean));
   $("#chatMenu").querySelector("[data-menu=block]").hidden = c.blocked;
   $("#chatMenu").querySelector("[data-menu=unblock]").hidden = !c.blocked_by_me;
@@ -226,7 +215,6 @@ function renderHead() {
   $("#blockedNote").hidden = !blocked;
   $("#blockedNote").textContent = c.blocked_by_me ? "Has bloqueado esta conversación. Desbloquéala desde el menú ⋯ para escribir."
     : "Esta conversación está bloqueada.";
-  updateContactHint();
 }
 
 // "escribiendo…" / "en línea" / "visto hace …" under the name
@@ -247,8 +235,7 @@ function setTyping(cid, on) {
 }
 
 // ── deal bar (pinned above the composer): where the deal stands + the single next action ──
-// Every button maps to a server action; amounts are never sent from here.
-const DEAL_STEPS = ["Aceptado", "Pagado", "Terminada", "Confirmada"];
+const DEAL_STEPS = ["Aceptado", "Terminada", "Confirmada"];
 
 /** What the deal bar shows for the current conversation (null = nothing to show). */
 function dealState(c) {
@@ -256,39 +243,26 @@ function dealState(c) {
   const s = { step: 0, title: "", text: "", primary: null, secondary: [] };
   const act = (label, a, cls) => ({ label, act: a, cls });
   if (c.blocked) return null;
-  if (c.hired && j?.status === "completed") return { ...s, step: 4, title: "🎉 Obra completada", text: pro ? "El pago se ha transferido a tu cuenta." : "Gracias por usar ObraMap." };
+  if (c.hired && j?.status === "completed") {
+    return {
+      ...s, step: 3, title: "🎉 Trabajo completado",
+      text: pro ? "El cliente ha confirmado el trabajo." : "Ya puedes dejar una valoración al profesional.",
+      primary: !pro ? act("⭐ Dejar valoración", "review") : null,
+    };
+  }
   if (c.hired && j?.status === "in_progress") {
-    const held = c.payment_status === "held";
-    if (c.payment_status === "disputed") {
-      return { ...s, step: 2, title: "⚖️ Disputa bancaria abierta", text: "El banco del cliente ha abierto una disputa. El dinero queda congelado hasta que Stripe la resuelva." };
-    }
-    // c.dispute_open: in-app dispute, needs the field in ConversationDetail (backend); undefined = no dispute
-    if (held && c.dispute_open) {
-      return { ...s, step: c.work_done ? 3 : 2, title: "⚖️ Disputa abierta",
-               text: "El pago está congelado hasta que ObraMap revise el caso y decida." };
-    }
-    if (!held && !["pending", "cancelled", "failed", null, undefined].includes(c.payment_status)) {
-      return { ...s, step: 1, title: `💳 ${PAY[c.payment_status] || c.payment_status}` };
-    }
-    if (!held) {
-      return pro
-        ? { ...s, step: 1, title: "⏳ Esperando el pago del cliente", text: "Empieza la obra cuando el pago quede reservado en ObraMap." }
-        : { ...s, step: 1, title: "Presupuesto aceptado", text: "Paga de forma segura: el dinero queda reservado hasta que confirmes la obra.",
-            primary: act("💳 Pagar ahora", "pay") };
-    }
-    const amount = money(c.payment_amount_cents, true);
     if (pro) {
       return c.work_done
-        ? { ...s, step: 3, title: "✅ Marcada como terminada", text: "Esperando a que el cliente confirme. Después recibirás el pago." }
-        : { ...s, step: 2, title: `💳 ${amount} reservados`, text: "Cuando acabes, márcala como terminada para que el cliente confirme y se libere el pago.",
-            primary: act("🔨 Marcar como terminada", "done") };
+        ? { ...s, step: 2, title: "✅ Marcado como terminado", text: "Esperando a que el cliente confirme el trabajo." }
+        : { ...s, step: 1, title: "Presupuesto aceptado", text: "Acordad el pago directamente entre vosotros. Cuando acabes, marca el trabajo como terminado.",
+            primary: act("🔨 Trabajo terminado", "done") };
     }
     return c.work_done
-      ? { ...s, step: 3, title: "🔨 El profesional ha terminado", text: `Revisa la obra. Al confirmar, ObraMap transfiere ${amount} al profesional.`,
-          primary: act("✅ Confirmar obra terminada", "confirm"),
-          secondary: [act("⚖️ Abrir disputa", "dispute", "btn-danger")] }
-      : { ...s, step: 2, title: `💳 ${amount} reservados en ObraMap`, text: "Confirma solo cuando la obra esté terminada: entonces se transfiere el pago.",
-          primary: act("✅ Confirmar obra terminada", "confirm") };
+      ? { ...s, step: 2, title: "🔨 El profesional ha terminado", text: "Revisa el trabajo y confírmalo para completar la obra y dejar una valoración.",
+          primary: act("✅ Confirmar", "confirm") }
+      : { ...s, step: 1, title: "Presupuesto aceptado", text: "Acordad el pago directamente entre vosotros. Cuando termine, confirma para dejar una valoración.",
+          primary: act("✅ Confirmar", "confirm"),
+          secondary: [act("Cancelar obra", "cancel", "btn-ghost")] };
   }
   if (pro) {
     const pending = c.request_status === "pending" && !c.initiated_by_me;
@@ -296,10 +270,10 @@ function dealState(c) {
       s.title = "El cliente te pide este encargo";
       s.primary = act("🤝 Aceptar encargo", "req-yes");
       s.secondary.push(act("Rechazar", "req-no", "btn-ghost"));
-      if (c.can_quote) s.secondary.push(act("💶 Enviar propuesta", "offer", "btn-ghost"));
+      if (c.can_quote) s.secondary.push(act("💶 Enviar presupuesto", "offer", "btn-ghost"));
       return s;
     }
-    if (c.can_quote) return { ...s, title: "💶 ¿Tienes precio?", text: "Envía una propuesta: el cliente podrá aceptarla y pagar aquí mismo.", primary: act("💶 Enviar propuesta", "offer") };
+    if (c.can_quote) return { ...s, title: "💶 ¿Tienes presupuesto?", text: "Envía una propuesta orientativa con precio y plazo.", primary: act("💶 Enviar presupuesto", "offer") };
     if (!j && c.request_status !== "declined") return { ...s, text: "Para enviar un presupuesto, pide al cliente que publique la obra y te escriba desde ella." };
     return null;
   }
@@ -338,8 +312,8 @@ function updateDealHint() {
   if (!show) return;
   el.replaceChildren(
     h("span", { class: "grow" }, a === "done"
-      ? "💡 Escribirlo en el chat no avisa a ObraMap. Pulsa «Marcar como terminada» para que el cliente pueda confirmar y cobres."
-      : "💡 Un mensaje no libera el pago. Si la obra está terminada, pulsa «Confirmar obra terminada»."),
+      ? "💡 Pulsa «Trabajo terminado» para avisar al cliente y que pueda confirmar."
+      : "💡 Si el trabajo está terminado, pulsa «Confirmar» para completar la obra y valorar."),
     h("button", { class: "btn btn-primary btn-sm", type: "button", "data-deal": a }, a === "done" ? "Marcar ahora" : "Confirmar ahora"));
 }
 
@@ -353,15 +327,22 @@ async function dealAction(act) {
       if (act === "req-yes" && cur.can_quote) openOffer();
     }
     if (act === "offer") openOffer();
-    if (act === "dispute" && !await clientAction("dispute", c.job.id)) return; // asks the reason, posts, toasts
+    if (act === "review") return void location.assign(`dashboard.html#job-${c.job.id}`);
     if (act === "done") {
-      if (!confirm("¿Has terminado la obra? El cliente revisará y confirmará para liberar el pago.")) return updateDealHint();
-      await api.post(`/payments/jobs/${c.job.id}/done`);
-      toast("Obra marcada como terminada", "success");
+      if (!confirm("¿Has terminado el trabajo? Avisaremos al cliente para que lo confirme.")) return updateDealHint();
+      await api.post(`/jobs/${c.job.id}/done`);
+      toast("Trabajo marcado como terminado", "success");
     }
-    // clientAction shows the server's reason (e.g. contractor not onboarded) as a toast
-    if (act === "pay") return void await clientAction("checkout", c.job.id, c.id);
-    if (act === "confirm" && !await clientAction("confirm", c.job.id)) return updateDealHint();
+    if (act === "confirm") {
+      if (!confirm("¿Confirmar que el trabajo está terminado? Podrás dejar una valoración al profesional.")) return updateDealHint();
+      await api.post(`/jobs/${c.job.id}/confirm`);
+      toast("Trabajo confirmado. ¡Ya puedes dejar una valoración!", "success");
+    }
+    if (act === "cancel") {
+      if (!confirm("¿Cancelar esta obra en curso?")) return;
+      await api.post(`/jobs/${c.job.id}/cancel`);
+      toast("Obra cancelada");
+    }
     await reloadCurrent();
   } catch (e) { toastError(e); }
 }
@@ -417,8 +398,7 @@ function msgNode(m) {
       h("img", { class: "msg-photo", src: m.photo_url, alt: "Foto enviada", onload: stickBottom })),
     m.text && h("div", { class: "msg-text" }, m.text),
     h("div", { class: "msg-meta" }, hhmm(m.created_at), " ", ticks(m)));
-  return h("div", { class: `msg ${m.mine ? "mine" : "theirs"}`, "data-mid": m.id }, bubble,
-    m.contact_warning && h("div", { class: "msg-warn" }, "🛡 Paga dentro de ObraMap para estar protegido"));
+  return h("div", { class: `msg ${m.mine ? "mine" : "theirs"}`, "data-mid": m.id }, bubble);
 }
 
 function quoteNode(m) {
@@ -426,13 +406,13 @@ function quoteNode(m) {
   const canAnswer = q && c.my_role === "client" && q.status === "pending" && c.job?.status === "open" && !c.blocked;
   return h("div", { class: `msg ${m.mine ? "mine" : "theirs"}`, "data-mid": m.id },
     h("div", { class: "quote-card" },
-      h("div", { class: "quote-head" }, h("span", { class: "detail-cat" }, "💶 Propuesta"),
+      h("div", { class: "quote-head" }, h("span", { class: "detail-cat" }, "💶 Presupuesto"),
         q && h("span", { class: `tag ${q.status === "accepted" ? "tag-st-open" : q.status === "pending" ? "tag-st-in_progress" : "tag-st-expired"}` }, QSTATUS[q.status])),
       h("div", { class: "quote-price" }, q ? money(q.price_cents, true) : "—"),
       q?.days && h("div", { class: "muted" }, `Plazo: ${count(q.days, "día", "días")}`),
       h("div", { class: "msg-text", style: "margin-top:8px" }, q?.message ?? m.text),
       canAnswer && h("div", { class: "row", style: "margin-top:12px;gap:6px" },
-        h("button", { class: "btn btn-primary btn-sm", type: "button", "data-quote-accept": q.id }, "Aceptar y pagar"),
+        h("button", { class: "btn btn-primary btn-sm", type: "button", "data-quote-accept": q.id }, "Aceptar"),
         h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-quote-reject": q.id }, "Rechazar")),
       h("div", { class: "msg-meta" }, hhmm(m.created_at), " ", ticks(m))));
 }
@@ -508,13 +488,11 @@ function replaceMessage(m) {
   renderMsgs({});
 }
 
-async function acceptAndPay(qid) {
+async function acceptQuoteCard(qid) {
   const m = msgs.find(x => x.quote?.id === qid);
-  if (!confirm(`¿Aceptar la propuesta por ${money(m.quote.price_cents, true)} y pagar? El dinero queda reservado en ObraMap hasta que confirmes la obra.`)) return;
+  if (!confirm(`¿Aceptar el presupuesto por ${money(m.quote.price_cents, true)}? Los detalles y el pago se acuerdan directamente entre vosotros.`)) return;
   await api.post(`/quotes/${qid}/accept`);
-  // redirects to Stripe Checkout; on failure (e.g. the contractor has not activated payouts yet) it shows a toast
-  // and the quote stays accepted: the client pays later from the deal bar
-  await clientAction("checkout", cur.job.id, cur.id);
+  toast("Presupuesto aceptado", "success");
   await reloadCurrent();
 }
 
@@ -558,10 +536,9 @@ async function send() {
   if (!text || !cur) return;
   const m = await api.post(`/conversations/${cur.id}/messages`, { text });
   hintFor = text; // keep pointing at the deal button after «hecho» was sent as text
-  input.value = ""; autoGrow(); updateContactHint(); updateDealHint();
+  input.value = ""; autoGrow(); updateDealHint();
   if (addMessage(m)) renderMsgs({ toBottom: true });
   bumpConv(cur.id, m, { countUnread: false });
-  if (m.contact_warning) toast("Paga dentro de ObraMap para estar protegido");
 }
 
 async function sendPhoto(file) {
@@ -580,9 +557,6 @@ function autoGrow() {
   const t = $("#msgInput");
   t.style.height = "auto";
   t.style.height = Math.min(t.scrollHeight, 140) + "px";
-}
-function updateContactHint() {
-  $("#contactHint").hidden = !cur || cur.protected || !CONTACT_RE.test($("#msgInput").value);
 }
 
 // ── live events + polling fallback ──
@@ -697,7 +671,7 @@ function renderPop() {
 function insertText(text) {
   const t = $("#msgInput");
   t.value = t.value.trim() ? `${t.value.trimEnd()} ${text}` : text;
-  autoGrow(); updateContactHint(); closePop();
+  autoGrow(); closePop();
   t.focus();
   t.setSelectionRange(t.value.length, t.value.length);
 }
@@ -735,7 +709,7 @@ async function popAction(b) {
 async function saveTemplate() {
   const price_cents = toCents($("#oPrice").value), message = $("#oMsg").value.trim();
   const title = $("#oTitle").value.trim() || message.slice(0, 40);
-  if (!price_cents || price_cents < 2000) return toast("El precio mínimo es 20 €", "error");  // backend: MIN_PAYMENT_CENTS
+  if (!price_cents || price_cents < 1) return toast("Introduce un precio válido", "error");
   if (message.length < 10) return toast("Describe qué incluye (mín. 10 caracteres)", "error");
   const t = await api.post("/chat/offer-templates", { title, price_cents, days: $("#oDays").value ? +$("#oDays").value : null, message });
   templates = [...(templates ?? await api.get("/chat/offer-templates")).filter(x => x.id !== t.id), t]
@@ -826,7 +800,7 @@ function wire() {
   const input = $("#msgInput");
   input.addEventListener("input", () => {
     hintFor = "";
-    autoGrow(); updateContactHint(); updateDealHint();
+    autoGrow(); updateDealHint();
     if (cur && input.value.trim()) sendTyping(cur.id); // throttled to ≤1 per 2 s in inbox.js
   });
   input.addEventListener("keydown", (e) => {
@@ -849,7 +823,7 @@ function wire() {
     const a = e.target.closest("[data-quote-accept]"), r = e.target.closest("[data-quote-reject]");
     const more = e.target.closest("[data-more]");
     if (e.target.closest("[data-info-photo]")) $("#photoInput").click(); // same upload as the composer 📷
-    if (a) busy(a, () => acceptAndPay(+a.dataset.quoteAccept).catch(toastError));
+    if (a) busy(a, () => acceptQuoteCard(+a.dataset.quoteAccept).catch(toastError));
     if (r) busy(r, () => rejectQuote(+r.dataset.quoteReject).catch(toastError));
     if (more) busy(more, loadOlder);
   });
@@ -874,9 +848,14 @@ function wire() {
 
   $("#reportForm").addEventListener("submit", (e) => {
     e.preventDefault();
+    const comment = $("#repReason").value.trim();
+    if (comment.length < 5) { $("#repReason").focus(); return toast("Explica el motivo (mínimo 5 caracteres)", "error"); }
     busy(e.submitter, async () => {
       try {
-        await api.post(`/conversations/${cur.id}/report`, { reason: $("#repReason").value });
+        await api.post("/reports", {
+          target_type: "chat", target_id: cur.id,
+          reason: $("#repCategory").value, comment,
+        });
         if ($("#repBlock").checked && !cur.blocked) { cur = await api.post(`/conversations/${cur.id}/block`); renderHead(); renderDeal(); }
         closeModal("reportOverlay"); e.target.reset();
         toast("Gracias. Revisaremos la denuncia.", "success");

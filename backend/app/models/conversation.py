@@ -77,15 +77,6 @@ class Message(Base):
     __table_args__ = (Index("ix_messages_conversation_id_id", "conversation_id", "id"),)
 
 
-class ChatReport(TimestampMixin, Base):
-    __tablename__ = "chat_reports"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
-    reporter_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    reason: Mapped[str] = mapped_column(String(500))
-
-
 class SavedReply(TimestampMixin, Base):
     """Quick replies: personal snippets inserted into the composer (max 100 per user)."""
     __tablename__ = "saved_replies"

@@ -27,18 +27,28 @@ _REG_OK = {"message": "Te hemos enviado un email para confirmar tu cuenta."}
 _RESEND_OK = {"message": "Si hay una confirmación pendiente, hemos enviado un nuevo enlace a tu correo."}
 
 
+async def _user_out(db: AsyncSession, user: User) -> UserOut:
+    warnings = []
+    if user.warnings_count:
+        from app.models.moderation import UserWarning
+        warnings = (await db.scalars(
+            select(UserWarning).where(UserWarning.user_id == user.id, UserWarning.revoked_at.is_(None))
+            .order_by(UserWarning.created_at.desc())
+        )).all()
+    return UserOut.of(user, warnings)
+
+
 async def _can_reclaim_unverified(db: AsyncSession, user: User, now: datetime) -> bool:
     """An unconfirmed password account older than EMAIL_TOKEN_HOURS (24 h) can be overwritten by the real
-    owner of the address. Never touch verified, Google, deleted, or payment-bearing accounts."""
-    if user.email_verified_at is not None or user.google_sub is not None or user.deleted_at is not None:
+    owner of the address. Never touch verified, Google, deleted, banned, or admin-journal accounts."""
+    if (user.email_verified_at is not None or user.google_sub is not None
+            or user.deleted_at is not None or user.banned_at is not None):
         return False
     if user.created_at > now - timedelta(hours=settings.EMAIL_TOKEN_HOURS):
         return False
-    from app.models.payment import AdminAction, Payment
-    has_money = await db.scalar(
-        select(Payment.id).where((Payment.client_id == user.id) | (Payment.contractor_id == user.id)).limit(1)
-    ) or await db.scalar(select(AdminAction.id).where(AdminAction.admin_id == user.id).limit(1))
-    return not has_money
+    from app.models.moderation import AdminAction
+    has_journal = await db.scalar(select(AdminAction.id).where(AdminAction.admin_id == user.id).limit(1))
+    return not has_journal
 
 
 @router.post("/register", status_code=202, dependencies=[Depends(register_limiter)])
@@ -56,6 +66,9 @@ async def register(data: RegisterIn, request: Request, bg: BackgroundTasks,
             await chat.hub.close_user(old_id)
         else:
             await asyncio.to_thread(verify_password, data.password, None)  # keep timing close to a real sign-up
+            if existing.banned_at is not None:
+                raise HTTPException(status.HTTP_403_FORBIDDEN,
+                                    "Esta cuenta ha sido suspendida permanentemente y no puede volver a registrarse.")
             if existing.is_active and existing.deleted_at is None:
                 bg.add_task(notifications.register_attempt, existing.email, existing.name,
                             verified=existing.email_verified)
@@ -158,7 +171,10 @@ async def login(data: LoginIn, request: Request, response: Response, db: AsyncSe
     # argon2 is CPU-heavy: off the event loop; also run dummy check when locked so neither status nor timing
     # reveals that the email exists (no 423 account-enumeration oracle)
     ok = await asyncio.to_thread(verify_password, data.password, None if (not user or locked) else user.password_hash)
-    if not user or not user.is_active or locked:
+    if user and user.banned_at is not None and ok:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.")
+    if not user or not user.is_active or user.banned_at is not None or locked:
         raise _INVALID
     if not ok:
         user.failed_logins += 1
@@ -172,7 +188,7 @@ async def login(data: LoginIn, request: Request, response: Response, db: AsyncSe
     await log_consent_from_cookie(db, request, user.id)
     await db.commit()
     set_auth_cookie(response, user, data.remember)
-    return UserOut.of(user)
+    return await _user_out(db, user)
 
 
 @router.post("/logout", status_code=204)
@@ -286,14 +302,14 @@ async def change_password(data: PasswordIn, request: Request, response: Response
 
 
 @router.get("/session", response_model=UserOut | None)
-async def session(user: User | None = Depends(get_optional_user)):
+async def session(user: User | None = Depends(get_optional_user), db: AsyncSession = Depends(get_db)):
     """Like /me but 200 with null for anonymous visitors (no console errors on every page load)."""
-    return UserOut.of(user) if user else None
+    return await _user_out(db, user) if user else None
 
 
 @router.get("/me", response_model=UserOut)
-async def me(user: User = Depends(get_current_user)):
-    return UserOut.of(user)
+async def me(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await _user_out(db, user)
 
 
 @router.patch("/me", response_model=UserOut)
@@ -313,4 +329,4 @@ async def update_me(data: UserUpdate, request: Request, response: Response,
     for k, v in changes.items():
         setattr(user, k, v.strip() if isinstance(v, str) else v)
     await db.commit()
-    return UserOut.of(user)
+    return await _user_out(db, user)

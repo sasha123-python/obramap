@@ -11,12 +11,10 @@ from starlette.websockets import WebSocketDisconnect
 from app.core.config import settings
 from app.main import app
 from app.models.conversation import Message
-from app.models.payment import Payment
 from app.models.user import ConsentLog, RevokedToken, User
 from tests.conftest import make_job, make_pro, make_user, quote
 from tests.test_jobs import new_client
 from tests.test_messages import ORIGIN, _register
-from tests.test_payments import fake_stripe, pay, scenario  # noqa: F401  (autouse Stripe mock)
 
 COOKIE = settings.COOKIE_NAME
 
@@ -164,15 +162,13 @@ async def test_export_contains_own_data_only(client, db):
     await pro.aclose()
 
 
-async def test_export_has_no_stripe_ids_and_is_rate_limited(client, db):
-    job, pro = await scenario(client, db)
-    await pay(client, job)
+async def test_export_is_rate_limited(client):
+    await make_user(client)
     raw = (await client.get("/api/account/export")).text
-    assert '"pagos"' in raw and "pi_1" not in raw and "cs_test_1" not in raw and "ch_1" not in raw
+    assert '"pagos"' not in raw
     codes = [(await client.get("/api/account/export")).status_code for _ in range(5)]
     assert codes[-1] == 429
     assert (await new_client().get("/api/account/export")).status_code == 401
-    await pro.aclose()
 
 
 # ── «Eliminar mi cuenta» ──
@@ -212,37 +208,6 @@ async def test_delete_google_account_needs_word(client, db):
     await db.commit()
     assert (await client.post("/api/account/delete", json={"confirm": "borrar"})).status_code == 403
     assert (await client.post("/api/account/delete", json={"confirm": "eliminar"})).status_code == 204
-
-
-async def test_delete_blocked_while_money_is_held_or_disputed(client, db):
-    job, pro = await scenario(client, db)
-    await pay(client, job)  # held
-    for c in (client, pro):
-        r = await c.post("/api/account/delete", json={"password": "Secret123"})
-        assert r.status_code == 409 and "obra pagada" in r.text
-    # open in-app dispute after "done"
-    assert (await pro.post(f"/api/payments/jobs/{job['id']}/done")).status_code == 200
-    assert (await client.post(f"/api/payments/jobs/{job['id']}/dispute", json={"reason": "No terminó el baño"})
-            ).status_code == 200
-    assert (await client.post("/api/account/delete", json={"password": "Secret123"})).status_code == 409
-    await pro.aclose()
-
-
-async def test_delete_after_finished_deal_keeps_payment_anonymous(client, db):
-    job, pro = await scenario(client, db)
-    p = await pay(client, job)
-    await db.execute(update(Payment).where(Payment.id == p["id"]).values(status="released", transfer_id="tr_1"))
-    await db.commit()
-    me = (await client.get("/api/auth/me")).json()
-    assert (await client.post("/api/account/delete", json={"password": "Secret123"})).status_code == 204
-    row = await db.get(Payment, p["id"])
-    await db.refresh(row)
-    assert row.client_id == me["id"] and row.amount_cents == 123456  # accounting record kept
-    from app.models.job import Job
-    j = await db.get(Job, job["id"])
-    await db.refresh(j)
-    assert j.contact_phone is None and j.description == ""
-    await pro.aclose()
 
 
 async def test_deleted_contractor_disappears_from_search(client):

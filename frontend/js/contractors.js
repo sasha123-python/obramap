@@ -5,7 +5,7 @@ import { getUser, loadMe, onAuthChange } from "./auth.js";
 import { addTiles } from "./map.js";
 import {
   $, CATEGORIES, attachAddressAutocomplete, busy, catLabel, count, errorState, esc, hideLoading, icon, initials, money,
-  stars, toCents, toast, toastError,
+  openReportModal, stars, toCents, toast, toastError,
 } from "./ui.js";
 
 const catTags = (list) => list.map(k => `<span class="tag tag-cat">${catLabel(k)}</span>`).join("");
@@ -48,7 +48,7 @@ export const prosMode = {
       <div class="card-actions">${writeBtn(p)}</div></div></div>`;
   },
   detail(p) {
-    return `<div class="detail-cat">${icon("profesionales", 20)}<span>Profesional${p.payouts_enabled ? " · ✓ Pagos verificados" : ""}</span></div>
+    return `<div class="detail-cat">${icon("profesionales", 20)}<span>Profesional</span></div>
       <h2 class="detail-title">${esc(p.name)}</h2>
       <div style="margin-bottom:12px">${rating(p)}</div>
       ${p.headline ? `<p class="detail-desc" style="margin-bottom:10px;color:var(--text)">${esc(p.headline)}</p>` : ""}
@@ -92,22 +92,27 @@ export async function initContractorPage() {
     if (own) wireEdit(profile);
     if (profile) {
       import("./reviews.js").then(m => m.renderReviews($("#reviewsSlot"), profile.id));
+      $("#reportProBtn")?.addEventListener("click", () =>
+        openReportModal({ targetType: "profile", targetId: profile.id, title: profile.name }));
     }
-    if (own && profile) import("./payments.js").then(m => m.renderPayoutBox($("#payoutSlot")));
   }
 }
 
 function viewHtml(p, own) {
+  const me = getUser();
   return `<div class="panel">
     <div class="row" style="align-items:flex-start;gap:16px">
       <span class="avatar" style="width:64px;height:64px;font-size:24px">${esc(initials(p.name))}</span>
       <div style="flex:1;min-width:200px">
         <h1 class="h1">${esc(p.name)}</h1>
         ${p.headline ? `<p style="margin-bottom:6px">${esc(p.headline)}</p>` : ""}
-        <div style="margin-bottom:10px">${rating(p)}${p.payouts_enabled ? ` · <span style="color:var(--green);font-size:12px">✓ Pagos verificados</span>` : ""}</div>
+        <div style="margin-bottom:10px">${rating(p)}</div>
         <div class="chips">${catTags(p.categories)}</div>
       </div>
-      ${own ? `<span class="tag tag-meta">Tu perfil público</span>` : writeBtn(p, "btn-primary")}
+      <div class="row" style="gap:6px">
+        ${own ? `<span class="tag tag-meta">Tu perfil público</span>` : writeBtn(p, "btn-primary")}
+        ${!own && me && me.id !== p.id ? `<button class="btn btn-ghost btn-sm" type="button" id="reportProBtn">⚑ Denunciar</button>` : ""}
+      </div>
     </div>
     <div class="grid2" style="margin-top:18px">
       <div>
@@ -157,8 +162,7 @@ function editHtml(p) {
   <div class="panel"><div class="photos" id="photoGrid">${p.photos.map(src => `<div style="position:relative"><img src="${esc(src)}" alt="">
       <button class="btn btn-danger btn-sm" style="position:absolute;top:6px;right:6px;background:#000a" data-del="${esc(src.split("/").pop())}" aria-label="Eliminar foto">✕</button></div>`).join("")}</div>
     <label class="btn btn-ghost" style="margin-top:12px">📷 Añadir foto<input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden></label>
-    <span class="hint">JPG, PNG o WEBP · máx. 5 MB</span></div>
-  <h2 class="h2">Cobros</h2><div id="payoutSlot" class="panel"><p class="muted">Cargando…</p></div>` : ""}`;
+    <span class="hint">JPG, PNG o WEBP · máx. 5 MB</span></div>` : ""}`;
 }
 
 function wireEdit(p) {

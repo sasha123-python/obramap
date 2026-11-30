@@ -12,7 +12,6 @@ from app.services import chat
 from app.services.email import OUTBOX
 from tests.conftest import job_body, mailed_token, make_job, make_pro, make_user, profile_body
 from tests.test_jobs import new_client
-from tests.test_payments import fake_stripe, send_event  # noqa: F401  (autouse: Stripe is mocked here too)
 
 from tests.conftest import PNG  # noqa: E402
 
@@ -137,14 +136,11 @@ async def test_photo_type_and_size(client):
         await c.aclose()
 
 
-async def test_contact_warning_until_paid(client):
+async def test_contact_info_allowed_freely(client):
     pro, me, job = await setup_pair(client)
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"]))["id"]
-    for text in ("Llámame al 612 345 678", "mi correo: ana.lopez@gmail.com", "+34 612-34-56-78"):
-        r = await client.post(f"/api/conversations/{cid}/messages", json={"text": text})
-        assert r.status_code == 201 and r.json()["contact_warning"] is True  # soft: still delivered
-    r = await client.post(f"/api/conversations/{cid}/messages", json={"text": "La obra son 25 m2, 3 habitaciones"})
-    assert r.json()["contact_warning"] is False
+    r = await client.post(f"/api/conversations/{cid}/messages", json={"text": "Llámame al 612 345 678"})
+    assert r.status_code == 201 and r.json()["contact_warning"] is False
     await pro.aclose()
 
 
@@ -237,67 +233,45 @@ async def test_quote_needs_job_and_open_status(client):
     await pro.aclose()
 
 
-async def test_full_deal_from_chat_with_payment(client, db, fake_stripe):  # noqa: F811
-    """client writes → pro sends card → client accepts & pays (webhook) → pro marks done → client confirms."""
+async def test_full_free_deal_from_chat(client):
+    """client writes → pro sends quote card → client accepts → pro marks done → client confirms → review."""
     pro, me, job = await setup_pair(client)
-    await db.execute(update(ContractorProfile).where(ContractorProfile.user_id == me["id"])
-                     .values(stripe_account_id="acct_123", payouts_enabled=True))
-    await db.commit()
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"], text="Necesito reformar el baño"))["id"]
+    # any positive informational price is allowed (no 20 € Stripe minimum)
     card = (await pro.post(f"/api/conversations/{cid}/quote",
-                           json={"price_cents": 123456, "days": 7, "message": "Todo incluido, una semana"})).json()
+                           json={"price_cents": 1500, "days": 2, "message": "Arreglo rápido y limpio"})).json()
 
     assert (await client.post(f"/api/quotes/{card['quote']['id']}/accept")).status_code == 200
-    # the browser sends no amount: it comes from the accepted quote; the return URL points to the chat
-    r = await client.post(f"/api/payments/jobs/{job['id']}/checkout", params={"conversation_id": cid})
-    assert r.status_code == 200
-    ck = [c for c in fake_stripe if c[0] == "checkout"][-1][2]
-    assert ck["amount_cents"] == 123456 and ck["conversation_id"] == cid
-    # someone else's conversation id is ignored (no open redirect into another chat)
+    d = (await client.get(f"/api/conversations/{cid}")).json()
+    assert d["hired"] is True and d["work_done"] is False and "payment_status" not in d
+
     eve = new_client()
     await make_user(eve, email="eve@test.es", name="Eve")
-    eve_conv = await start(eve, contractor_id=me["id"])
-    await client.post(f"/api/payments/jobs/{job['id']}/checkout", params={"conversation_id": eve_conv["id"]})
-    assert [c for c in fake_stripe if c[0] == "checkout"][-1][2]["conversation_id"] is None
+    assert (await eve.post(f"/api/jobs/{job['id']}/done")).status_code == 403
+    assert (await eve.post(f"/api/jobs/{job['id']}/confirm")).status_code == 403
 
-    # contractor cannot mark done before the money is held
-    assert (await pro.post(f"/api/payments/jobs/{job['id']}/done")).status_code == 409
-    p = (await client.get("/api/payments/mine")).json()[0]
-    await send_event(client, "checkout.session.completed",
-                     {"id": "cs_test_1", "payment_status": "paid", "payment_intent": "pi_1",
-                      "metadata": {"payment_id": str(p["id"])}})
-    d = (await client.get(f"/api/conversations/{cid}")).json()
-    assert d["payment_status"] == "held" and d["protected"] is True and d["hired"] is True
-    # after paying, sharing a phone is fine
-    assert (await client.post(f"/api/conversations/{cid}/messages",
-                              json={"text": "Mi móvil 612345678"})).json()["contact_warning"] is False
-
-    assert (await eve.post(f"/api/payments/jobs/{job['id']}/done")).status_code == 403  # a client
-    assert (await pro.post(f"/api/payments/jobs/{job['id']}/done")).status_code == 200
-    assert (await pro.post(f"/api/payments/jobs/{job['id']}/done")).status_code == 409
+    assert (await pro.post(f"/api/jobs/{job['id']}/done")).status_code == 200
+    assert (await pro.post(f"/api/jobs/{job['id']}/done")).status_code == 409
     assert (await client.get(f"/api/conversations/{cid}")).json()["work_done"] is True
 
-    assert (await client.post(f"/api/payments/jobs/{job['id']}/confirm")).status_code == 200
-    await send_event(client, "transfer.created",
-                     {"id": "tr_1", "object": "transfer", "metadata": {"payment_id": str(p["id"])}})
+    assert (await client.post(f"/api/jobs/{job['id']}/confirm")).status_code == 200
+    assert (await client.post(f"/api/jobs/{job['id']}/confirm")).status_code == 409
     texts = [m["text"] for m in (await client.get(f"/api/conversations/{cid}/messages")).json() if m["kind"] == "system"]
-    assert len(texts) == 5
-    assert "aceptado el presupuesto de 1.234,56 €" in texts[0]
-    assert "Pago de 1.234,56 € reservado" in texts[1]
-    assert "marcado la obra como terminada" in texts[2]
-    assert "confirmado que la obra está terminada" in texts[3]
-    assert "Obra completada" in texts[4]
-    assert (await client.get(f"/api/conversations/{cid}")).json()["payment_status"] == "released"
+    assert len(texts) == 3
+    assert "aceptado el presupuesto de 15,00 €" in texts[0]
+    assert "marcado el trabajo como terminado" in texts[1]
+    assert "confirmado el trabajo terminado" in texts[2]
+    assert (await client.post(f"/api/jobs/{job['id']}/review", json={"rating": 5, "comment": "Excelente"})).status_code == 201
     for c in (pro, eve):
         await c.aclose()
 
 
-async def test_cancel_posts_system_message(client, db):
+async def test_cancel_posts_system_message(client):
     pro, me, job = await setup_pair(client)
     cid = (await start(pro, job_id=job["id"], text="Hola, soy fontanero"))["id"]
     card = (await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 9000, "message": "Precio final"})).json()
     await client.post(f"/api/quotes/{card['quote']['id']}/accept")
-    await client.post(f"/api/payments/jobs/{job['id']}/cancel")
+    assert (await client.post(f"/api/jobs/{job['id']}/cancel")).status_code == 200
     last = (await pro.get(f"/api/conversations/{cid}/messages")).json()[-1]
     assert last["kind"] == "system" and "cancelado la obra" in last["text"]
     await pro.aclose()

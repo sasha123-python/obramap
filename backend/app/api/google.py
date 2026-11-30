@@ -64,6 +64,9 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
     user = await db.scalar(select(User).where(User.google_sub == sub))
     if not user:
         user = await db.scalar(select(User).where(User.email == email).with_for_update())
+        if user and user.banned_at is not None:
+            return _popup_result(False, error="Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.",
+                                 status_code=403)
         if user and user.password_hash is not None and user.email_verified_at is None:
             now = datetime.now(timezone.utc)
             if user.deleted_at is None and user.created_at <= now - timedelta(hours=settings.EMAIL_TOKEN_HOURS):
@@ -92,6 +95,9 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
                         newsletter=bool(request.session.pop("oauth_newsletter", False)))
             db.add(user)
             is_new = True
+    if user.banned_at is not None:
+        return _popup_result(False, error="Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.",
+                             status_code=403)
     if not user.is_active:
         return _popup_result(False, error="Cuenta desactivada")
     if user.email_verified_at is None and user.email == email:

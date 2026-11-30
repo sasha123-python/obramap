@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
@@ -71,6 +72,14 @@ class UserUpdate(BaseModel):
         return self
 
 
+class WarningBrief(BaseModel):
+    id: int
+    reason: str
+    reason_label: str
+    comment: str
+    created_at: datetime
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -86,15 +95,24 @@ class UserOut(BaseModel):
     email_verified: bool = False
     pending_email: str | None = None  # new address waiting for its confirmation link
     is_admin: bool = False            # shows the «Admin» link; every admin endpoint checks again
+    warnings_count: int = 0
+    active_warnings: list[WarningBrief] = Field(default_factory=list)
 
     @classmethod
-    def of(cls, u) -> "UserOut":
+    def of(cls, u, warnings: list | None = None) -> "UserOut":
         from app.core.deps import is_admin
+        from app.models.moderation import REPORT_REASONS
+        items = [
+            WarningBrief(id=w.id, reason=w.reason, reason_label=REPORT_REASONS.get(w.reason, w.reason),
+                         comment=w.comment, created_at=w.created_at)
+            for w in (warnings or [])
+        ]
         return cls(
             id=u.id, email=u.email, name=u.name, role=u.role.value, phone=u.phone,
             has_password=u.password_hash is not None, has_google=u.google_sub is not None,
             notify_messages=u.notify_messages, notify_reminders=u.notify_reminders, newsletter=u.newsletter,
             email_verified=u.email_verified_at is not None, pending_email=u.pending_email, is_admin=is_admin(u),
+            warnings_count=u.warnings_count or 0, active_warnings=items,
         )
 
 

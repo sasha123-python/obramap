@@ -112,7 +112,7 @@ async def test_csp_and_security_headers_on_pages_and_api(client):
         assert directives["default-src"] == "'self'" and directives["script-src"] == "'self'", url
         assert directives["frame-ancestors"] == "'none'" and directives["object-src"] == "'none'"
         assert "https://tile.openstreetmap.org" in directives["img-src"]
-        assert "checkout.stripe.com" in directives["form-action"] and "accounts.google.com" in directives["form-action"]
+        assert "stripe.com" not in csp and "accounts.google.com" in directives["form-action"]
         assert "unsafe-eval" not in csp and "fonts.g" not in csp
         assert h["x-content-type-options"] == "nosniff" and h["referrer-policy"] == "strict-origin-when-cross-origin"
         assert "camera=()" in h["permissions-policy"] and "geolocation=(self)" in h["permissions-policy"]

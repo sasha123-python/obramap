@@ -233,6 +233,58 @@ export function askText({ title, text = "", label = "", placeholder = "", min = 
   });
 }
 
+export const REPORT_REASONS = [
+  ["no_payment", "No pagó"],
+  ["no_show", "No se presentó"],
+  ["bad_work", "Trabajo mal hecho"],
+  ["abusive", "Trato abusivo"],
+  ["spam_scam", "Spam o estafa"],
+  ["other", "Otro"],
+];
+
+/** Shared report modal (profile / job / chat): posts to POST /api/reports. */
+export function openReportModal({ targetType, targetId, title = "", onSuccess = null }) {
+  let ov = $("#sharedReportOverlay");
+  if (!ov) {
+    document.body.insertAdjacentHTML("beforeend", `
+    <div class="overlay" id="sharedReportOverlay" role="dialog" aria-modal="true" aria-labelledby="sRepTitle">
+      <form class="modal" id="sharedReportForm" novalidate>
+        <div class="modal-title" id="sRepTitle">Denunciar</div>
+        <p class="muted" id="sRepSub" style="margin-bottom:14px"></p>
+        <div class="fg"><label class="fl" for="sRepReason">Motivo</label>
+          <select class="fi" id="sRepReason">${REPORT_REASONS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
+        <div class="fg"><label class="fl" for="sRepComment">Detalles</label>
+          <textarea class="fi" id="sRepComment" rows="4" minlength="5" maxlength="1000" placeholder="Describe qué ocurrió (mín. 5 caracteres)…" required></textarea></div>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+          <button type="submit" class="btn btn-danger">Enviar denuncia</button></div>
+      </form>
+    </div>`);
+    ov = $("#sharedReportOverlay");
+  }
+  const form = $("#sharedReportForm");
+  $("#sRepSub").textContent = title ? `Sobre: ${title}` : "";
+  $("#sRepSub").hidden = !title;
+  $("#sRepReason").value = "other";
+  $("#sRepComment").value = "";
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const comment = $("#sRepComment").value.trim();
+    if (comment.length < 5) { $("#sRepComment").focus(); return toast("Explica el motivo (mínimo 5 caracteres)", "error"); }
+    busy(e.submitter, async () => {
+      try {
+        await api.post("/reports", {
+          target_type: targetType, target_id: targetId,
+          reason: $("#sRepReason").value, comment,
+        });
+        closeModal("sharedReportOverlay");
+        toast("Denuncia enviada. El equipo de ObraMap la revisará.", "success");
+        onSuccess?.();
+      } catch (err) { toastError(err); }
+    });
+  };
+  openModal("sharedReportOverlay");
+}
+
 export function categoryOptions(selected = "") {
   return Object.entries(CATEGORIES)
     .map(([k, c]) => `<option value="${k}"${k === selected ? " selected" : ""}>${c.label}</option>`).join(""); // no images in <option>

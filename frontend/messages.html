@@ -67,7 +67,6 @@
         </div>
       </header>
       <div class="chat-msgs" id="chatMsgs" aria-live="polite"></div>
-      <div class="chat-note" id="contactHint" hidden>🛡 Paga dentro de ObraMap para estar protegido: el dinero queda reservado hasta que confirmes la obra.</div>
       <div class="chat-note" id="blockedNote" hidden></div>
       <!-- pinned above the composer: current deal status + the single next action -->
       <div class="deal-bar" id="dealBar" role="region" aria-label="Estado del trato" hidden></div>
@@ -94,7 +93,7 @@
   <form class="modal" id="offerForm" novalidate>
     <div class="modal-title">Enviar <span>propuesta</span></div>
     <p class="muted" id="offerJob" style="margin-bottom:18px"></p>
-    <div class="fg"><label class="fl" for="oPrice">Precio total (€)</label><input class="fi" type="number" id="oPrice" min="20" step="0.01" required><div class="hint">Mínimo 20 €</div></div>
+    <div class="fg"><label class="fl" for="oPrice">Precio orientativo (€)</label><input class="fi" type="number" id="oPrice" min="1" step="0.01" required><div class="hint">Solo informativo: el pago se acuerda directamente entre vosotros.</div></div>
     <div class="fg"><label class="fl" for="oDays">Plazo estimado (días)</label><input class="fi" type="number" id="oDays" min="1" max="365" placeholder="7"></div>
     <div class="fg"><label class="fl" for="oMsg">Qué incluye</label><textarea class="fi" id="oMsg" rows="4" minlength="10" maxlength="2000" placeholder="Material, mano de obra, limpieza…" required></textarea></div>
     <div class="fg"><label class="fl" for="oTitle">Nombre de la plantilla (solo para guardarla)</label><input class="fi" id="oTitle" maxlength="80" placeholder="Ej.: Pintura piso 60 m²"></div>
@@ -137,7 +136,16 @@
 <div class="overlay" id="reportOverlay" role="dialog" aria-modal="true" aria-label="Denunciar">
   <form class="modal" id="reportForm" novalidate>
     <div class="modal-title">Denunciar <span>conversación</span></div>
-    <div class="fg"><label class="fl" for="repReason">Motivo</label><textarea class="fi" id="repReason" rows="4" minlength="3" maxlength="500" placeholder="Ej.: me pide pagar fuera de ObraMap, mensajes ofensivos…" required></textarea></div>
+    <div class="fg"><label class="fl" for="repCategory">Motivo</label>
+      <select class="fi" id="repCategory">
+        <option value="no_payment">No pagó</option>
+        <option value="no_show">No se presentó</option>
+        <option value="bad_work">Trabajo mal hecho</option>
+        <option value="abusive">Trato abusivo</option>
+        <option value="spam_scam">Spam o estafa</option>
+        <option value="other" selected>Otro</option>
+      </select></div>
+    <div class="fg"><label class="fl" for="repReason">Detalles</label><textarea class="fi" id="repReason" rows="4" minlength="5" maxlength="1000" placeholder="Describe qué ocurrió…" required></textarea></div>
     <label class="chip-check" style="margin-bottom:6px"><input type="checkbox" id="repBlock" checked> Bloquear también a este usuario</label>
     <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button><button class="btn btn-danger" type="submit">Enviar denuncia</button></div>
   </form>

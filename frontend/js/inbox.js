@@ -123,7 +123,7 @@ function pickJob(jobs) {
     <div class="overlay" id="chatJobOverlay" role="dialog" aria-modal="true" aria-label="Elegir obra">
       <form class="modal" id="chatJobForm">
         <div class="modal-title">¿Sobre qué <span>obra</span>?</div>
-        <p class="muted" style="margin-bottom:14px">Así el profesional podrá enviarte un presupuesto y pagarás de forma segura.</p>
+        <p class="muted" style="margin-bottom:14px">Así el profesional podrá enviarte un presupuesto en el chat.</p>
         <div class="pick-list" id="chatJobList"></div>
         <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button>
           <button class="btn btn-primary" type="submit">Abrir chat</button></div>
