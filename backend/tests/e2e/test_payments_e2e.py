@@ -285,6 +285,7 @@ def test_5_double_click_and_two_tabs(deal, client_api, client_ctx, stripe_client
     # while a session is open every click gets that same session back (no second payable Checkout)
     assert opened[0].id in a.url and opened[0].id in b.url, (a.url, b.url)
 
+    a.bring_to_front()
     pay_ok(a)
     client_api.wait_payment(job_id, lambda p: p["status"] == "held", what="held")
     b.reload()  # the other tab: same session, already paid → Stripe refuses a second payment

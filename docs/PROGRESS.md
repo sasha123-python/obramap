@@ -6,7 +6,7 @@
 - **Модалка спору**: `askText()` у `js/ui.js` замість `prompt()` у `js/payments.js` (CSP-сумісна), оновлено E2E (`test_payments_e2e.py`, `e2e/conftest.py`).
 - **Відновлення пароля** («¿Olvidaste tu contraseña?»): `POST /api/auth/password-reset/request` (нейтральний 202, rate limit 5/хв, токен SHA-256 на 1 год через `EmailToken`, лист через Brevo/SMTP) і `POST /api/auth/password-reset/confirm` (відкликає всі сесії через `token_version` і WS, підтверджує email, знімає блокування), сторінка `restablecer.html` + `js/reset.js` + форма в модалці входу. Тести: `tests/test_password_reset.py` (5).
 - **Документація**: створено `GEMINI.md`, `PROMPT.md` → `docs/old/PROMPT.md`, звірено 11 подій вебхука (10 platform + `account.updated` Connect).
-- Тести: **252 passed** (pytest) + **21 E2E** (Playwright, запускаються окремо з `E2E=1`).
+- Тести: **252 passed** (pytest) + **22 E2E** (Playwright, усі зелені локально з `stripe listen`: оплата, модалка спору, адмінка 375 px, приватність/CSP, вхід і відновлення пароля).
 
 ---
 

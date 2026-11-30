@@ -13,7 +13,7 @@ from tests.e2e.conftest import BASE, CLIENT_EMAIL, PWD, consent_cookie
 pytestmark = pytest.mark.e2e
 HOST = urlparse(BASE).hostname
 PAGES = ["/", "/contractor.html?id=2", "/dashboard.html", "/messages.html", "/cookies.html", "/privacidad.html",
-         "/terminos.html", "/aviso-legal.html", "/no-existe"]
+         "/terminos.html", "/aviso-legal.html", "/restablecer.html", "/no-existe"]
 ALLOWED_THIRD_PARTY = {"tile.openstreetmap.org"}  # map tiles: described in cookies.html, no cookies
 CSP_PROBE = "window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(" \
             "e.violatedDirective + ' ' + e.blockedURI));"
@@ -152,4 +152,35 @@ def test_privacy_logout_in_browser_revokes_old_token(browser):
     pg.wait_for_timeout(800)
     r = httpx.get(f"{BASE}/api/auth/me", cookies={"obramap_session": cookie["value"]})
     assert r.status_code == 401
+    ctx.close()
+
+
+def test_auth_login_and_password_reset_ui(browser):
+    """Login modal + «¿Olvidaste tu contraseña?» + restablecer.html work in Chromium without CSP/JS errors."""
+    ctx = browser.new_context(locale="es-ES", viewport={"width": 1280, "height": 900})
+    ctx.add_init_script(CSP_PROBE)
+    ctx.add_cookies([consent_cookie()])
+    errors = []
+    ctx.on("page", lambda p: p.on("pageerror", lambda e: errors.append(str(e))))
+    pg = ctx.new_page()
+    pg.goto(BASE + "/")
+    pg.locator('[data-act="login"]').click()
+    pg.locator("#authOverlay.open").wait_for()
+    # forgot password flow
+    pg.locator('#tLogin [data-tab="forgot"]').click()
+    pg.locator("#tForgot.active").wait_for()
+    pg.fill("#fEmail", "ghost-e2e@test.es")
+    pg.locator('#tForgot button[type="submit"]').click()
+    pg.locator("#toast.show").wait_for()
+    assert "enlace" in pg.locator("#toast").inner_text().lower()
+    # real login
+    pg.fill("#lEmail", CLIENT_EMAIL)
+    pg.fill("#lPass", PWD)
+    pg.locator('#tLogin button[type="submit"]').click()
+    pg.locator('[data-act="logout"]').wait_for()
+    # restablecer.html strips ?token=... from the URL immediately
+    pg.goto(BASE + "/restablecer.html?token=fake-e2e-token-1234567890")
+    pg.locator("#resetForm").wait_for()
+    assert "token=" not in pg.url
+    assert pg.evaluate("window.__csp") == [] and errors == []
     ctx.close()
