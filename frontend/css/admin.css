@@ -178,6 +178,27 @@ body.adm-detail-open .page { overflow: hidden; }
   .adm-modal { max-height: calc(100dvh - 16px); }
 }
 
+/* ── Statistics tab (pure SVG charts, no CDN) ── */
+.adm-stats-pane { margin-top: 14px; display: flex; flex-direction: column; gap: 16px; }
+.adm-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+.adm-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 14px; }
+.adm-kpi-n { font-family: var(--fb); font-variant-numeric: tabular-nums; font-size: 24px; font-weight: 800; color: var(--accent); }
+.adm-kpi-l { font-size: 12px; color: var(--dim); margin-top: 2px; }
+.adm-kpi-sub { font-size: 11px; color: var(--dimmer); margin-top: 4px; }
+.adm-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.adm-chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 16px; }
+.adm-chart-card h3 { font-family: var(--fh); font-size: 14px; margin-bottom: 10px; }
+.adm-chart-svg { width: 100%; height: 180px; display: block; overflow: visible; }
+.adm-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--dim); margin-top: 8px; }
+.adm-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.adm-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.adm-bars { display: flex; flex-direction: column; gap: 8px; }
+.adm-bar-row { display: grid; grid-template-columns: 110px 1fr 34px; gap: 8px; align-items: center; font-size: 12px; }
+.adm-bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.adm-bar-track { height: 10px; background: var(--surface2); border-radius: 5px; overflow: hidden; }
+.adm-bar-fill { height: 100%; background: var(--accent); border-radius: 5px; }
+.adm-bar-val { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+
 @media (min-width: 560px) {
   .adm-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .adm-stat-money { grid-column: auto; order: 0; }

@@ -195,3 +195,37 @@ class DismissIn(BaseModel):
         if len(v) < 5:
             raise ValueError("Explica el motivo (mínimo 5 caracteres)")
         return v
+
+
+class DailyStatPoint(BaseModel):
+    day: str
+    new_clients: int = 0
+    new_contractors: int = 0
+    new_jobs: int = 0
+    new_chats: int = 0
+    new_reports: int = 0
+    new_bans: int = 0
+
+
+class TopCountItem(BaseModel):
+    name: str
+    count: int
+
+
+class StatsTotals(BaseModel):
+    new_clients: int = 0
+    new_contractors: int = 0
+    new_users: int = 0
+    new_jobs: int = 0
+    new_chats: int = 0
+    new_reports: int = 0
+    new_bans: int = 0
+
+
+class PlatformStatsOut(BaseModel):
+    days: int
+    totals: StatsTotals
+    series: list[DailyStatPoint]
+    top_categories: list[TopCountItem]
+    top_districts: list[TopCountItem]
+    last_computed_at: datetime | None = None

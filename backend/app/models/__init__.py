@@ -10,3 +10,4 @@ from app.models.review import Review  # noqa: F401
 from app.models.conversation import (ChatReminder, Conversation, Message, MessageKind,  # noqa: F401
                                      OfferTemplate, RequestStatus, SavedReply)
 from app.models.favorite import Favorite  # noqa: F401
+from app.models.stats import DailyStat  # noqa: F401

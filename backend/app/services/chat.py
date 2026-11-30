@@ -287,10 +287,16 @@ async def purge_old_consents() -> None:
 
 
 async def reminder_loop() -> None:
+    from app.services.stats import run_daily_stats
+    last_stats_day = None
     while True:
         try:
             await run_reminders()
             await purge_old_consents()
+            today = datetime.now(timezone.utc).date()
+            if last_stats_day != today:
+                await run_daily_stats()
+                last_stats_day = today
         except Exception:  # never let the loop die
             log.exception("reminders failed")
         await asyncio.sleep(settings.REMINDER_EVERY_S)
