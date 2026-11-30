@@ -102,7 +102,7 @@ export const jobsMode = {
 // ── Page controller ──
 export async function initIndexPage({ modes = [jobsMode] } = {}) {
   const byKey = Object.fromEntries(modes.map(m => [m.key, m]));
-  const f = { category: "", text: "", radius: 0, near: null, extra: "" };
+  const f = { category: "", text: "", radius: 0, near: null, extra: "", onlyAvailable: false };
   let mode = byKey[new URLSearchParams(location.search).get("mode")] || modes[0];
   let selected = null, cardEls = new Map(), visibleItems = [];
 
@@ -204,6 +204,11 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
     $("#listLabel").textContent = mode.label;
     $("#fExtra").innerHTML = mode.extraOptions;
     f.extra = "";
+    const availWrap = $("#fAvailWrap");
+    if (availWrap) {
+      availWrap.hidden = mode.key !== "pros";
+      if (mode.key !== "pros") { f.onlyAvailable = false; if ($("#fAvail")) $("#fAvail").checked = false; }
+    }
     if (push) history.replaceState(null, "", mode === modes[0] ? location.pathname : `?mode=${mode.key}`);
     if (!mode.loaded) {
       $("#list").innerHTML = `<div class="empty"><div class="spin" style="margin:0 auto 10px"></div></div>`;
@@ -233,6 +238,7 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
   $("#fText").addEventListener("input", debounce((e) => { f.text = e.target.value.trim().toLowerCase(); applyFilters(); }, 200));
   $("#fRadius").addEventListener("change", (e) => { f.radius = +e.target.value || 0; applyFilters(); });
   $("#fExtra").addEventListener("change", (e) => { f.extra = e.target.value; applyFilters(); });
+  $("#fAvail")?.addEventListener("change", (e) => { f.onlyAvailable = e.target.checked; applyFilters(); });
   $("#fNear").addEventListener("click", (e) => {
     const btn = e.currentTarget;
     if (f.near) { f.near = null; btn.classList.remove("active"); return applyFilters(); }

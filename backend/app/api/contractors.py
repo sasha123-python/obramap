@@ -2,6 +2,7 @@
 import asyncio
 import io
 import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
@@ -16,7 +17,7 @@ from app.core.security import upload_limiter
 from app.models.contractor_profile import ContractorProfile as CP
 from app.models.job import Category
 from app.models.user import Role, User
-from app.schemas.contractor import ContractorMe, ContractorOut, ProfileIn
+from app.schemas.contractor import AvailabilityIn, ContractorMe, ContractorOut, ProfileIn
 from app.services import chat, geo
 
 router = APIRouter(prefix="/contractors", tags=["contractors"])
@@ -54,8 +55,13 @@ async def clean_image(data: bytes) -> tuple[bytes, str]:
     return res
 
 
+def _is_available(p: CP) -> bool:
+    return bool(p.available_until and p.available_until > datetime.now(timezone.utc))
+
+
 def _out(p: CP, lat: float, lng: float, dist_m: float | None = None, me=False, stats: dict | None = None):
     rate, hours = (stats or {}).get(p.user_id, (None, None))
+    avail = _is_available(p)
     data = dict(
         id=p.user_id, name=p.user.name, headline=p.headline, bio=p.bio, categories=p.categories,
         district=p.district, service_radius_km=p.service_radius_km, hourly_rate_cents=p.hourly_rate_cents,
@@ -63,6 +69,8 @@ def _out(p: CP, lat: float, lng: float, dist_m: float | None = None, me=False, s
         rating_avg=round(p.rating_avg, 2), rating_count=p.rating_count, jobs_completed=p.jobs_completed,
         response_rate=rate, response_hours=hours,
         distance_km=round(dist_m / 1000, 2) if dist_m is not None else None,
+        is_available=avail,
+        available_until=p.available_until if avail else None,
     )
     if me:
         return ContractorMe(**data, lat=lat, lng=lng, base_address=p.base_address)
@@ -86,6 +94,7 @@ async def search(
     radius_km: float = Query(15, gt=0, le=50),
     category: Category | None = None,
     min_rating: float = Query(0, ge=0, le=5),
+    only_available: bool = False,
     limit: int = Query(500, ge=1, le=1000),
     sort: Literal["relevance", "distance", "rating"] = "relevance",
 ):
@@ -102,6 +111,8 @@ async def search(
         stmt = stmt.where(CP.categories.any(category.value))
     if min_rating:
         stmt = stmt.where(CP.rating_avg >= min_rating)
+    if only_available:
+        stmt = stmt.where(CP.available_until.is_not(None), CP.available_until > func.now())
     rows = (await db.execute(stmt.limit(limit))).all()
     stats = await chat.response_stats(db, [r[0].user_id for r in rows])
     if sort == "rating" and len(rows) and len(rows[0]) > 3:
@@ -142,6 +153,18 @@ async def upsert_profile(data: ProfileIn, user: User = Depends(require_contracto
               "service_radius_km", "hourly_rate_cents", "years_experience"):
         setattr(p, k, getattr(data, k))
     p.base_location = geo.point_wkt(data.lat, data.lng)
+    await db.commit()
+    db.expunge(p)
+    p, la, ln = await _load(db, user.id)
+    return _out(p, la, ln, me=True)
+
+
+@router.patch("/me/availability", response_model=ContractorMe)
+async def set_availability(data: AvailabilityIn, user: User = Depends(require_contractor),
+                           db: AsyncSession = Depends(get_db)):
+    """Toggle «Disponible esta semana» (auto-resets after 7 days) / «Ocupado»."""
+    p, _, _ = await _load(db, user.id)
+    p.available_until = datetime.now(timezone.utc) + timedelta(days=7) if data.available else None
     await db.commit()
     db.expunge(p)
     p, la, ln = await _load(db, user.id)

@@ -13,13 +13,15 @@ export function addTiles(map) {
 }
 
 const iconCache = new Map();
-function pinIcon(kind, category, active) {
-  const key = `${kind}:${category}:${active}`;
+function pinIcon(kind, category, active, available = null) {
+  const avKey = kind === "pro" ? (available ? "1" : "0") : "";
+  const key = `${kind}:${category}:${active}:${avKey}`;
   if (!iconCache.has(key)) {
     const img = kind === "pro" ? "profesionales" : cat(category).icon;
+    const dot = kind === "pro" ? `<span class="pin-dot${available ? " on" : ""}"></span>` : "";
     iconCache.set(key, L.divIcon({
       className: `pin${kind === "pro" ? " pin-pro" : ""}${active ? " active" : ""}`,
-      html: `<div class="pin-b" style="--c:var(--c-${category in CATEGORIES ? category : "other"})">${icon(img, 28, "pin-ic")}</div>`,
+      html: `<div class="pin-b" style="--c:var(--c-${category in CATEGORIES ? category : "other"})">${icon(img, 28, "pin-ic")}${dot}</div>`,
       iconSize: [40, 40], iconAnchor: [20, 40], popupAnchor: [0, -40],
     }));
   }
@@ -55,13 +57,15 @@ export function createMap(el, { center = BCN_CENTER, zoom = 13, onSelect, cluste
       keep.add(key);
       let m = markers.get(key);
       if (!m) {
-        m = L.marker([it.lat, it.lng], { icon: pinIcon(kind, it.category, false), keyboard: false });
-        m._om = { kind, id: it.id, category: it.category };
+        m = L.marker([it.lat, it.lng], { icon: pinIcon(kind, it.category, false, !!it.is_available), keyboard: false });
+        m._om = { kind, id: it.id, category: it.category, available: !!it.is_available };
         m.on("click", () => onSelect?.(kind, it.id));
         markers.set(key, m);
       } else {
         m.setLatLng([it.lat, it.lng]);
         m._om.category = it.category;
+        m._om.available = !!it.is_available;
+        m.setIcon(pinIcon(kind, it.category, active === key, !!it.is_available));
       }
     }
     const drop = [];
@@ -90,12 +94,12 @@ export function createMap(el, { center = BCN_CENTER, zoom = 13, onSelect, cluste
   function highlight(kind, id) {
     if (active) {
       const prev = markers.get(active);
-      prev?.setIcon(pinIcon(prev._om.kind, prev._om.category, false));
+      prev?.setIcon(pinIcon(prev._om.kind, prev._om.category, false, prev._om.available));
       prev?.setZIndexOffset(0);
     }
     active = id == null ? null : `${kind}:${id}`;
     const m = active && markers.get(active);
-    if (m) { m.setIcon(pinIcon(kind, m._om.category, true)); m.setZIndexOffset(1000); }
+    if (m) { m.setIcon(pinIcon(kind, m._om.category, true, m._om.available)); m.setZIndexOffset(1000); }
   }
 
   function focus(kind, id, z = 16) {

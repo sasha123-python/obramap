@@ -50,6 +50,11 @@
         </select>
         <button class="btn btn-ghost btn-sm near-btn" id="fNear" type="button" title="Usar mi ubicación"><img class="ic" src="/assets/icons/cerca-de-mi.webp" alt="" width="18" height="18"><span data-i18n="index.near_me">Cerca de mí</span></button>
         <select class="fi full" id="fExtra" aria-label="Filtro"></select>
+        <label class="avail-filter full" id="fAvailWrap" hidden>
+          <input type="checkbox" id="fAvail">
+          <span class="avail-dot on"></span>
+          <span data-i18n="availability.only_available">Solo disponibles</span>
+        </label>
       </div>
     </div>
     <div class="jobs-list" id="list" aria-live="polite">
