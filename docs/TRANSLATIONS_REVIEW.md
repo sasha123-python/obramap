@@ -32,15 +32,14 @@
 1. «Presupuesto» → **«Estimate»** (кошторис орієнтовний, не контракт). Альтернатива: *Quote*.
 2. `index.to_agree` / `post.budget_hint`: **«To be agreed»** — альтернатива: *Negotiable*.
 3. `cat.tiling`: **«Flooring»**; британський варіант мови (lift, labour, personalised, `en-GB` для дат).
-4. `admin.type_confirm`: **«Type CONFIRMAR»** — слово підтвердження навмисно лишилось іспанським (його перевіряє бекенд).
+4. `word.confirm` / `word.delete`: **CONFIRM / DELETE** (RU: ПОДТВЕРДИТЬ / УДАЛИТЬ, ES і CA: CONFIRMAR / ELIMINAR). Бекенд приймає слово будь-якою з 4 мов (`core/deps.py`, `CONFIRM_WORDS`).
 
 ## Юридичні сторінки (`aviso-legal.html`, `privacidad.html`, `cookies.html`, `terminos.html`)
 - Повний переклад EN / RU / CA у блоках `<div data-legal="…">`; показується блок поточної мови, іспанський — запасний.
 - Зверху банер `legal_note.banner`: переклад + «En caso de discrepancia prevalece la versión en español.»
 - **Перевірити юристу** разом з іспанським оригіналом. Назви розділів інтерфейсу в перекладах: EN «My account», RU «Мой аккаунт», CA «El meu compte».
-- ⚠️ Політика cookies каже, що ObraMap не використовує localStorage для вподобань, але перемикач мови зберігає `obramap_lang` у localStorage (і `obramap_tour_done:*`). Це технічне сховище, яке запитав сам користувач; варто згадати його в політиці (оригінал і переклади).
+- Політика cookies (4 мови) тепер описує localStorage: `obramap_lang` (мова) і `obramap_tour_done:*` (гід уже показано) — технічне зберігання вибраних налаштувань, без відстеження. Перевірити юристу.
 
 ## Що свідомо лишилось іспанською
 - Тіло сторінки Google-попапа (видно частку секунди).
 - Старі повідомлення чату, створені до цієї зміни (без `meta`).
-- Слово підтвердження «CONFIRMAR» / «ELIMINAR».

@@ -210,6 +210,16 @@ async def test_delete_google_account_needs_word(client, db):
     assert (await client.post("/api/account/delete", json={"confirm": "eliminar"})).status_code == 204
 
 
+async def test_confirm_word_accepted_in_every_language(client, db):
+    """Google-only accounts may type the confirmation word in the interface language (ru/en), not only Spanish."""
+    me = await make_user(client)
+    await db.execute(update(User).where(User.id == me["id"]).values(password_hash=None, google_sub="g-2"))
+    await db.commit()
+    bad = await client.post("/api/account/delete", json={"confirm": "удалить нет"})
+    assert bad.status_code == 403 and bad.json()["code"] == "confirm_word" and bad.json()["params"] == {"word": "ELIMINAR"}
+    assert (await client.post("/api/account/delete", json={"confirm": "удалить"})).status_code == 204
+
+
 async def test_deleted_contractor_disappears_from_search(client):
     pro = new_client()
     me = await make_pro(pro)

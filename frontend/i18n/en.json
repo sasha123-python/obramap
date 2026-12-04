@@ -66,6 +66,10 @@
   "time": {
     "now": "just now"
   },
+  "word": {
+    "confirm": "CONFIRM",
+    "delete": "DELETE"
+  },
   "count": {
     "job_word": { "one": "job", "other": "jobs" },
     "pro_word": { "one": "professional", "other": "professionals" },
@@ -721,7 +725,7 @@
     "sanction": "Sanction",
     "comment_required": "Comment (required)",
     "comment_ph": "Explain the reason and details of the decision",
-    "type_confirm": "Type CONFIRMAR",
+    "type_confirm": "Type CONFIRM",
     "confirm": "Confirm"
   },
   "account": {
@@ -777,7 +781,7 @@
       },
       "preferences": {
         "label": "Preferences",
-        "desc": "They would remember settings such as language or map view. ObraMap doesn't use any right now."
+        "desc": "They would remember settings such as the map view. ObraMap doesn't use any right now (the chosen language is kept as a technical setting, see the policy)."
       },
       "analytics": {
         "label": "Analytics",

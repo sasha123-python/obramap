@@ -709,7 +709,7 @@ function bindSanctionForm() {
         body.password = p;
       } else {
         const c = $("#sancConf").value.trim();
-        if (c !== "CONFIRMAR") { $("#sancConf").focus(); return toast(t("errors.confirm_word", { word: "CONFIRMAR" }), "error"); }
+        if (c.toUpperCase() !== t("word.confirm")) { $("#sancConf").focus(); return toast(t("errors.confirm_word", { word: t("word.confirm") }), "error"); }
         body.confirm = c;
       }
     }

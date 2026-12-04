@@ -75,6 +75,9 @@ export function timeAgo(iso) {
 
 /** Text for a backend error: errors.<code> (with params) in the current language, else the Spanish detail. */
 export function tErr(msg, code = null, params = null) {
+  // the backend names the Spanish confirmation word; show the one of the current language
+  const word = { CONFIRMAR: t("word.confirm"), ELIMINAR: t("word.delete") }[params?.word];
+  if (word) params = { ...params, word };
   if (code && lookup(fallback, `errors.${code}`) !== undefined) return t(`errors.${code}`, params);
   return msg;
 }

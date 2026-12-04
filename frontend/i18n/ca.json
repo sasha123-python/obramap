@@ -66,6 +66,10 @@
   "time": {
     "now": "fa un moment"
   },
+  "word": {
+    "confirm": "CONFIRMAR",
+    "delete": "ELIMINAR"
+  },
   "count": {
     "job_word": { "one": "feina", "other": "feines" },
     "pro_word": { "one": "professional", "other": "professionals" },
@@ -777,7 +781,7 @@
       },
       "preferences": {
         "label": "Preferències",
-        "desc": "Recordarien ajustos com l'idioma o la vista del mapa. Ara mateix ObraMap no en fa servir cap."
+        "desc": "Recordarien ajustos com la vista del mapa. Ara mateix ObraMap no en fa servir cap (l'idioma triat es desa com a ajust tècnic, vegeu la política)."
       },
       "analytics": {
         "label": "Analítiques",

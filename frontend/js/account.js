@@ -78,8 +78,8 @@ function openEmailChange() {
           <input class="fi" type="email" id="emNew" autocomplete="email" required></div>
         <div class="fg" data-em="password"><label class="fl" for="emPass">${esc(t("account.your_password"))}</label>
           <input class="fi" type="password" id="emPass" autocomplete="current-password"></div>
-        <div class="fg" data-em="word"><label class="fl" for="emWord">${esc(t("errors.confirm_word", { word: "CONFIRMAR" }))}</label>
-          <input class="fi" id="emWord" autocomplete="off" placeholder="CONFIRMAR"></div>
+        <div class="fg" data-em="word"><label class="fl" for="emWord">${esc(t("errors.confirm_word", { word: t("word.confirm") }))}</label>
+          <input class="fi" id="emWord" autocomplete="off" placeholder="${esc(t("word.confirm"))}"></div>
         <div class="mf"><button class="btn btn-ghost" type="button" data-close>${esc(t("common.cancel"))}</button>
           <button class="btn btn-primary" type="submit">${esc(t("auth.send_link"))}</button></div>
       </form>
@@ -137,8 +137,8 @@ function openDelete() {
         <p class="muted">${esc(t("account.delete_text"))}</p>
         <div class="fg" data-del="password"><label class="fl" for="delPass">${esc(t("account.your_password"))}</label>
           <input class="fi" type="password" id="delPass" autocomplete="current-password"></div>
-        <div class="fg" data-del="word"><label class="fl" for="delWord">${esc(t("errors.confirm_word", { word: "ELIMINAR" }))}</label>
-          <input class="fi" id="delWord" autocomplete="off" placeholder="ELIMINAR"></div>
+        <div class="fg" data-del="word"><label class="fl" for="delWord">${esc(t("errors.confirm_word", { word: t("word.delete") }))}</label>
+          <input class="fi" id="delWord" autocomplete="off" placeholder="${esc(t("word.delete"))}"></div>
         <div class="mf"><button class="btn btn-ghost" type="button" data-close>${esc(t("common.cancel"))}</button>
           <button class="btn btn-danger" type="submit">${esc(t("account.delete_forever"))}</button></div>
       </form>

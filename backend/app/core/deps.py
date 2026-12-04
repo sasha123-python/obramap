@@ -46,13 +46,20 @@ async def get_current_user(user: User | None = Depends(get_optional_user)) -> Us
     return user
 
 
+# The word a Google-only account types to confirm, in any interface language (es = ca, en, ru).
+CONFIRM_WORDS = {
+    "CONFIRMAR": {"CONFIRMAR", "CONFIRM", "ПОДТВЕРДИТЬ"},
+    "ELIMINAR": {"ELIMINAR", "DELETE", "УДАЛИТЬ"},
+}
+
+
 async def check_reauth(user: User, password: str | None, confirm: str | None, word: str) -> None:
     """Second confirmation for sensitive actions inside a live session: the password, or for Google-only
-    accounts (no password) typing `word` (ELIMINAR, CONFIRMAR…)."""
+    accounts (no password) typing `word` (ELIMINAR, CONFIRMAR…) in any of the site's languages."""
     if user.password_hash is not None:
         if not password or not await asyncio.to_thread(verify_password, password, user.password_hash):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "La contraseña no es correcta")
-    elif (confirm or "").strip().upper() != word:
+    elif (confirm or "").strip().upper() not in CONFIRM_WORDS.get(word, {word}):
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"Escribe {word} para confirmar")
 
 

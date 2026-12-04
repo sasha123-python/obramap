@@ -66,6 +66,10 @@
   "time": {
     "now": "hace un momento"
   },
+  "word": {
+    "confirm": "CONFIRMAR",
+    "delete": "ELIMINAR"
+  },
   "count": {
     "job_word": { "one": "trabajo", "other": "trabajos" },
     "pro_word": { "one": "profesional", "other": "profesionales" },
@@ -777,7 +781,7 @@
       },
       "preferences": {
         "label": "Preferencias",
-        "desc": "Recordarían ajustes como el idioma o la vista del mapa. Ahora mismo ObraMap no usa ninguna."
+        "desc": "Recordarían ajustes como la vista del mapa. Ahora mismo ObraMap no usa ninguna (el idioma elegido se guarda como ajuste técnico, ver la política)."
       },
       "analytics": {
         "label": "Analíticas",
