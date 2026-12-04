@@ -87,12 +87,12 @@ def test_every_template_has_text_version_and_settings_link():
         lambda: n.new_quote("t@test.es", "Ana", "Baño", "Jordi", 25000, 3),
         lambda: n.quote_accepted("t@test.es", "Jordi", "Baño", 25000),
         lambda: n.quote_rejected("t@test.es", "Jordi", "Baño"),
-        lambda: n.reminder("t@test.es", "Ana", "Baño", "Recordatorio de prueba"),
+        lambda: n.reminder("t@test.es", "Ana", "Baño", "remind_quote", {"name": "Jordi", "cents": 12000}),
         lambda: n.work_done("t@test.es", "Ana", "Baño", "Jordi"),
         lambda: n.work_confirmed("t@test.es", "Jordi", "Baño"),
         lambda: n.job_cancelled("t@test.es", "Jordi", "Baño"),
-        lambda: n.user_warning("t@test.es", "Ana", 1, "Spam o estafa", "No repetir"),
-        lambda: n.user_banned("t@test.es", "Ana", "3 advertencias acumuladas"),
+        lambda: n.user_warning("t@test.es", "Ana", 1, "spam_scam", "No repetir"),
+        lambda: n.user_banned("t@test.es", "Ana", "spam_scam", "3 advertencias acumuladas"),
         lambda: n.user_unbanned("t@test.es", "Ana"),
     ]
     for call in calls:

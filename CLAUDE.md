@@ -11,6 +11,17 @@
 - Після «Trabajo terminado» → «Confirmar» клієнт залишає відгук.
 - **Модерація:** скарги з профілю, чату й оголошень → адмін-черга `/admin.html`, попередження (1 і 2 — лист + банер; 3-тє — автобан), прямий бан/розбан з підтвердженням, незмінний журнал дій.
 
+## Що зробив Gemini (30.11 – 03.12.2026, злито в `master` і задеплоєно, коміт 1d081f1)
+- **Безкоштовна модель** (`feat/free-platform`, міграція 0015): Stripe, оплати, комісію, мінімум 20 € і платіжні таблиці видалено повністю. Старі записи про Stripe у `docs/PROGRESS.md` — історія, не поточний стан.
+- **Модерація**: скарги → «Denuncias y sanciones», 1–2 попередження (лист + банер), 3-тє → автобан, бан/розбан з підтвердженням, відкликання HTTP+WS сесій, приховування оголошень/профілю, блок повторної реєстрації, незмінний журнал.
+- **Фото робіт**: WebP full/thumb, без EXIF, галерея, lightbox, адмін може видалити.
+- **4 мови** ES (основна) / EN / RU / CA: `frontend/i18n/*.json` + `js/i18n.js` (`t()`, `tRaw()`, `tErr()` перекладає іспанські помилки бекенду, `getLocale()`), перемикач, `user.lang` (міграція 0017), листи мовою користувача (`services/notifications.py`), банер «prevalece la versión en español» на юридичних сторінках. Переклад **неповний** (~175 ключів, багато тексту ще захардкоджено іспанською). Слова для перевірки носієм — `docs/TRANSLATIONS_REVIEW.md`.
+- **Статус майстра** «disponible esta semana» (скидається через 7 днів, крапка на карті/списку/профілі, фільтр; міграція 0018).
+- **Обране** (зірочки, «Mis favoritos», захист від IDOR, фільтр забанених/видалених; міграція 0019).
+- **Статистика адміна**: таблиця `daily_stats` (міграція 0020), агрегація у worker, вкладка з SVG-графіками.
+- **Тур** `js/tour.js`: онбординг-спотлайт для клієнта, майстра й адміна, 4 мови, клавіатура, мобільна версія.
+- Гілки: основна — `master` (гілки `main` немає), remote `prod`. Старі гілки `feat/*`, `fix/security-ux` вже злиті.
+
 ## Стек (не міняти без мого дозволу)
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2 (async) + asyncpg, GeoAlchemy2, Alembic, Pydantic v2 + pydantic-settings.
 - **БД:** PostgreSQL 16 + PostGIS (у Docker). Гео-пошук через `ST_DWithin`.
@@ -36,19 +47,23 @@ ObraMap2.0/
 │   ├── app/
 │   │   ├── main.py           # створення app, CORS, CSP, роутери, lifespan
 │   │   ├── core/             # config.py, db.py, security.py, deps.py
-│   │   ├── models/           # user, contractor_profile, job, quote, moderation, review, conversation, geocode_cache
+│   │   ├── models/           # user, contractor_profile, job, quote, moderation, review, conversation, geocode_cache, favorite, stats
 │   │   ├── schemas/          # pydantic-схеми для кожної моделі
-│   │   ├── api/              # auth, account, google, jobs, contractors, quotes, reviews, conversations, chat_tools, reports, admin
-│   │   └── services/         # geo, email, notifications, chat, verification
-│   └── tests/
+│   │   ├── api/              # auth, account, google, jobs, contractors, quotes, reviews, conversations, chat_tools, reports, admin, favorites
+│   │   └── services/         # geo, email, notifications, chat, verification, stats
+│   └── tests/                # pytest; tests/e2e — Playwright
+├── deploy/                   # Caddyfile, deploy.sh, backup.sh
+├── docs/                     # PROGRESS.md, TRANSLATIONS_REVIEW.md, old/
 ├── frontend/
 │   ├── index.html            # карта + список (головна)
 │   ├── contractor.html       # публічний профіль майстра
-│   ├── dashboard.html        # мої роботи / мої пропозиції / Mi cuenta
+│   ├── dashboard.html        # мої роботи / мої пропозиції / обране / Mi cuenta
 │   ├── messages.html         # месенджер
-│   ├── admin.html            # Denuncias y sanciones (тільки ADMIN_EMAILS)
+│   ├── admin.html            # Denuncias y sanciones + статистика (тільки ADMIN_EMAILS)
+│   ├── 404.html, 500.html, verificar.html, restablecer.html, aviso-legal/privacidad/cookies/terminos.html
+│   ├── i18n/                 # es.json (основна), en.json, ru.json, ca.json
 │   ├── css/                  # tokens.css, base.css, components.css, admin.css
-│   └── js/                   # api.js, auth.js, map.js, jobs.js, contractors.js, quotes.js, reviews.js, messages.js, inbox.js, admin.js, ui.js
+│   └── js/                   # api.js, auth.js, map.js, jobs.js, contractors.js, quotes.js, reviews.js, messages.js, inbox.js, admin.js, ui.js, i18n.js, tour.js, favorites.js, account.js, consent.js, dashboard.js, main.js
 └── _old/                     # СТАРА версія, тільки як довідка, не імпортувати
 ```
 Нові папки або файли створюй тільки якщо без них не обійтись, і поясни чому.

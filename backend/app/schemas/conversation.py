@@ -70,6 +70,12 @@ class InfoCard(BaseModel):
     answers: dict | None
 
 
+class SysText(BaseModel):
+    """System / generated message: the frontend shows i18n sys.<code> with params (text is the Spanish copy)."""
+    code: str
+    params: dict
+
+
 class MessageOut(BaseModel):
     id: int
     conversation_id: int
@@ -80,6 +86,7 @@ class MessageOut(BaseModel):
     photo_url: str | None
     quote: QuoteCard | None
     info: InfoCard | None = None  # only for kind info_request
+    sys: SysText | None = None
     contact_warning: bool
     is_auto: bool       # sent by the contractor's auto-reply
     read: bool          # my message was read by the other side

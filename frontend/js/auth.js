@@ -1,7 +1,7 @@
 // Session state, auth modal (injected once on every page), Google popup, topbar actions.
 import { API_BASE, api } from "./api.js";
-import { bindLangSwitcher, getLang, langSwitcherHtml, setLang, t } from "./i18n.js";
-import { $, $$, busy, closeModal, esc, icon, initials, openModal, toast, toastError } from "./ui.js";
+import { bindLangSwitcher, getLang, langSwitcherHtml, setLang, t, tOk } from "./i18n.js";
+import { $, $$, busy, closeModal, esc, icon, initials, openModal, reasonLabel, toast, toastError } from "./ui.js";
 
 let user = null;
 const listeners = new Set();
@@ -29,8 +29,8 @@ function renderWarningBanner() {
     el.setAttribute("role", "alert");
     ($("#verifyBanner") || $(".topbar") || document.body.firstElementChild)?.after(el);
   }
-  el.innerHTML = `<span>⚠️ <b>Advertencia ${user.warnings_count} de 3 (${esc(w.reason_label)}):</b> ${esc(w.comment)}
-    <small class="muted">Al llegar a 3 advertencias la cuenta se suspende permanentemente.</small></span>`;
+  el.innerHTML = `<span>⚠️ <b>${esc(t("auth.warning_title", { n: user.warnings_count, reason: reasonLabel(w.reason) }))}</b> ${esc(w.comment)}
+    <small class="muted">${esc(t("auth.warning_hint"))}</small></span>`;
 }
 
 // ── «Confirma tu email»: shown on every page until the address is confirmed (the server enforces it anyway) ──
@@ -50,16 +50,15 @@ function renderVerifyBanner() {
     });
   }
   const to = user.pending_email || user.email;
-  el.innerHTML = `<span>✉️ <b>Confirma tu email.</b> ${user.email_verified
-      ? `Te hemos enviado un enlace a <b>${esc(to)}</b> para cambiar tu email.`
-      : `Te hemos enviado un enlace a <b>${esc(to)}</b>. Hasta entonces puedes ver el mapa y los perfiles, pero no publicar, escribir ni enviar presupuestos.`}</span>
-    <button class="btn btn-ghost btn-sm" type="button" data-resend>Reenviar</button>`;
+  const mail = (key) => esc(t(key, { email: "%E%" })).replace("%E%", `<b>${esc(to)}</b>`);
+  el.innerHTML = `<span>✉️ <b>${esc(t("auth.verify_title"))}</b> ${mail(user.email_verified ? "auth.verify_change" : "auth.verify_new")}</span>
+    <button class="btn btn-ghost btn-sm" type="button" data-resend>${esc(t("auth.resend"))}</button>`;
 }
 
 export async function resendVerification() {
   try {
     const r = await api.post("/auth/verify-email/resend");
-    toast(`${r.message || "Enlace enviado."} Revisa también la carpeta de spam.`, "success");
+    toast(`${tOk(r) || t("verify.link_sent")} ${t("verify.check_spam")}`, "success");
   } catch (e) { toastError(e); }
 }
 
@@ -120,7 +119,7 @@ function loginWithGoogle(btn) {
   const reg = !!btn.closest("#tReg");
   if (reg && !$("#rTerms").checked) {
     $("#rTerms").focus();
-    return toast("Acepta los Términos y la Política de privacidad para crear la cuenta", "error");
+    return toast(t("auth.need_terms"), "error");
   }
   const qs = new URLSearchParams({
     role: $("#rRole")?.value || "client",
@@ -131,13 +130,13 @@ function loginWithGoogle(btn) {
   const w = 480, h = 600;
   const popup = window.open(`${API_BASE}/auth/google/login?${qs}`, "google",
     `width=${w},height=${h},left=${(screen.width - w) / 2},top=${(screen.height - h) / 2}`);
-  if (!popup) toast("Permite las ventanas emergentes para entrar con Google", "error");
+  if (!popup) toast(t("auth.allow_popups"), "error");
 }
 window.addEventListener("message", async (e) => {
   if (e.origin !== location.origin || e.data?.type !== "obramap:google") return;
-  if (!e.data.ok) return toast(e.data.error || "Error con Google", "error");
+  if (!e.data.ok) return toast(e.data.code ? t(`errors.${e.data.code}`) : t("auth.google_error"), "error");
   const u = await api.get("/auth/me").catch(() => null);
-  if (u) finish(u, e.data.isNew ? `¡Bienvenido, ${u.name}!` : `Hola de nuevo, ${u.name}`);
+  if (u) finish(u, t(e.data.isNew ? "auth.welcome" : "auth.welcome_back", { name: u.name }));
 });
 
 // ── Modal markup (single source) ──
@@ -146,47 +145,45 @@ const GOOGLE_SVG = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden=
 function ensureModal() {
   if ($("#authOverlay")) return;
   document.body.insertAdjacentHTML("beforeend", `
-  <div class="overlay" id="authOverlay" role="dialog" aria-modal="true" aria-label="Acceso">
+  <div class="overlay" id="authOverlay" role="dialog" aria-modal="true" aria-label="${esc(t("auth.dialog"))}">
     <div class="modal">
       <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="login" role="tab">Iniciar sesión</button>
-        <button class="tab" data-tab="register" role="tab">Crear cuenta</button>
+        <button class="tab active" data-tab="login" role="tab">${esc(t("auth.login_tab"))}</button>
+        <button class="tab" data-tab="register" role="tab">${esc(t("auth.reg_tab"))}</button>
       </div>
       <form class="tab-pane active" id="tLogin" novalidate>
-        <div class="fg"><label class="fl" for="lEmail">Email</label><input class="fi" type="email" id="lEmail" autocomplete="email" placeholder="tu@email.com" required></div>
-        <div class="fg"><label class="fl" for="lPass">Contraseña</label><input class="fi" type="password" id="lPass" autocomplete="current-password" placeholder="••••••••" required></div>
+        <div class="fg"><label class="fl" for="lEmail">${esc(t("auth.email"))}</label><input class="fi" type="email" id="lEmail" autocomplete="email" placeholder="${esc(t("auth.email_ph"))}" required></div>
+        <div class="fg"><label class="fl" for="lPass">${esc(t("auth.password"))}</label><input class="fi" type="password" id="lPass" autocomplete="current-password" placeholder="••••••••" required></div>
         <div class="auth-meta">
-          <label class="consent-row"><input type="checkbox" id="lRemember"><span>Recordarme 30 días en este dispositivo</span></label>
-          <button type="button" class="link-btn" data-tab="forgot">¿Olvidaste tu contraseña?</button>
+          <label class="consent-row"><input type="checkbox" id="lRemember"><span>${esc(t("auth.remember"))}</span></label>
+          <button type="button" class="link-btn" data-tab="forgot">${esc(t("auth.forgot"))}</button>
         </div>
-        <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Entrar</button></div>
-        <div class="auth-divider"><hr><span>o continuar con</span><hr></div>
-        <button type="button" class="google-btn" data-google>${GOOGLE_SVG} Iniciar sesión con Google</button>
-        <p class="hint google-off" hidden>El acceso con Google aún no está disponible. Entra con tu email y contraseña.</p>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-close>${esc(t("common.cancel"))}</button><button class="btn btn-primary" type="submit">${esc(t("auth.submit_login"))}</button></div>
+        <div class="auth-divider"><hr><span>${esc(t("auth.or_continue"))}</span><hr></div>
+        <button type="button" class="google-btn" data-google>${GOOGLE_SVG} ${esc(t("auth.google_login"))}</button>
+        <p class="hint google-off" hidden>${esc(t("auth.google_off_login"))}</p>
       </form>
       <form class="tab-pane" id="tForgot" novalidate>
-        <p class="muted">Escribe tu email y te enviaremos un enlace de un solo uso (válido 1 hora) para elegir una contraseña nueva.</p>
-        <div class="fg"><label class="fl" for="fEmail">Email</label><input class="fi" type="email" id="fEmail" autocomplete="email" placeholder="tu@email.com" required></div>
-        <div class="mf"><button type="button" class="btn btn-ghost" data-tab="login">Volver</button><button class="btn btn-primary" type="submit">Enviar enlace</button></div>
+        <p class="muted">${esc(t("auth.forgot_text"))}</p>
+        <div class="fg"><label class="fl" for="fEmail">${esc(t("auth.email"))}</label><input class="fi" type="email" id="fEmail" autocomplete="email" placeholder="${esc(t("auth.email_ph"))}" required></div>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-tab="login">${esc(t("common.back"))}</button><button class="btn btn-primary" type="submit">${esc(t("auth.send_link"))}</button></div>
       </form>
       <form class="tab-pane" id="tReg" novalidate>
-        <div class="fg"><label class="fl" for="rName">Nombre</label><input class="fi" id="rName" autocomplete="name" placeholder="Carlos Pérez" required></div>
-        <div class="fg"><label class="fl" for="rEmail">Email</label><input class="fi" type="email" id="rEmail" autocomplete="email" placeholder="tu@email.com" required></div>
-        <div class="fg"><label class="fl" for="rPass">Contraseña</label><input class="fi" type="password" id="rPass" autocomplete="new-password" placeholder="Mínimo 8 caracteres" minlength="8" required></div>
-        <div class="fg"><label class="fl" for="rRole">Soy…</label>
+        <div class="fg"><label class="fl" for="rName">${esc(t("auth.name"))}</label><input class="fi" id="rName" autocomplete="name" placeholder="${esc(t("auth.name_ph"))}" required></div>
+        <div class="fg"><label class="fl" for="rEmail">${esc(t("auth.email"))}</label><input class="fi" type="email" id="rEmail" autocomplete="email" placeholder="${esc(t("auth.email_ph"))}" required></div>
+        <div class="fg"><label class="fl" for="rPass">${esc(t("auth.password"))}</label><input class="fi" type="password" id="rPass" autocomplete="new-password" placeholder="${esc(t("auth.password_ph"))}" minlength="8" required></div>
+        <div class="fg"><label class="fl" for="rRole">${esc(t("auth.role"))}</label>
           <select class="fi" id="rRole">
-            <option value="client">Cliente / Propietario (publica obras)</option>
-            <option value="contractor">Profesional / Empresa (busca obras)</option>
+            <option value="client">${esc(t("auth.role_client"))}</option>
+            <option value="contractor">${esc(t("auth.role_contractor"))}</option>
           </select></div>
-        <label class="consent-row"><input type="checkbox" id="rTerms" required><span>He leído y acepto los
-          <a href="/terminos.html" target="_blank" rel="noopener">Términos y condiciones</a> y la
-          <a href="/privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>. <b>Obligatorio</b></span></label>
-        <label class="consent-row"><input type="checkbox" id="rNews"><span>Quiero recibir novedades de ObraMap por correo (opcional)</span></label>
-        <label class="consent-row"><input type="checkbox" id="rRemember"><span>Recordarme 30 días en este dispositivo</span></label>
-        <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Registrarme</button></div>
-        <div class="auth-divider"><hr><span>o continuar con</span><hr></div>
-        <button type="button" class="google-btn" data-google>${GOOGLE_SVG} Registrarme con Google</button>
-        <p class="hint google-off" hidden>El registro con Google aún no está disponible. Usa tu email y una contraseña.</p>
+        <label class="consent-row"><input type="checkbox" id="rTerms" required><span>${t("auth.accept_terms_html")}</span></label>
+        <label class="consent-row"><input type="checkbox" id="rNews"><span>${esc(t("auth.newsletter"))}</span></label>
+        <label class="consent-row"><input type="checkbox" id="rRemember"><span>${esc(t("auth.remember"))}</span></label>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-close>${esc(t("common.cancel"))}</button><button class="btn btn-primary" type="submit">${esc(t("auth.submit_reg"))}</button></div>
+        <div class="auth-divider"><hr><span>${esc(t("auth.or_continue"))}</span><hr></div>
+        <button type="button" class="google-btn" data-google>${GOOGLE_SVG} ${esc(t("auth.google_reg"))}</button>
+        <p class="hint google-off" hidden>${esc(t("auth.google_off_reg"))}</p>
       </form>
     </div>
   </div>`);
@@ -205,18 +202,18 @@ function ensureModal() {
         const u = await api.post("/auth/login", { email: $("#lEmail").value, password: $("#lPass").value,
                                                   remember: $("#lRemember").checked });
         $("#lPass").value = "";
-        finish(u, `Hola, ${u.name}`);
+        finish(u, t("auth.hello", { name: u.name }));
       } catch (err) { toastError(err); }
     });
   });
   $("#tForgot").addEventListener("submit", (e) => {
     e.preventDefault();
     const email = $("#fEmail").value.trim();
-    if (!email) { $("#fEmail").focus(); return toast("Introduce tu email", "error"); }
+    if (!email) { $("#fEmail").focus(); return toast(t("auth.need_email"), "error"); }
     busy(e.submitter, async () => {
       try {
         const r = await api.post("/auth/password-reset/request", { email });
-        toast(r.message || "Revisa tu correo.", "success");
+        toast(tOk(r) || t("auth.check_mail"), "success");
         switchTab("login");
       } catch (err) { toastError(err); }
     });
@@ -225,7 +222,7 @@ function ensureModal() {
     e.preventDefault();
     if (!$("#rTerms").checked) {
       $("#rTerms").focus();
-      return toast("Acepta los Términos y la Política de privacidad para crear la cuenta", "error");
+      return toast(t("auth.need_terms"), "error");
     }
     busy(e.submitter, async () => {
       try {
@@ -236,7 +233,7 @@ function ensureModal() {
           lang: getLang(),
         });
         $("#rPass").value = "";
-        toast(`${r.message || "Te hemos enviado un email."} Revisa también la carpeta de spam.`, "success");
+        toast(`${tOk(r) || t("ok.register_sent")} ${t("verify.check_spam")}`, "success");
         switchTab("login");
       } catch (err) { toastError(err); }
     });

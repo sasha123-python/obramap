@@ -3,22 +3,22 @@
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
 import { favBtnHtml, loadFavoriteIds } from "./favorites.js";
-import { t } from "./i18n.js";
+import { fmtNum, t, tp } from "./i18n.js";
 import { createMap } from "./map.js";
 import {
   $, $$, CATEGORIES, attachAddressAutocomplete, bindGallery, busy, catLabel, categoryOptions, closeModal,
   createPhotoPicker, debounce, errorState, esc, fmtDate, haversineKm, hideLoading, icon, initFilterScroll, initSheet,
-  money, openModal, openReportModal, plural, renderGalleryHtml, revealPill, toCents, toast, toastError,
+  money, openModal, openReportModal, renderGalleryHtml, revealPill, toCents, toast, toastError,
 } from "./ui.js";
 
 // ── Jobs mode ──
 export const jobsMode = {
   key: "jobs", kind: "job",
   get label() { return t("index.active_jobs"); },
-  get unit() { return [t("index.job_one"), t("index.job_many")]; },
+  unit: (n) => tp("count.job_word", n), // word only: the number is shown big next to it
   get extraOptions() {
-    return `<option value="">${esc(t("index.any_budget"))}</option><option value="50000">≥ 500 €</option>
-    <option value="200000">≥ 2.000 €</option><option value="1000000">≥ 10.000 €</option>`;
+    return `<option value="">${esc(t("index.any_budget"))}</option>` +
+      [50000, 200000, 1000000].map(c => `<option value="${c}">≥ ${money(c)}</option>`).join("");
   },
   items: [],
   async load() { this.items = await api.get("/jobs", { limit: 1000 }); },
@@ -35,7 +35,7 @@ export const jobsMode = {
     const inner = `<div class="card-top"><div class="card-title">${esc(j.title)}</div><div class="row" style="gap:6px;align-items:center">${favBtnHtml("job", j.id)}<div class="card-price">${money(j.budget_cents)}</div></div></div>
       <div class="card-tags"><span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
       <p class="card-desc">${esc(j.description)}</p>
-      <div class="card-date">${esc(t("index.published_on", { date: fmtDate(j.created_at) }))}${j._km != null ? ` · ${esc(t("index.distance_km", { km: j._km.toFixed(1) }))}` : ""}</div>`;
+      <div class="card-date">${esc(t("index.published_on", { date: fmtDate(j.created_at) }))}${j._km != null ? ` · ${esc(t("index.distance_km", { km: fmtNum(j._km, { maximumFractionDigits: 1, minimumFractionDigits: 1 }) }))}` : ""}</div>`;
     return thumb ? `<div class="card-with-thumb">${thumb}<div class="card-body">${inner}</div></div>` : inner;
   },
   detail(j) {
@@ -74,7 +74,7 @@ export const jobsMode = {
   async action(act, j, ctx) {
     if (act === "login-pro") {
       const u = await requireAuth("register");
-      if (u.role !== "contractor") toast("Tu cuenta es de cliente: no puedes enviar presupuestos", "error");
+      if (u.role !== "contractor") toast(t("index.client_cant_quote"), "error");
       ctx.refreshDetail();
     }
     if (act === "contact") {
@@ -91,9 +91,9 @@ export const jobsMode = {
       openReportModal({ targetType: "job", targetId: j.id, title: j.title });
     }
     if (act === "delete") {
-      if (!confirm("¿Eliminar esta obra? No se puede deshacer.")) return;
+      if (!confirm(t("index.delete_confirm"))) return;
       await api.del(`/jobs/${j.id}`);
-      toast("Obra eliminada", "success");
+      toast(t("index.deleted"), "success");
       await ctx.reload();
       ctx.closeDetail();
     }
@@ -147,11 +147,11 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
   }
 
   function renderList() {
-    $("#countNum").textContent = visibleItems.length;
-    $("#countUnit").textContent = ` ${plural(visibleItems.length, ...mode.unit)}`;
+    $("#countNum").textContent = fmtNum(visibleItems.length);
+    $("#countUnit").textContent = ` ${mode.unit(visibleItems.length)}`;
     const box = $("#list");
     if (!visibleItems.length) {
-      box.innerHTML = `<div class="empty"><div class="empty-icon">🔍</div><div class="empty-txt">No hay resultados con estos filtros.</div></div>`;
+      box.innerHTML = `<div class="empty"><div class="empty-icon">🔍</div><div class="empty-txt">${esc(t("index.no_results"))}</div></div>`;
       cardEls = new Map();
       return;
     }
@@ -181,7 +181,7 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
         onAdminDelete: u?.is_admin ? async (pid) => {
           await api.del(`/admin/job-photos/${pid}`);
           it.photos = it.photos.filter(p => p.id !== pid);
-          toast("Foto eliminada", "success");
+          toast(t("photos.deleted"), "success");
           renderList();
           renderDetail();
         } : null,
@@ -243,7 +243,7 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
   $("#fNear").addEventListener("click", (e) => {
     const btn = e.currentTarget;
     if (f.near) { f.near = null; btn.classList.remove("active"); return applyFilters(); }
-    if (!navigator.geolocation) return toast("Tu navegador no permite geolocalización", "error");
+    if (!navigator.geolocation) return toast(t("index.no_geo"), "error");
     navigator.geolocation.getCurrentPosition((p) => {
       f.near = { lat: p.coords.latitude, lng: p.coords.longitude };
       btn.classList.add("active");
@@ -251,7 +251,7 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
       mapCtl.setMe(f.near.lat, f.near.lng);
       mapCtl.map.flyTo([f.near.lat, f.near.lng], 14, { duration: 0.6 });
       applyFilters();
-    }, () => toast("No se pudo obtener tu ubicación", "error"), { timeout: 8000 });
+    }, () => toast(t("index.geo_failed"), "error"), { timeout: 8000 });
   });
   // radius around the map centre follows the map (pure client-side recompute)
   mapCtl.map.on("moveend", debounce(() => { if (f.radius && !f.near) applyFilters(); }, 150));
@@ -303,22 +303,23 @@ function setupPostJob(mapCtl, onCreated) {
   const hint = $("#pAddrHint");
   const setLoc = (l, how) => {
     loc = l;
-    hint.textContent = l ? `✓ Ubicación ${how}${l.district ? ` · ${l.district}` : ""}` : "Escribe y elige una sugerencia, o haz clic en el mapa.";
+    hint.textContent = l ? `✓ ${t(how === "map" ? "post.loc_map" : "post.loc_found")}${l.district ? ` · ${l.district}` : ""}`
+      : t("post.address_hint");
     hint.style.color = l ? "var(--green)" : "";
   };
   // typing invalidates a suggestion, but not a point the user marked on the map
-  attachAddressAutocomplete($("#pAddr"), (r) => { if (r || loc?.how !== "map") setLoc(r && { ...r, how: "suggest" }, "encontrada"); });
+  attachAddressAutocomplete($("#pAddr"), (r) => { if (r || loc?.how !== "map") setLoc(r && { ...r, how: "suggest" }, "suggest"); });
 
   hint.addEventListener("click", () => {
     if (loc) return;
     picking = true; closeModal("postOverlay");
-    toast("Haz clic en el mapa para marcar la ubicación (Esc para cancelar)");
+    toast(t("post.pick_on_map"));
   });
   hint.style.cursor = "pointer";
   mapCtl.map.on("click", (e) => {
     if (!picking) return;
     picking = false;
-    setLoc({ lat: e.latlng.lat, lng: e.latlng.lng, district: null, how: "map" }, "marcada en el mapa");
+    setLoc({ lat: e.latlng.lat, lng: e.latlng.lng, district: null, how: "map" }, "map");
     openModal("postOverlay");
   });
 
@@ -327,14 +328,14 @@ function setupPostJob(mapCtl, onCreated) {
   document.addEventListener("obramap:post", async () => {
     picking = false;
     const u = await requireAuth("register");
-    if (u.role !== "client") return toast("Solo los clientes pueden publicar obras", "error");
+    if (u.role !== "client") return toast(t("post.only_clients"), "error");
     openModal("postOverlay");
   });
 
   $("#postForm").addEventListener("submit", (e) => {
     e.preventDefault();
     busy(e.submitter, async () => {
-      if (!loc) return toast("Elige la dirección de la lista o márcala en el mapa", "error");
+      if (!loc) return toast(t("post.pick_address"), "error");
       try {
         const job = await api.post("/jobs", {
           title: $("#pTitle").value, description: $("#pDesc").value, category: $("#pCat").value,
@@ -352,7 +353,7 @@ function setupPostJob(mapCtl, onCreated) {
         }
         closeModal("postOverlay");
         e.target.reset(); setLoc(null); photoPicker?.reset();
-        toast("¡Obra publicada!", "success");
+        toast(t("post.created"), "success");
         onCreated(job);
       } catch (err) { toastError(err); }
     });

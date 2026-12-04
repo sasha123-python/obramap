@@ -114,12 +114,10 @@ async def accept_quote(quote_id: int, bg: BackgroundTasks, user: User = Depends(
                                                    Quote.status == QuoteStatus.pending))).all()
     await db.execute(update(Quote).where(Quote.job_id == job.id, Quote.id != q.id,
                                          Quote.status == QuoteStatus.pending).values(status=QuoteStatus.rejected))
-    await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id,
-                           text=f"✅ {user.name} ha aceptado el presupuesto de {eur(q.price_cents)}. "
-                                f"Acordad los detalles y el pago directamente entre vosotros.")
+    await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id, code="quote_accepted",
+                           name=user.name, cents=q.price_cents)
     for lq in losers:
-        await chat.post_system(db, bg, job_id=job.id, contractor_id=lq.contractor_id,
-                               text="El cliente ha elegido otro presupuesto para esta obra.")
+        await chat.post_system(db, bg, job_id=job.id, contractor_id=lq.contractor_id, code="quote_lost")
     await db.commit()
 
     bg.add_task(notifications.quote_accepted, q.contractor.email, q.contractor.name, job.title, q.price_cents, lang=q.contractor.lang)
@@ -142,8 +140,8 @@ async def reject_quote(quote_id: int, bg: BackgroundTasks, user: User = Depends(
     if q.status != QuoteStatus.pending:
         raise HTTPException(status.HTTP_409_CONFLICT, "Este presupuesto ya no está pendiente")
     q.status = QuoteStatus.rejected
-    await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id,
-                           text=f"✖ {user.name} ha rechazado el presupuesto de {eur(q.price_cents)}.")
+    await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id, code="quote_rejected",
+                           name=user.name, cents=q.price_cents)
     await db.commit()
     bg.add_task(notifications.quote_rejected, q.contractor.email, q.contractor.name, job.title, lang=q.contractor.lang)
     await db.refresh(q)

@@ -12,6 +12,7 @@ from app.api.account import log_consent_from_cookie
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import get_current_user, get_optional_user, session_user
+from app.core.messages import ok
 from app.core.security import (
     clear_auth_cookie, hash_password, login_limiter, register_limiter, reset_limiter,
     set_auth_cookie, verify_limiter, verify_password,
@@ -23,8 +24,8 @@ from app.services import chat, notifications, verification
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _INVALID = HTTPException(status.HTTP_401_UNAUTHORIZED, "Email o contraseña incorrectos")
-_REG_OK = {"message": "Te hemos enviado un email para confirmar tu cuenta."}
-_RESEND_OK = {"message": "Si hay una confirmación pendiente, hemos enviado un nuevo enlace a tu correo."}
+_REG_OK = ok("register_sent")
+_RESEND_OK = ok("resend_sent")
 
 
 async def _user_out(db: AsyncSession, user: User) -> UserOut:
@@ -242,7 +243,7 @@ class ResetConfirmIn(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
-_RESET_OK = {"message": "Si existe una cuenta con este email, te hemos enviado un enlace para restablecer la contraseña."}
+_RESET_OK = ok("reset_sent")
 
 
 @router.post("/password-reset/request", status_code=202, dependencies=[Depends(reset_limiter)])
@@ -285,7 +286,7 @@ async def confirm_password_reset(data: ResetConfirmIn, bg: BackgroundTasks, db: 
     await db.commit()
     await chat.hub.close_user(user.id)
     bg.add_task(notifications.password_changed, user.email, user.name, lang=user.lang)
-    return {"message": "Contraseña actualizada. Ya puedes iniciar sesión."}
+    return ok("password_updated")
 
 
 @router.post("/password", status_code=204, dependencies=[Depends(login_limiter)])

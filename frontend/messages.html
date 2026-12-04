@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Mensajes — ObraMap</title>
+  <title data-i18n="meta.messages_title">Mensajes — ObraMap</title>
   <meta name="theme-color" content="#0f0f0f">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <meta name="robots" content="noindex">
@@ -13,11 +13,11 @@
 </head>
 <body class="app" data-page="messages">
 
-<div class="loading" id="loading"><div class="spin"></div><div class="loading-txt">Cargando mensajes…</div></div>
+<div class="loading" id="loading"><div class="spin"></div><div class="loading-txt" data-i18n="page.loading_messages">Cargando mensajes…</div></div>
 
 <header class="topbar">
   <a class="logo" href="./">Obra<span>Map</span></a>
-  <a class="btn btn-ghost btn-sm back-link" href="./">← Mapa</a>
+  <a class="btn btn-ghost btn-sm back-link" href="./">← <span data-i18n="nav.map">Mapa</span></a>
   <div class="topbar-actions" id="topbarActions"></div>
 </header>
 
@@ -25,30 +25,30 @@
   <aside class="chat-list">
     <div class="sidebar-head">
       <div class="row" style="justify-content:space-between">
-        <div class="sidebar-label">Mensajes</div>
-        <button class="btn btn-ghost btn-sm" id="autoReplyBtn" type="button" hidden title="Respuesta automática" aria-label="Respuesta automática">⚙</button>
+        <div class="sidebar-label" data-i18n="nav.messages">Mensajes</div>
+        <button class="btn btn-ghost btn-sm" id="autoReplyBtn" type="button" hidden title="Respuesta automática" aria-label="Respuesta automática" data-i18n-title="chat.auto_tag" data-i18n-aria="chat.auto_tag">⚙</button>
       </div>
       <div class="job-filter" id="jobFilterBar" hidden></div>
-      <input class="fi" id="convSearch" type="search" placeholder="Buscar conversación…" aria-label="Buscar conversación" style="margin-top:10px">
-      <nav class="conv-filters" id="convFilters" aria-label="Filtrar conversaciones">
-        <button class="filter-btn active" type="button" data-filter="all">Todos</button>
-        <button class="filter-btn" type="button" data-filter="unread">No leídos</button>
-        <button class="filter-btn" type="button" data-filter="offer">Presupuestos</button>
-        <button class="filter-btn" type="button" data-filter="action">Requiere acción</button>
-        <button class="filter-btn" type="button" data-filter="archived">Archivados</button>
+      <input class="fi" id="convSearch" type="search" placeholder="Buscar conversación…" aria-label="Buscar conversación" data-i18n-ph="chat.search_ph" data-i18n-aria="chat.search" style="margin-top:10px">
+      <nav class="conv-filters" id="convFilters" aria-label="Filtrar conversaciones" data-i18n-aria="chat.filters">
+        <button class="filter-btn active" type="button" data-filter="all" data-i18n="chat.filter.all">Todos</button>
+        <button class="filter-btn" type="button" data-filter="unread" data-i18n="chat.filter.unread">No leídos</button>
+        <button class="filter-btn" type="button" data-filter="offer" data-i18n="chat.filter.offer">Presupuestos</button>
+        <button class="filter-btn" type="button" data-filter="action" data-i18n="chat.filter.action">Requiere acción</button>
+        <button class="filter-btn" type="button" data-filter="archived" data-i18n="chat.filter.archived">Archivados</button>
       </nav>
     </div>
     <div class="conv-items" id="convList" aria-live="polite"></div>
     <footer class="site-foot" data-site-footer></footer>
   </aside>
 
-  <section class="chat-pane" id="chatPane" aria-label="Conversación">
+  <section class="chat-pane" id="chatPane" aria-label="Conversación" data-i18n-aria="chat.conversation">
     <div class="empty chat-placeholder" id="chatEmpty"><div class="empty-icon"><img class="ic" src="/assets/icons/mensajes.webp" alt="" width="64" height="64"></div>
-      <div class="empty-txt">Elige una conversación para empezar.</div></div>
+      <div class="empty-txt" data-i18n="chat.pick_conv">Elige una conversación para empezar.</div></div>
 
     <div class="chat-view" id="chatView" hidden>
       <header class="chat-head">
-        <button class="btn btn-ghost btn-sm chat-back" id="chatBack" aria-label="Volver a la lista">←</button>
+        <button class="btn btn-ghost btn-sm chat-back" id="chatBack" aria-label="Volver a la lista" data-i18n-aria="chat.back_list">←</button>
         <span class="avatar" id="chatAvatar"></span>
         <div class="grow">
           <div class="chat-name" id="chatName"></div>
@@ -56,98 +56,98 @@
           <div class="chat-status" id="chatStatus"></div>
         </div>
         <div class="menu-wrap">
-          <button class="btn btn-ghost btn-sm" id="chatMenuBtn" aria-haspopup="true" aria-expanded="false" aria-label="Opciones">⋯</button>
+          <button class="btn btn-ghost btn-sm" id="chatMenuBtn" aria-haspopup="true" aria-expanded="false" aria-label="Opciones" data-i18n-aria="chat.options">⋯</button>
           <div class="menu" id="chatMenu" hidden>
-            <button data-menu="archive">🗄 Archivar</button>
-            <button data-menu="unarchive" hidden>📥 Desarchivar</button>
-            <button data-menu="block">🚫 Bloquear</button>
-            <button data-menu="unblock" hidden>✅ Desbloquear</button>
-            <button data-menu="report">⚑ Denunciar</button>
+            <button data-menu="archive">🗄 <span data-i18n="chat.menu.archive">Archivar</span></button>
+            <button data-menu="unarchive" hidden>📥 <span data-i18n="chat.menu.unarchive">Desarchivar</span></button>
+            <button data-menu="block">🚫 <span data-i18n="chat.menu.block">Bloquear</span></button>
+            <button data-menu="unblock" hidden>✅ <span data-i18n="chat.menu.unblock">Desbloquear</span></button>
+            <button data-menu="report">⚑ <span data-i18n="chat.menu.report">Denunciar</span></button>
           </div>
         </div>
       </header>
       <div class="chat-msgs" id="chatMsgs" aria-live="polite"></div>
       <div class="chat-note" id="blockedNote" hidden></div>
       <!-- pinned above the composer: current deal status + the single next action -->
-      <div class="deal-bar" id="dealBar" role="region" aria-label="Estado del trato" hidden></div>
+      <div class="deal-bar" id="dealBar" role="region" aria-label="Estado del trato" data-i18n-aria="chat.deal_state" hidden></div>
       <div class="deal-hint" id="dealHint" role="status" hidden></div>
       <div class="chat-tools-wrap">
         <div class="tool-pop" id="toolPop" hidden></div>
         <div class="chat-tools" id="chatTools">
-          <button class="btn btn-ghost btn-sm" type="button" data-tool="replies">⚡ Respuestas rápidas</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-tool="templates" hidden>📄 Plantillas</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-tool="info" hidden>📋 Pedir fotos y medidas</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-tool="replies">⚡ <span data-i18n="chat.tool.replies">Respuestas rápidas</span></button>
+          <button class="btn btn-ghost btn-sm" type="button" data-tool="templates" hidden>📄 <span data-i18n="chat.tool.templates">Plantillas</span></button>
+          <button class="btn btn-ghost btn-sm" type="button" data-tool="info" hidden>📋 <span data-i18n="chat.tool.info">Pedir fotos y medidas</span></button>
         </div>
       </div>
       <form class="composer" id="composer" autocomplete="off">
-        <label class="btn btn-ghost icon-btn" title="Enviar foto" aria-label="Enviar foto">📷<input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden></label>
-        <textarea class="fi" id="msgInput" rows="1" maxlength="2000" placeholder="Escribe un mensaje…" aria-label="Mensaje"></textarea>
-        <button class="btn btn-primary" type="submit" id="sendBtn" aria-label="Enviar">➤</button>
+        <label class="btn btn-ghost icon-btn" title="Enviar foto" aria-label="Enviar foto" data-i18n-title="chat.send_photo" data-i18n-aria="chat.send_photo">📷<input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden></label>
+        <textarea class="fi" id="msgInput" rows="1" maxlength="2000" placeholder="Escribe un mensaje…" aria-label="Mensaje" data-i18n-ph="chat.input_ph" data-i18n-aria="chat.message"></textarea>
+        <button class="btn btn-primary" type="submit" id="sendBtn" aria-label="Enviar" data-i18n-aria="common.send">➤</button>
       </form>
     </div>
   </section>
 </div>
 
 <!-- Proposal card (contractor) -->
-<div class="overlay" id="offerOverlay" role="dialog" aria-modal="true" aria-label="Enviar propuesta">
+<div class="overlay" id="offerOverlay" role="dialog" aria-modal="true" aria-label="Enviar propuesta" data-i18n-aria="chat.offer.title">
   <form class="modal" id="offerForm" novalidate>
-    <div class="modal-title">Enviar <span>propuesta</span></div>
+    <div class="modal-title" data-i18n-html="chat.offer.title_html">Enviar <span>propuesta</span></div>
     <p class="muted" id="offerJob" style="margin-bottom:18px"></p>
-    <div class="fg"><label class="fl" for="oPrice">Precio orientativo (€)</label><input class="fi" type="number" id="oPrice" min="1" step="0.01" required><div class="hint">Solo informativo: el pago se acuerda directamente entre vosotros.</div></div>
-    <div class="fg"><label class="fl" for="oDays">Plazo estimado (días)</label><input class="fi" type="number" id="oDays" min="1" max="365" placeholder="7"></div>
-    <div class="fg"><label class="fl" for="oMsg">Qué incluye</label><textarea class="fi" id="oMsg" rows="4" minlength="10" maxlength="2000" placeholder="Material, mano de obra, limpieza…" required></textarea></div>
-    <div class="fg"><label class="fl" for="oTitle">Nombre de la plantilla (solo para guardarla)</label><input class="fi" id="oTitle" maxlength="80" placeholder="Ej.: Pintura piso 60 m²"></div>
-    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button>
-      <button class="btn btn-ghost" type="button" id="oSaveTpl">💾 Guardar como plantilla</button>
-      <button class="btn btn-primary" type="submit" id="oSend">Enviar propuesta</button></div>
+    <div class="fg"><label class="fl" for="oPrice" data-i18n="quote.price">Precio orientativo (€)</label><input class="fi" type="number" id="oPrice" min="1" step="0.01" required><div class="hint" data-i18n="quote.price_hint">Solo informativo: el pago se acuerda directamente entre vosotros.</div></div>
+    <div class="fg"><label class="fl" for="oDays" data-i18n="quote.days">Plazo estimado (días)</label><input class="fi" type="number" id="oDays" min="1" max="365" placeholder="7"></div>
+    <div class="fg"><label class="fl" for="oMsg" data-i18n="chat.offer.includes">Qué incluye</label><textarea class="fi" id="oMsg" rows="4" minlength="10" maxlength="2000" placeholder="Material, mano de obra, limpieza…" data-i18n-ph="chat.offer.includes_ph" required></textarea></div>
+    <div class="fg"><label class="fl" for="oTitle" data-i18n="chat.offer.tpl_name">Nombre de la plantilla (solo para guardarla)</label><input class="fi" id="oTitle" maxlength="80" placeholder="Ej.: Pintura piso 60 m²" data-i18n-ph="chat.offer.tpl_name_ph"></div>
+    <div class="mf"><button class="btn btn-ghost" type="button" data-close data-i18n="common.cancel">Cancelar</button>
+      <button class="btn btn-ghost" type="button" id="oSaveTpl">💾 <span data-i18n="chat.offer.save_tpl">Guardar como plantilla</span></button>
+      <button class="btn btn-primary" type="submit" id="oSend" data-i18n="chat.offer.send">Enviar propuesta</button></div>
   </form>
 </div>
 
 <!-- Ask for photos and measurements (contractor) -->
-<div class="overlay" id="infoOverlay" role="dialog" aria-modal="true" aria-label="Pedir fotos y medidas">
+<div class="overlay" id="infoOverlay" role="dialog" aria-modal="true" aria-label="Pedir fotos y medidas" data-i18n-aria="chat.tool.info">
   <form class="modal" id="infoForm" novalidate>
-    <div class="modal-title">Pedir <span>detalles</span></div>
-    <p class="muted" style="margin-bottom:14px">El cliente recibirá una lista para rellenar en el chat.</p>
+    <div class="modal-title" data-i18n-html="chat.ask.title_html">Pedir <span>detalles</span></div>
+    <p class="muted" style="margin-bottom:14px" data-i18n="chat.ask.text">El cliente recibirá una lista para rellenar en el chat.</p>
     <div class="chips" style="margin-bottom:14px">
-      <label class="chip-check"><input type="checkbox" name="infoItem" value="photos" checked> 📷 Fotos</label>
-      <label class="chip-check"><input type="checkbox" name="infoItem" value="size" checked> 📐 Medidas (m²)</label>
-      <label class="chip-check"><input type="checkbox" name="infoItem" value="floor" checked> 🏢 Planta y ascensor</label>
-      <label class="chip-check"><input type="checkbox" name="infoItem" value="access"> 🚚 Acceso</label>
-      <label class="chip-check"><input type="checkbox" name="infoItem" value="dates"> 📅 Fechas</label>
-      <label class="chip-check"><input type="checkbox" name="infoItem" value="budget"> 💶 Presupuesto</label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="photos" checked> 📷 <span data-i18n="chat.item.photos">Fotos</span></label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="size" checked> 📐 <span data-i18n="chat.item.size">Medidas (m²)</span></label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="floor" checked> 🏢 <span data-i18n="chat.item.floor">Planta y ascensor</span></label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="access"> 🚚 <span data-i18n="chat.item.access">Acceso</span></label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="dates"> 📅 <span data-i18n="chat.item.dates">Fechas</span></label>
+      <label class="chip-check"><input type="checkbox" name="infoItem" value="budget"> 💶 <span data-i18n="chat.item.budget">Presupuesto</span></label>
     </div>
-    <div class="fg"><label class="fl" for="infoNote">Nota (opcional)</label><textarea class="fi" id="infoNote" rows="3" maxlength="500" placeholder="Ej.: una foto de cada pared y del cuadro eléctrico"></textarea></div>
-    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Enviar solicitud</button></div>
+    <div class="fg"><label class="fl" for="infoNote" data-i18n="chat.ask.note">Nota (opcional)</label><textarea class="fi" id="infoNote" rows="3" maxlength="500" placeholder="Ej.: una foto de cada pared y del cuadro eléctrico" data-i18n-ph="chat.ask.note_ph"></textarea></div>
+    <div class="mf"><button class="btn btn-ghost" type="button" data-close data-i18n="common.cancel">Cancelar</button><button class="btn btn-primary" type="submit" data-i18n="chat.ask.send">Enviar solicitud</button></div>
   </form>
 </div>
 
 <!-- Auto-reply (contractor) -->
-<div class="overlay" id="autoOverlay" role="dialog" aria-modal="true" aria-label="Respuesta automática">
+<div class="overlay" id="autoOverlay" role="dialog" aria-modal="true" aria-label="Respuesta automática" data-i18n-aria="chat.auto_tag">
   <form class="modal" id="autoForm" novalidate>
-    <div class="modal-title">Respuesta <span>automática</span></div>
-    <p class="muted" style="margin-bottom:14px">Se envía sola, una vez, cuando un cliente te escribe por primera vez en una conversación.</p>
-    <label class="chip-check" style="margin-bottom:12px"><input type="checkbox" id="autoOn"> Activar respuesta automática</label>
-    <div class="fg"><label class="fl" for="autoText">Mensaje</label><textarea class="fi" id="autoText" rows="4" maxlength="1000" placeholder="¡Hola! Gracias por escribir. Te respondo en cuanto pueda, normalmente en unas horas."></textarea></div>
-    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Guardar</button></div>
+    <div class="modal-title" data-i18n-html="chat.auto.title_html">Respuesta <span>automática</span></div>
+    <p class="muted" style="margin-bottom:14px" data-i18n="chat.auto.text">Se envía sola, una vez, cuando un cliente te escribe por primera vez en una conversación.</p>
+    <label class="chip-check" style="margin-bottom:12px"><input type="checkbox" id="autoOn"> <span data-i18n="chat.auto.enable">Activar respuesta automática</span></label>
+    <div class="fg"><label class="fl" for="autoText" data-i18n="chat.message">Mensaje</label><textarea class="fi" id="autoText" rows="4" maxlength="1000" placeholder="¡Hola! Gracias por escribir. Te respondo en cuanto pueda, normalmente en unas horas." data-i18n-ph="chat.auto.ph"></textarea></div>
+    <div class="mf"><button class="btn btn-ghost" type="button" data-close data-i18n="common.cancel">Cancelar</button><button class="btn btn-primary" type="submit" data-i18n="common.save">Guardar</button></div>
   </form>
 </div>
 
 <!-- Report -->
-<div class="overlay" id="reportOverlay" role="dialog" aria-modal="true" aria-label="Denunciar">
+<div class="overlay" id="reportOverlay" role="dialog" aria-modal="true" aria-label="Denunciar" data-i18n-aria="chat.menu.report">
   <form class="modal" id="reportForm" novalidate>
-    <div class="modal-title">Denunciar <span>conversación</span></div>
-    <div class="fg"><label class="fl" for="repCategory">Motivo</label>
+    <div class="modal-title" data-i18n-html="chat.report_html">Denunciar <span>conversación</span></div>
+    <div class="fg"><label class="fl" for="repCategory" data-i18n="report.reason_lbl">Motivo</label>
       <select class="fi" id="repCategory">
-        <option value="no_payment">No pagó</option>
-        <option value="no_show">No se presentó</option>
-        <option value="bad_work">Trabajo mal hecho</option>
-        <option value="abusive">Trato abusivo</option>
-        <option value="spam_scam">Spam o estafa</option>
-        <option value="other" selected>Otro</option>
+        <option value="no_payment" data-i18n="report.reason.no_payment">No pagó</option>
+        <option value="no_show" data-i18n="report.reason.no_show">No se presentó</option>
+        <option value="bad_work" data-i18n="report.reason.bad_work">Trabajo mal hecho</option>
+        <option value="abusive" data-i18n="report.reason.abusive">Trato abusivo</option>
+        <option value="spam_scam" data-i18n="report.reason.spam_scam">Spam o estafa</option>
+        <option value="other" selected data-i18n="report.reason.other">Otro</option>
       </select></div>
-    <div class="fg"><label class="fl" for="repReason">Detalles</label><textarea class="fi" id="repReason" rows="4" minlength="5" maxlength="1000" placeholder="Describe qué ocurrió…" required></textarea></div>
-    <label class="chip-check" style="margin-bottom:6px"><input type="checkbox" id="repBlock" checked> Bloquear también a este usuario</label>
-    <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button><button class="btn btn-danger" type="submit">Enviar denuncia</button></div>
+    <div class="fg"><label class="fl" for="repReason" data-i18n="report.details">Detalles</label><textarea class="fi" id="repReason" rows="4" minlength="5" maxlength="1000" placeholder="Describe qué ocurrió…" data-i18n-ph="report.details_ph" required></textarea></div>
+    <label class="chip-check" style="margin-bottom:6px"><input type="checkbox" id="repBlock" checked> <span data-i18n="chat.report_block">Bloquear también a este usuario</span></label>
+    <div class="mf"><button class="btn btn-ghost" type="button" data-close data-i18n="common.cancel">Cancelar</button><button class="btn btn-danger" type="submit" data-i18n="report.submit">Enviar denuncia</button></div>
   </form>
 </div>
 

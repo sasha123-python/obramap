@@ -1,24 +1,22 @@
 // admin.html controller: Denuncias y sanciones (reports queue, user search/filters, read-only chat, warnings 1-3, ban/unban, journal).
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, refreshAdminBadge, requireAuth } from "./auth.js";
-import { t } from "./i18n.js";
+import { t, tp } from "./i18n.js";
 import {
-  $, ICON_SRC, askText, busy, catName, closeModal, debounce, errorState, esc, fmtDate, hideLoading, money, openLightbox, openModal, toast, toastError,
+  $, ICON_SRC, askText, busy, catName, closeModal, debounce, errorState, esc, fmtDate, hideLoading, money, openLightbox, openModal,
+  reasonLabel, toast, toastError,
 } from "./ui.js";
 
-const REPORT_FILTERS = [["open", "Abiertas"], ["resolved", "Resueltas"], ["dismissed", "Desestimadas"], ["all", "Todas"]];
-const USER_FILTERS = [["all", "Todos"], ["warned", "Con advertencias"], ["banned", "Baneados"]];
-const TARGET_LABEL = { profile: "👤 Perfil", chat: "💬 Chat", job: "🏗 Anuncio" };
-const REPORT_STATE = { open: ["Abierta", "st-open"], resolved: ["Resuelta", "st-done"], dismissed: ["Desestimada", "st-wait"] };
-const JOURNAL_ACTION = {
-  warn: "Advertencia",
-  unwarn: "Advertencia retirada",
-  ban: "Baneo permanente",
-  unban: "Usuario desbaneado",
-  dismiss_report: "Denuncia desestimada",
-  view_chat: "Consulta del chat",
-  delete_photo: "Foto eliminada",
-};
+// labels: admin.rf.<key>, admin.uf.<key>, admin.target.<key>, admin.rstate.<key>, admin.action.<key>
+const REPORT_FILTERS = ["open", "resolved", "dismissed", "all"];
+const USER_FILTERS = ["all", "warned", "banned"];
+const TARGET_ICON = { profile: "👤", chat: "💬", job: "🏗" };
+const REPORT_STATE = { open: "st-open", resolved: "st-done", dismissed: "st-wait" };
+const JOURNAL_ACTIONS = ["warn", "unwarn", "ban", "unban", "dismiss_report", "view_chat", "delete_photo"];
+const targetLabel = (k) => (k in TARGET_ICON ? `${TARGET_ICON[k]} ${t(`admin.target.${k}`)}` : k);
+const stateOf = (s) => [s in REPORT_STATE ? t(`admin.rstate.${s}`) : s, REPORT_STATE[s] || "st-wait"];
+const actionLabel = (a) => (JOURNAL_ACTIONS.includes(a) ? t(`admin.action.${a}`) : a);
+const roleLabel = (r) => t(r === "contractor" ? "chat.role_pro" : "chat.role_client");
 
 const st = {
   tab: "reports", // reports | users | stats
@@ -32,7 +30,7 @@ const st = {
 
 const dt = (iso) => (iso ? fmtDate(iso, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 const day = (iso) => (iso ? fmtDate(iso, { day: "numeric", month: "short", year: "numeric" }) : "—");
-const SPINNER = `<div class="spin adm-spin" role="status" aria-label="Cargando"></div>`;
+const SPINNER = () => `<div class="spin adm-spin" role="status" aria-label="${esc(t("common.loading"))}"></div>`;
 const safeUrl = (u) => (typeof u === "string" && /^\/(?!\/)/.test(u) ? u : null);
 
 export async function initAdminPage() {
@@ -63,15 +61,15 @@ function gate(kind) {
   const box = $("#content");
   if (kind === "login") {
     box.innerHTML = `<div class="panel adm-gate"><div class="empty-icon">🔒</div>
-      <h1 class="adm-gate-title">Inicia sesión como administrador</h1>
-      <p class="muted">Esta página es solo para el equipo de ObraMap.</p>
-      <button class="btn btn-primary adm-big" type="button" id="admLogin">Iniciar sesión</button></div>`;
+      <h1 class="adm-gate-title">${esc(t("admin.gate_login_title"))}</h1>
+      <p class="muted">${esc(t("admin.gate_login_text"))}</p>
+      <button class="btn btn-primary adm-big" type="button" id="admLogin">${esc(t("nav.login"))}</button></div>`;
     $("#admLogin").addEventListener("click", () => requireAuth("login").then(() => location.reload()));
   } else {
     box.innerHTML = `<div class="panel adm-gate"><div class="empty-icon">⛔</div>
-      <h1 class="adm-gate-title">Solo para administradores</h1>
-      <p class="muted">Tu cuenta no tiene acceso al panel de denuncias y sanciones.</p>
-      <a class="btn btn-ghost adm-big" href="./">← Volver al mapa</a></div>`;
+      <h1 class="adm-gate-title">${esc(t("admin.gate_forbidden_title"))}</h1>
+      <p class="muted">${esc(t("admin.gate_forbidden_text"))}</p>
+      <a class="btn btn-ghost adm-big" href="./">← ${esc(t("common.go_map"))}</a></div>`;
   }
 }
 
@@ -86,16 +84,16 @@ function renderShell() {
       <button class="tab" type="button" data-tab="stats" role="tab">${esc(t("admin.tab_stats"))}</button>
     </div>
     <div class="adm-toolbar" id="admToolbar">
-      <div class="adm-filters" id="admFilters" role="group" aria-label="Filtros"></div>
-      <input class="fi adm-search" type="search" id="admSearch" placeholder="Buscar por nombre, email o motivo"
-             aria-label="Buscar" maxlength="100" autocomplete="off">
+      <div class="adm-filters" id="admFilters" role="group" aria-label="${esc(t("admin.filters"))}"></div>
+      <input class="fi adm-search" type="search" id="admSearch" placeholder="${esc(t("admin.search_reports"))}"
+             aria-label="${esc(t("index.search"))}" maxlength="100" autocomplete="off">
     </div>
     <section class="adm-stats-pane" id="admStatsPane" hidden></section>
     <div class="adm-layout" id="admLayout">
-      <section class="adm-list" id="admList" aria-live="polite">${SPINNER}</section>
-      <section class="adm-detail" id="admDetail" hidden aria-label="Detalle">
+      <section class="adm-list" id="admList" aria-live="polite">${SPINNER()}</section>
+      <section class="adm-detail" id="admDetail" hidden aria-label="${esc(t("admin.detail"))}">
         <div class="adm-detail-bar">
-          <button class="btn btn-ghost btn-sm" type="button" id="admBack">← Volver</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="admBack">← ${esc(t("common.back"))}</button>
           <span class="adm-detail-id" id="admDetailId"></span>
         </div>
         <div class="adm-detail-body" id="admDetailBody"></div>
@@ -103,7 +101,7 @@ function renderShell() {
     </div>
     <details class="panel adm-journal" id="admJournal">
       <summary>${esc(t("admin.journal"))}</summary>
-      <div id="admJournalBody">${SPINNER}</div>
+      <div id="admJournalBody">${SPINNER()}</div>
     </details>`;
 
   renderFilterPills();
@@ -114,7 +112,7 @@ function renderShell() {
     st.tab = b.dataset.tab;
     st.q = "";
     $("#admSearch").value = "";
-    $("#admSearch").placeholder = st.tab === "reports" ? "Buscar denuncia, persona, email o motivo" : "Buscar usuario por nombre o email";
+    $("#admSearch").placeholder = t(st.tab === "reports" ? "admin.search_reports" : "admin.search_users");
     for (const tabEl of document.querySelectorAll(".adm-tabs [data-tab]")) tabEl.classList.toggle("active", tabEl.dataset.tab === st.tab);
     const isStats = st.tab === "stats";
     $("#admToolbar").hidden = isStats;
@@ -153,10 +151,11 @@ function renderShell() {
 }
 
 function renderFilterPills() {
-  const list = st.tab === "reports" ? REPORT_FILTERS : USER_FILTERS;
-  const active = st.tab === "reports" ? st.rFilter : st.uFilter;
-  $("#admFilters").innerHTML = list.map(([k, l]) =>
-    `<button type="button" class="filter-btn${k === active ? " active" : ""}" data-filter="${k}" aria-pressed="${k === active}">${l}</button>`
+  const reports = st.tab === "reports";
+  const list = reports ? REPORT_FILTERS : USER_FILTERS;
+  const active = reports ? st.rFilter : st.uFilter;
+  $("#admFilters").innerHTML = list.map((k) =>
+    `<button type="button" class="filter-btn${k === active ? " active" : ""}" data-filter="${k}" aria-pressed="${k === active}">${esc(t(`admin.${reports ? "rf" : "uf"}.${k}`))}</button>`
   ).join("");
 }
 
@@ -171,7 +170,7 @@ function statsHtml(s) {
 async function loadPlatformStats() {
   const pane = $("#admStatsPane");
   if (!pane) return;
-  pane.innerHTML = SPINNER;
+  pane.innerHTML = SPINNER();
   try {
     const data = await api.get("/admin/stats", { days: st.statsDays });
     st.platformStats = data;
@@ -237,7 +236,7 @@ function renderPlatformStats(d) {
       <div class="adm-filters" id="admStatsRange">
         ${[7, 30, 90].map(n => `<button type="button" class="filter-btn${d.days === n ? " active" : ""}" data-days="${n}">${esc(t(`admin.days_${n}`))}</button>`).join("")}
       </div>
-      <span class="hint">${d.last_computed_at ? `Actualizado: ${dt(d.last_computed_at)}` : "Pendiente de cálculo diario (worker)"}</span>
+      <span class="hint">${esc(d.last_computed_at ? t("admin.updated_at", { date: dt(d.last_computed_at) }) : t("admin.stats_pending"))}</span>
     </div>
     <div class="adm-kpi-grid">
       <div class="adm-kpi"><div class="adm-kpi-n">${tot.new_users}</div><div class="adm-kpi-l">${esc(t("admin.new_users"))}</div>
@@ -326,7 +325,7 @@ async function loadList() {
 
 function userBadges(u) {
   const out = [];
-  if (u.banned_at) out.push(`<span class="adm-badge kind-cb">🚫 Baneado</span>`);
+  if (u.banned_at) out.push(`<span class="adm-badge kind-cb">🚫 ${esc(t("admin.banned"))}</span>`);
   else if (u.warnings_count > 0) out.push(`<span class="adm-badge st-open">⚠️ ${u.warnings_count}/3</span>`);
   return out.join("");
 }
@@ -337,22 +336,22 @@ function renderReportsList() {
     box.innerHTML = `<div class="empty"><div class="empty-icon">${st.rFilter === "open"
       ? `<img class="ic" src="${ICON_SRC("sin-disputas")}" srcset="/assets/icons/sin-disputas@2x.webp 2x" alt="" width="64" height="64">`
       : "🗂"}</div>
-      <div class="empty-txt">${st.rFilter === "open" ? "No hay denuncias abiertas" : "No hay denuncias"}</div></div>`;
+      <div class="empty-txt">${esc(t(st.rFilter === "open" ? "admin.no_open_reports" : "admin.no_reports"))}</div></div>`;
     return;
   }
   box.innerHTML = st.reports.map((r) => {
-    const [sl, sc] = REPORT_STATE[r.status] || [r.status, "st-wait"];
+    const [sl, sc] = stateOf(r.status);
     return `<a class="adm-row" href="#r-${r.id}" data-id="r-${r.id}">
       <div class="adm-row-top">
-        <span class="adm-badge kind-internal">${TARGET_LABEL[r.target_type] || r.target_type}</span>
+        <span class="adm-badge kind-internal">${esc(targetLabel(r.target_type))}</span>
         <span class="adm-badge ${sc}">${esc(sl)}</span>
         ${userBadges(r.reported_user)}
       </div>
-      <div class="adm-row-title">${esc(r.reason_label)}${r.job_title ? ` · ${esc(r.job_title)}` : ""}</div>
+      <div class="adm-row-title">${esc(reasonLabel(r.reason))}${r.job_title ? ` · ${esc(r.job_title)}` : ""}</div>
       <div class="muted" style="font-size:12px">${esc(r.comment.slice(0, 140))}${r.comment.length > 140 ? "…" : ""}</div>
       <div class="adm-parties">
-        <div class="adm-party"><span class="adm-party-l">Denunciado</span><span class="adm-pname">${esc(r.reported_user.name)}</span><small>${esc(r.reported_user.email)}</small></div>
-        <div class="adm-party"><span class="adm-party-l">Denunciante</span><span class="adm-pname">${esc(r.reporter.name)}</span><small>${esc(r.reporter.email)}</small></div>
+        <div class="adm-party"><span class="adm-party-l">${esc(t("admin.reported"))}</span><span class="adm-pname">${esc(r.reported_user.name)}</span><small>${esc(r.reported_user.email)}</small></div>
+        <div class="adm-party"><span class="adm-party-l">${esc(t("admin.reporter"))}</span><span class="adm-pname">${esc(r.reporter.name)}</span><small>${esc(r.reporter.email)}</small></div>
       </div>
       <div class="adm-dates"><span>${day(r.created_at)}</span><span class="adm-pid">#${r.id}</span></div>
     </a>`;
@@ -363,18 +362,18 @@ function renderReportsList() {
 function renderUsersList() {
   const box = $("#admList");
   if (!st.users.length) {
-    box.innerHTML = `<div class="empty"><div class="empty-icon">👤</div><div class="empty-txt">No se encontraron usuarios.</div></div>`;
+    box.innerHTML = `<div class="empty"><div class="empty-icon">👤</div><div class="empty-txt">${esc(t("admin.no_users"))}</div></div>`;
     return;
   }
   box.innerHTML = st.users.map((u) => `<a class="adm-row" href="#u-${u.id}" data-id="u-${u.id}">
     <div class="adm-row-top">
-      <span class="adm-badge kind-internal">${u.role === "contractor" ? "Profesional" : "Cliente"}</span>
+      <span class="adm-badge kind-internal">${esc(roleLabel(u.role))}</span>
       ${userBadges(u)}
-      ${u.open_reports_count ? `<span class="adm-badge st-wait">${u.open_reports_count} abierta(s)</span>` : ""}
+      ${u.open_reports_count ? `<span class="adm-badge st-wait">${esc(tp("count.open_report", u.open_reports_count))}</span>` : ""}
     </div>
     <div class="adm-row-title">${esc(u.name)}</div>
     <div class="muted" style="font-size:12px">${esc(u.email)}</div>
-    <div class="adm-dates"><span>Alta ${day(u.created_at)}</span><span class="adm-pid">#${u.id}</span></div>
+    <div class="adm-dates"><span>${esc(t("admin.joined", { date: day(u.created_at) }))}</span><span class="adm-pid">#${u.id}</span></div>
   </a>`).join("");
   markActive();
 }
@@ -424,8 +423,8 @@ async function openReportDetail(id) {
   const my = ++st.detailSeq;
   showDetailPanel();
   markActive();
-  $("#admDetailId").textContent = `Denuncia #${id}`;
-  $("#admDetailBody").innerHTML = SPINNER;
+  $("#admDetailId").textContent = t("admin.report_n", { id });
+  $("#admDetailBody").innerHTML = SPINNER();
   try {
     const d = await api.get(`/admin/reports/${id}`);
     if (my !== st.detailSeq) return;
@@ -443,8 +442,8 @@ async function openUserDetail(id) {
   const my = ++st.detailSeq;
   showDetailPanel();
   markActive();
-  $("#admDetailId").textContent = `Usuario #${id}`;
-  $("#admDetailBody").innerHTML = SPINNER;
+  $("#admDetailId").textContent = t("admin.user_n", { id });
+  $("#admDetailBody").innerHTML = SPINNER();
   try {
     const d = await api.get(`/admin/users/${id}`);
     if (my !== st.detailSeq) return;
@@ -459,65 +458,69 @@ async function openUserDetail(id) {
 }
 
 function warningsHtml(list) {
-  if (!list.length) return `<p class="muted">Sin advertencias.</p>`;
+  if (!list.length) return `<p class="muted">${esc(t("admin.no_warnings"))}</p>`;
   return `<ul class="adm-jlist">${list.map((w) => `<li>
     <div class="row" style="justify-content:space-between;align-items:flex-start">
-      <div><b>${esc(w.reason_label)}</b> ${w.revoked_at ? `<span class="tag tag-meta">Retirada</span>` : `<span class="adm-badge st-open">Activa</span>`}
-        <div class="hint">${dt(w.created_at)} · por ${esc(w.admin_email)}</div></div>
-      ${!w.revoked_at ? `<button class="btn btn-ghost btn-sm" type="button" data-revoke="${w.id}">Quitar advertencia</button>` : ""}
+      <div><b>${esc(reasonLabel(w.reason))}</b> ${w.revoked_at ? `<span class="tag tag-meta">${esc(t("admin.w_revoked"))}</span>` : `<span class="adm-badge st-open">${esc(t("admin.w_active"))}</span>`}
+        <div class="hint">${esc(t("admin.by", { date: dt(w.created_at), email: w.admin_email }))}</div></div>
+      ${!w.revoked_at ? `<button class="btn btn-ghost btn-sm" type="button" data-revoke="${w.id}">${esc(t("admin.revoke"))}</button>` : ""}
     </div>
     <div class="adm-j-comment">${esc(w.comment)}</div>
-    ${w.revoked_at ? `<div class="hint" style="margin-top:4px">Retirada ${dt(w.revoked_at)}: ${esc(w.revoke_comment || "")}</div>` : ""}
+    ${w.revoked_at ? `<div class="hint" style="margin-top:4px">${esc(t("admin.revoked_on", { date: dt(w.revoked_at), comment: w.revoke_comment || "" }))}</div>` : ""}
   </li>`).join("")}</ul>`;
 }
 
 function sanctionActionsHtml(u, report = null) {
   const me = getUser();
-  if (me && me.id === u.id) return section("Acciones", `<p class="muted">No puedes sancionarte a ti mismo.</p>`, "adm-decide");
+  const actions = esc(t("admin.actions"));
+  if (me && me.id === u.id) return section(actions, `<p class="muted">${esc(t("errors.no_self_warn_ban"))}</p>`, "adm-decide");
   const btns = [];
   if (!u.banned_at) {
-    btns.push(`<button class="btn btn-primary adm-big" type="button" data-sanction="warn">⚠️ Advertencia (${u.warnings_count}/3)</button>`);
-    btns.push(`<button class="btn btn-danger adm-big" type="button" data-sanction="ban">🚫 Banear ahora</button>`);
+    btns.push(`<button class="btn btn-primary adm-big" type="button" data-sanction="warn">⚠️ ${esc(t("admin.warn_btn", { n: u.warnings_count }))}</button>`);
+    btns.push(`<button class="btn btn-danger adm-big" type="button" data-sanction="ban">🚫 ${esc(t("admin.ban_now"))}</button>`);
   } else {
-    btns.push(`<button class="btn btn-ghost adm-big" type="button" data-sanction="unban">✅ Desbanear</button>`);
+    btns.push(`<button class="btn btn-ghost adm-big" type="button" data-sanction="unban">✅ ${esc(t("admin.unban"))}</button>`);
   }
   if (report && report.status === "open") {
-    btns.push(`<button class="btn btn-ghost adm-big" type="button" data-dismiss="${report.id}">Desestimar denuncia</button>`);
+    btns.push(`<button class="btn btn-ghost adm-big" type="button" data-dismiss="${report.id}">${esc(t("admin.dismiss"))}</button>`);
   }
-  return section("Acciones", `<div class="adm-actions">${btns.join("")}</div>`, "adm-decide");
+  return section(actions, `<div class="adm-actions">${btns.join("")}</div>`, "adm-decide");
 }
+
+const bannedNote = (u) => (u.banned_at
+  ? `<div class="adm-note bad">${esc(t("admin.banned_on", { date: dt(u.banned_at), reason: u.ban_reason || "" }))}</div>` : "");
 
 function renderReportDetail(d) {
   const r = d.row, u = r.reported_user;
-  const [sl, sc] = REPORT_STATE[r.status] || [r.status, "st-wait"];
+  const [sl, sc] = stateOf(r.status);
   $("#admDetailBody").innerHTML = `
     <section class="panel adm-sec adm-head">
       <div class="adm-row-top">
-        <span class="adm-badge kind-internal">${TARGET_LABEL[r.target_type] || r.target_type}</span>
+        <span class="adm-badge kind-internal">${esc(targetLabel(r.target_type))}</span>
         <span class="adm-badge ${sc}">${esc(sl)}</span>
         ${userBadges(u)}
       </div>
-      <h2 class="adm-title">${esc(r.reason_label)}</h2>
-      <div class="muted adm-sub">Denuncia #${r.id} · ${dt(r.created_at)}${r.job_title ? ` · Obra: ${esc(r.job_title)}` : ""}</div>
+      <h2 class="adm-title">${esc(reasonLabel(r.reason))}</h2>
+      <div class="muted adm-sub">${esc(t("admin.report_n", { id: r.id }))} · ${dt(r.created_at)}${r.job_title ? ` · ${esc(t("admin.job_title", { title: r.job_title }))}` : ""}</div>
       <div class="adm-parties">
-        <div class="adm-party"><span class="adm-party-l">Denunciado</span>
-          <a href="#u-${u.id}" class="adm-pname">${esc(u.name)}</a><small>${esc(u.email)} · ${u.warnings_count}/3 advertencias</small></div>
-        <div class="adm-party"><span class="adm-party-l">Denunciante</span>
+        <div class="adm-party"><span class="adm-party-l">${esc(t("admin.reported"))}</span>
+          <a href="#u-${u.id}" class="adm-pname">${esc(u.name)}</a><small>${esc(u.email)} · ${esc(t("admin.warnings_of_3", { n: u.warnings_count }))}</small></div>
+        <div class="adm-party"><span class="adm-party-l">${esc(t("admin.reporter"))}</span>
           <a href="#u-${r.reporter.id}" class="adm-pname">${esc(r.reporter.name)}</a><small>${esc(r.reporter.email)}</small></div>
       </div>
-      <div class="adm-reason"><span class="fl">Descripción de la denuncia</span><p>${esc(r.comment)}</p></div>
-      ${u.banned_at ? `<div class="adm-note bad">Usuario baneado el ${dt(u.banned_at)}: ${esc(u.ban_reason || "")}</div>` : ""}
+      <div class="adm-reason"><span class="fl">${esc(t("admin.report_text"))}</span><p>${esc(r.comment)}</p></div>
+      ${bannedNote(u)}
     </section>
-    ${d.job_photos?.length ? section(`Fotos del anuncio (${d.job_photos.length})`, `<div class="photo-grid">${d.job_photos.map((p, i) => `
+    ${d.job_photos?.length ? section(esc(t("admin.job_photos", { n: d.job_photos.length })), `<div class="photo-grid">${d.job_photos.map((p, i) => `
       <div class="photo-item" data-adm-photo-idx="${i}">
         <img src="${esc(p.thumb_url)}" alt="" loading="lazy">
-        <button class="photo-item-del" type="button" data-del-photo="${p.id}" aria-label="Eliminar foto">✕</button>
+        <button class="photo-item-del" type="button" data-del-photo="${p.id}" aria-label="${esc(t("photos.delete"))}">✕</button>
       </div>`).join("")}</div>`) : ""}
-    ${d.has_chat ? section("Chat entre las partes", `<div id="admChat"><button class="btn btn-ghost adm-big" type="button" data-act="chat">
-      💬 Ver chat (queda registrado)</button><p class="hint">Solo lectura. Cada consulta se apunta en el registro de acciones.</p></div>`) : ""}
-    ${section(`Advertencias de ${esc(u.name)} (${u.warnings_count}/3 activas)`, warningsHtml(d.warnings || []))}
+    ${d.has_chat ? section(esc(t("admin.chat_title")), `<div id="admChat"><button class="btn btn-ghost adm-big" type="button" data-act="chat">
+      💬 ${esc(t("admin.view_chat"))}</button><p class="hint">${esc(t("admin.chat_hint"))}</p></div>`) : ""}
+    ${section(esc(t("admin.warnings_of", { name: u.name, n: u.warnings_count })), warningsHtml(d.warnings || []))}
     ${sanctionActionsHtml(u, r)}
-    ${section("Registro de acciones", journalHtml(d.journal || []))}`;
+    ${section(esc(t("admin.journal")), journalHtml(d.journal || []))}`;
 }
 
 function renderUserDetail(d) {
@@ -525,29 +528,29 @@ function renderUserDetail(d) {
   $("#admDetailBody").innerHTML = `
     <section class="panel adm-sec adm-head">
       <div class="adm-row-top">
-        <span class="adm-badge kind-internal">${u.role === "contractor" ? "Profesional" : "Cliente"}</span>
+        <span class="adm-badge kind-internal">${esc(roleLabel(u.role))}</span>
         ${userBadges(u)}
       </div>
       <h2 class="adm-title">${esc(u.name)}</h2>
-      <div class="muted adm-sub">${esc(u.email)} · alta ${dt(u.created_at)} · ${u.email_verified ? "email verificado" : "sin verificar"}</div>
-      ${u.banned_at ? `<div class="adm-note bad">Baneado el ${dt(u.banned_at)}: ${esc(u.ban_reason || "")}</div>` : ""}
+      <div class="muted adm-sub">${esc(u.email)} · ${esc(t("admin.joined", { date: dt(u.created_at) }))} · ${esc(t(u.email_verified ? "admin.email_verified" : "admin.email_unverified"))}</div>
+      ${bannedNote(u)}
     </section>
-    ${section(`Advertencias (${u.warnings_count}/3 activas)`, warningsHtml(d.warnings || []))}
+    ${section(esc(t("admin.warnings_n", { n: u.warnings_count })), warningsHtml(d.warnings || []))}
     ${sanctionActionsHtml(u, null)}
-    ${section(`Denuncias recibidas (${d.reports.length})`, d.reports.length
-      ? `<ul class="adm-jlist">${d.reports.map((r) => `<li><a href="#r-${r.id}"><b>#${r.id} · ${esc(r.reason_label)}</b></a>
-          <span class="muted">(${esc(r.status)}) · ${day(r.created_at)}</span>
+    ${section(esc(t("admin.reports_received", { n: d.reports.length })), d.reports.length
+      ? `<ul class="adm-jlist">${d.reports.map((r) => `<li><a href="#r-${r.id}"><b>#${r.id} · ${esc(reasonLabel(r.reason))}</b></a>
+          <span class="muted">(${esc(stateOf(r.status)[0])}) · ${day(r.created_at)}</span>
           <div class="adm-j-comment">${esc(r.comment)}</div></li>`).join("")}</ul>`
-      : `<p class="muted">Sin denuncias.</p>`)}
-    ${section("Registro de acciones", journalHtml(d.journal || []))}`;
+      : `<p class="muted">${esc(t("admin.no_reports"))}</p>`)}
+    ${section(esc(t("admin.journal")), journalHtml(d.journal || []))}`;
 }
 
 function journalHtml(items) {
-  if (!items.length) return `<p class="muted">Sin acciones todavía.</p>`;
+  if (!items.length) return `<p class="muted">${esc(t("admin.no_actions"))}</p>`;
   return `<ul class="adm-jlist">${items.map((j) => `<li>
-    <div class="adm-j-top"><b>${esc(JOURNAL_ACTION[j.action] || j.action)}</b>
+    <div class="adm-j-top"><b>${esc(actionLabel(j.action))}</b>
       ${j.target_user_email ? ` · ${esc(j.target_user_email)}` : ""}
-      ${j.report_id ? ` · <a href="#r-${j.report_id}">Denuncia #${j.report_id}</a>` : ""}</div>
+      ${j.report_id ? ` · <a href="#r-${j.report_id}">${esc(t("admin.report_n", { id: j.report_id }))}</a>` : ""}</div>
     <div class="hint">${dt(j.at)} · ${esc(j.admin_email)}</div>
     ${j.comment ? `<div class="adm-j-comment">${esc(j.comment)}</div>` : ""}</li>`).join("")}</ul>`;
 }
@@ -556,11 +559,11 @@ function journalHtml(items) {
 async function onDetailClick(e) {
   const delPh = e.target.closest("[data-del-photo]");
   if (delPh) {
-    if (!confirm("¿Eliminar esta foto del anuncio?")) return;
+    if (!confirm(t("admin.delete_photo_q"))) return;
     return busy(delPh, async () => {
       try {
         await api.del(`/admin/job-photos/${+delPh.dataset.delPhoto}`);
-        toast("Foto eliminada", "success");
+        toast(t("photos.deleted"), "success");
         if (st.currentReport) await openReportDetail(st.currentReport.row.id);
       } catch (err) { toastError(err); }
     });
@@ -570,7 +573,7 @@ async function onDetailClick(e) {
     return openLightbox(st.currentReport.job_photos, +phItem.dataset.admPhotoIdx, {
       onAdminDelete: async (pid) => {
         await api.del(`/admin/job-photos/${pid}`);
-        toast("Foto eliminada", "success");
+        toast(t("photos.deleted"), "success");
         await openReportDetail(st.currentReport.row.id);
       },
     });
@@ -594,14 +597,14 @@ async function onDetailClick(e) {
   const rev = e.target.closest("[data-revoke]");
   if (rev) {
     const comment = await askText({
-      title: "Quitar advertencia", label: "Motivo (obligatorio)",
-      placeholder: "Explica por qué se retira esta advertencia", min: 5, confirmLabel: "Quitar advertencia",
+      title: t("admin.revoke"), label: t("admin.reason_required"),
+      placeholder: t("admin.revoke_ph"), min: 5, confirmLabel: t("admin.revoke"),
     });
     if (!comment) return;
     await busy(rev, async () => {
       try {
         await api.post(`/admin/warnings/${+rev.dataset.revoke}/revoke`, { comment });
-        toast("Advertencia retirada", "success");
+        toast(t("admin.action.unwarn"), "success");
         await refreshAfterAction();
       } catch (err) { toastError(err); }
     });
@@ -611,14 +614,14 @@ async function onDetailClick(e) {
   const dis = e.target.closest("[data-dismiss]");
   if (dis) {
     const comment = await askText({
-      title: "Desestimar denuncia", label: "Motivo (obligatorio)",
-      placeholder: "Explica por qué se desestima la denuncia", min: 5, confirmLabel: "Desestimar",
+      title: t("admin.dismiss"), label: t("admin.reason_required"),
+      placeholder: t("admin.dismiss_ph"), min: 5, confirmLabel: t("admin.dismiss_short"),
     });
     if (!comment) return;
     await busy(dis, async () => {
       try {
         await api.post(`/admin/reports/${+dis.dataset.dismiss}/dismiss`, { comment });
-        toast("Denuncia desestimada", "success");
+        toast(t("admin.action.dismiss_report"), "success");
         await refreshAfterAction();
       } catch (err) { toastError(err); }
     });
@@ -634,7 +637,7 @@ async function loadChat(btn) {
       if (st.currentReport?.row.id !== id) return;
       $("#admChat").innerHTML = msgs.length
         ? `<div class="adm-chat">${msgs.map(msgHtml).join("")}</div>`
-        : `<p class="muted">No hay mensajes entre las partes.</p>`;
+        : `<p class="muted">${esc(t("admin.no_messages"))}</p>`;
     } catch (err) { toastError(err); }
   });
 }
@@ -644,18 +647,18 @@ function msgHtml(m) {
   if (m.side === "system") return `<div class="msg-sys">${esc(m.body)}${time}</div>`;
   const pro = m.side === "contractor";
   const photoUrl = safeUrl(m.photo_url);
-  const photo = photoUrl ? `<a href="${esc(photoUrl)}" target="_blank" rel="noopener"><img class="msg-photo" src="${esc(photoUrl)}" loading="lazy" alt="Foto"></a>` : "";
+  const photo = photoUrl ? `<a href="${esc(photoUrl)}" target="_blank" rel="noopener"><img class="msg-photo" src="${esc(photoUrl)}" loading="lazy" alt="${esc(t("chat.photo"))}"></a>` : "";
   const text = m.body ? `<div class="msg-text">${esc(m.body)}</div>` : "";
   const content = m.price_cents != null
-    ? `<div class="quote-card"><div class="detail-cat">Presupuesto</div><div class="quote-price">${money(m.price_cents, true)}</div>${text}${time}</div>`
+    ? `<div class="quote-card"><div class="detail-cat">${esc(t("chat.quote_tag"))}</div><div class="quote-price">${money(m.price_cents, true)}</div>${text}${time}</div>`
     : `<div class="bubble">${photo}${text}${time}</div>`;
   return `<div class="msg ${pro ? "mine" : "theirs"}">
-    <div class="adm-sender">${esc(m.sender)} · ${pro ? "profesional" : "cliente"}</div>${content}</div>`;
+    <div class="adm-sender">${esc(m.sender)} · ${esc(roleLabel(pro ? "contractor" : "client"))}</div>${content}</div>`;
 }
 
 async function loadJournal() {
   const box = $("#admJournalBody");
-  box.innerHTML = SPINNER;
+  box.innerHTML = SPINNER();
   try { box.innerHTML = journalHtml(await api.get("/admin/actions", { limit: 100 })); }
   catch (e) { errorState(box, e, loadJournal); }
 }
@@ -664,8 +667,7 @@ async function loadJournal() {
 function openSanctionModal(cfg) {
   st.modal = cfg;
   const isWarn = cfg.action === "warn", isBan = cfg.action === "ban";
-  $("#sancTitle").innerHTML = isWarn ? "Enviar <span>advertencia</span>"
-    : isBan ? "Banear <span>permanentemente</span>" : "Desbanear <span>usuario</span>";
+  $("#sancTitle").innerHTML = t(isWarn ? "admin.m_warn_html" : isBan ? "admin.m_ban_html" : "admin.m_unban_html");
   $("#sancTarget").textContent = cfg.userName;
   $("#sancReasonWrap").hidden = !isWarn && !isBan;
   $("#sancReason").value = cfg.defaultReason || "other";
@@ -677,14 +679,14 @@ function openSanctionModal(cfg) {
   $("#sancConfWrap").hidden = !needAuth || cfg.needsPassword;
   updateCount();
   const btn = $("#sancSubmit");
-  btn.textContent = isWarn ? "Enviar advertencia" : isBan ? "Confirmar baneo" : "Confirmar desbaneo";
+  btn.textContent = t(isWarn ? "admin.m_warn_btn" : isBan ? "admin.m_ban_btn" : "admin.m_unban_btn");
   btn.className = `btn ${isBan ? "btn-danger" : "btn-primary"}`;
   openModal("sanctionOverlay");
 }
 
 function updateCount() {
   const n = $("#sancComment").value.trim().length;
-  $("#sancCount").textContent = n < 5 ? `Mínimo 5 caracteres (${n}/5)` : `${n}/2000`;
+  $("#sancCount").textContent = n < 5 ? t("admin.min_chars", { n }) : `${n}/2000`;
 }
 
 function bindSanctionForm() {
@@ -694,7 +696,7 @@ function bindSanctionForm() {
     const m = st.modal;
     if (!m) return;
     const comment = $("#sancComment").value.trim();
-    if (comment.length < 5) { $("#sancComment").focus(); return toast("Explica el motivo (mínimo 5 caracteres)", "error"); }
+    if (comment.length < 5) { $("#sancComment").focus(); return toast(t("errors.report_reason_short"), "error"); }
     const body = { comment };
     if (m.action === "warn" || m.action === "ban") {
       body.reason = $("#sancReason").value;
@@ -703,11 +705,11 @@ function bindSanctionForm() {
     if (m.action === "ban" || m.action === "unban") {
       if (m.needsPassword) {
         const p = $("#sancPass").value;
-        if (!p) { $("#sancPass").focus(); return toast("Escribe tu contraseña", "error"); }
+        if (!p) { $("#sancPass").focus(); return toast(t("admin.need_password"), "error"); }
         body.password = p;
       } else {
         const c = $("#sancConf").value.trim();
-        if (c !== "CONFIRMAR") { $("#sancConf").focus(); return toast("Escribe CONFIRMAR para continuar", "error"); }
+        if (c.toUpperCase() !== t("word.confirm")) { $("#sancConf").focus(); return toast(t("errors.confirm_word", { word: t("word.confirm") }), "error"); }
         body.confirm = c;
       }
     }
@@ -717,11 +719,11 @@ function bindSanctionForm() {
         $("#sancPass").value = "";
         closeModal("sanctionOverlay");
         if (m.action === "warn") {
-          toast(res.user.banned_at ? "3ª advertencia: usuario baneado automáticamente." : `Advertencia enviada (${res.user.warnings_count}/3).`, "success");
+          toast(res.user.banned_at ? t("admin.auto_banned") : t("admin.warn_sent", { n: res.user.warnings_count }), "success");
         } else if (m.action === "ban") {
-          toast("Usuario baneado permanentemente. Sesiones revocadas.", "success");
+          toast(t("admin.ban_done"), "success");
         } else {
-          toast("Usuario desbaneado.", "success");
+          toast(t("admin.unban_done"), "success");
         }
         await refreshAfterAction();
       } catch (err) { toastError(err); }

@@ -315,9 +315,9 @@ async def warn_user(user_id: int, data: WarnIn, bg: BackgroundTasks, admin: User
     await db.commit()
     if auto_banned:
         await chat.hub.close_user(u.id)
-        bg.add_task(notifications.user_banned, u.email, u.name, u.ban_reason, lang=u.lang)
+        bg.add_task(notifications.user_banned, u.email, u.name, data.reason, data.comment, lang=u.lang)
     else:
-        bg.add_task(notifications.user_warning, u.email, u.name, cnt, reason_label, data.comment, lang=u.lang)
+        bg.add_task(notifications.user_warning, u.email, u.name, cnt, data.reason, data.comment, lang=u.lang)
     await db.refresh(u)
     return await _build_user_detail(db, u, admin)
 
@@ -371,7 +371,7 @@ async def ban_user(user_id: int, data: BanIn, bg: BackgroundTasks, admin: User =
             rep.status, rep.resolved_at, rep.resolved_by = "resolved", now, admin.id
     await db.commit()
     await chat.hub.close_user(u.id)
-    bg.add_task(notifications.user_banned, u.email, u.name, u.ban_reason, lang=u.lang)
+    bg.add_task(notifications.user_banned, u.email, u.name, data.reason, data.comment, lang=u.lang)
     await db.refresh(u)
     return await _build_user_detail(db, u, admin)
 

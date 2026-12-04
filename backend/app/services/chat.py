@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core import db as dbmod
 from app.core.config import settings
+from app.core.messages import SYSTEM
 from app.models.conversation import ChatReminder, Conversation, Message, MessageKind
 from app.models.job import Job, JobStatus
 from app.models.quote import Quote, QuoteStatus
@@ -106,13 +107,23 @@ def add_message(db, c: Conversation, **kw) -> Message:
     return m
 
 
-async def post_system(db, bg: BackgroundTasks, *, job_id: int, contractor_id: int, text: str) -> None:
+def system_body(code: str, **p) -> dict:
+    """Spanish body + meta for a system message: each reader sees it in their own language (sys.<code>)."""
+    fmt = {**p, "price": notifications.eur(p["cents"])} if "cents" in p else p
+    return {"body": SYSTEM[code].format(**fmt), "meta": {"sys": code, "p": p}}
+
+
+def add_system(db, c: Conversation, code: str, **p) -> Message:
+    return add_message(db, c, sender_id=None, kind=MessageKind.system, **system_body(code, **p))
+
+
+async def post_system(db, bg: BackgroundTasks, *, job_id: int, contractor_id: int, code: str, **p) -> None:
     """Status change → system message in the (job, contractor) conversation, if one exists.
     Delivered after the caller commits (background task); a rolled back message is simply not found."""
     convs = (await db.scalars(select(Conversation).where(Conversation.job_id == job_id,
                                                          Conversation.contractor_id == contractor_id))).all()
     for c in convs:
-        m = add_message(db, c, sender_id=None, kind=MessageKind.system, body=text)
+        m = add_system(db, c, code, **p)
         await db.flush()
         bg.add_task(deliver, m.id)
 
@@ -143,9 +154,11 @@ async def deliver(message_id: int) -> None:
         if not won:
             return
         rcpt, sender = (c.client, c.contractor) if to == c.client_id else (c.contractor, c.client)
-        preview = {"photo": "📷 Foto", "quote": "💶 Nueva propuesta"}.get(m.kind.value, m.body)
+        # photo / proposal / checklist cards: a label in the recipient's language instead of the Spanish body
+        kind = "info" if m.kind == MessageKind.info_request or (m.meta or {}).get("sys") else m.kind.value
         # blocking SMTP (retries + pauses) must not freeze the event loop: gunicorn kills a stuck worker
-        await asyncio.to_thread(notifications.new_message, rcpt.email, rcpt.name, sender.name, preview[:200], c.id, rcpt.lang)
+        await asyncio.to_thread(notifications.new_message, rcpt.email, rcpt.name, sender.name, m.body[:200], c.id,
+                                rcpt.lang, kind)
 
 
 async def push_read(c: Conversation, reader_id: int, last_read: int) -> None:
@@ -230,11 +243,10 @@ async def run_reminders() -> int:
                 continue
             if not await _claim(db, f"quote:{q.id}:{q.price_cents}"):
                 continue
-            text_ = (f"⏰ Recordatorio: la propuesta de {q.contractor.name} ({notifications.eur(q.price_cents)}) "
-                     "sigue pendiente. Acéptala o recházala para que sepa a qué atenerse.")
-            to_deliver += await _system_to(db, q.job_id, q.contractor_id, text_)
+            p = {"name": q.contractor.name, "cents": q.price_cents}
+            to_deliver += await _system_to(db, q.job_id, q.contractor_id, "remind_quote", p)
             if q.job.owner.notify_reminders:
-                mails.append((q.job.owner.email, q.job.owner.name, q.job.title, text_, q.job.owner.lang))
+                mails.append((q.job.owner.email, q.job.owner.name, q.job.title, "remind_quote", p, q.job.owner.lang))
             sent += 1
         done_jobs = (await db.scalars(select(Job).where(
             Job.status == JobStatus.in_progress, Job.work_done_at.is_not(None),
@@ -244,11 +256,9 @@ async def run_reminders() -> int:
                 continue
             if not await _claim(db, f"confirm:{j.id}"):
                 continue
-            text_ = ("⏰ Recordatorio: el profesional marcó el trabajo como terminado. "
-                     "Confírmalo en ObraMap cuando esté todo listo para poder dejar una valoración.")
-            to_deliver += await _system_to(db, j.id, await _hired(db, j.id), text_)
+            to_deliver += await _system_to(db, j.id, await _hired(db, j.id), "remind_confirm", {})
             if j.owner.notify_reminders:
-                mails.append((j.owner.email, j.owner.name, j.title, text_, j.owner.lang))
+                mails.append((j.owner.email, j.owner.name, j.title, "remind_confirm", {}, j.owner.lang))
             sent += 1
         await db.commit()
     for mid in to_deliver:
@@ -263,13 +273,13 @@ async def _hired(db, job_id: int) -> int | None:
                                                              Quote.status == QuoteStatus.accepted))
 
 
-async def _system_to(db, job_id: int, contractor_id: int | None, text_: str) -> list[int]:
+async def _system_to(db, job_id: int, contractor_id: int | None, code: str, p: dict) -> list[int]:
     if contractor_id is None:
         return []
     ids = []
     for c in (await db.scalars(select(Conversation).where(Conversation.job_id == job_id,
                                                           Conversation.contractor_id == contractor_id))).all():
-        m = add_message(db, c, sender_id=None, kind=MessageKind.system, body=text_)
+        m = add_system(db, c, code, **p)
         await db.flush()
         ids.append(m.id)
     return ids
