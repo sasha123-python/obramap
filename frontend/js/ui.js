@@ -87,7 +87,7 @@ export function revealPill(strip, pill, behavior = "smooth") {
   if (to != null) strip.scrollTo({ left: Math.max(0, to), behavior });
 }
 
-/** Counters in the current language: count("count.job", 5) → "5 obras" / "5 заказов" (CLDR plural forms). */
+/** Counters in the current language: count("count.job_word", 5) → "5 obras" / "5 заказов" (CLDR plural forms). */
 export const count = (key, n) => tp(key, n);
 
 /** Job status label (status.<key>). */

@@ -4,18 +4,26 @@
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, openAuth } from "./auth.js";
 import { isLive, onChatEvent, sendTyping, setOpenConversation, setUnread } from "./inbox.js";
+import { fmtNum, getLocale, t, tRaw, timeAgo } from "./i18n.js";
 import {
-  $, STATUS_LABEL, busy, cat, closeModal, count, errorState, fmtDate, hideLoading, iconNode, initials, money, openModal, toCents,
+  $, busy, cat, closeModal, count, errorState, fmtDate, hideLoading, iconNode, initials, money, openModal, statusLabel, toCents,
   toast, toastError,
 } from "./ui.js";
-
-const QSTATUS = { pending: "Pendiente", accepted: "Aceptada", rejected: "Rechazada", withdrawn: "Retirada" };
 
 const FILTERS = {
   all: (c) => !c.archived, unread: (c) => !c.archived && c.unread > 0, offer: (c) => !c.archived && c.has_offer,
   action: (c) => !c.archived && c.needs_action, archived: (c) => c.archived,
 };
-const INFO_FIELDS = { size: "Superficie", floor: "Planta", elevator: "Ascensor", access: "Acceso", dates: "Fechas", budget_cents: "Presupuesto", note: "Nota" };
+// answer keys → chat.info.<key> (size_m2 shares "size")
+const infoLabel = (k) => t(`chat.info.${k === "size_m2" ? "size" : k}`);
+
+/** Text of a message: system / info-summary messages are rendered from their code in the reader's language. */
+function msgText(m) {
+  const s = m.sys;
+  if (!s || s.code === "info_summary") return m.text;
+  const p = s.params || {};
+  return t(`sys.${s.code}`, { ...p, price: p.cents != null ? money(p.cents, true) : "" });
+}
 
 let convs = [], cur = null, msgs = [], hasMore = false, readSent = 0, pollT = null, listPollT = null;
 let filter = "all", jobFilter = null;
@@ -39,11 +47,11 @@ function h(tag, attrs = {}, ...kids) {
 const avatar = (party, cls = "avatar") => party.avatar_url
   ? h("img", { class: `${cls} avatar-img`, src: party.avatar_url, alt: "" })
   : h("span", { class: cls }, initials(party.name));
-const hhmm = (iso) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+const hhmm = (iso) => new Date(iso).toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" });
 function dayLabel(iso) {
-  const d = new Date(iso), t = new Date();
-  const diff = Math.round((new Date(t.toDateString()) - new Date(d.toDateString())) / 864e5);
-  return diff === 0 ? "Hoy" : diff === 1 ? "Ayer" : fmtDate(iso, { day: "numeric", month: "long", year: "numeric" });
+  const d = new Date(iso), now = new Date();
+  const diff = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  return diff === 0 ? t("chat.today") : diff === 1 ? t("chat.yesterday") : fmtDate(iso, { day: "numeric", month: "long", year: "numeric" });
 }
 function listTime(iso) {
   const d = new Date(iso);
@@ -56,8 +64,8 @@ export async function initMessagesPage() {
   onAuthChange(() => location.reload());
   if (!getUser()) {
     $("#chatLayout").replaceChildren(h("div", { class: "empty", style: "margin:auto" },
-      h("div", { class: "empty-icon" }, "🔒"), h("div", { class: "empty-txt" }, "Inicia sesión para ver tus mensajes."),
-      h("button", { class: "btn btn-primary", style: "margin-top:14px", onclick: () => openAuth("login") }, "Acceder")));
+      h("div", { class: "empty-icon" }, "🔒"), h("div", { class: "empty-txt" }, t("chat.login_needed")),
+      h("button", { class: "btn btn-primary", style: "margin-top:14px", onclick: () => openAuth("login") }, t("nav.login"))));
     return hideLoading();
   }
   const qs = new URLSearchParams(location.search);
@@ -92,23 +100,17 @@ function renderJobFilter() {
   if (!jobFilter) return;
   const job = convs.find(c => c.job)?.job;
   bar.replaceChildren(h("span", { class: "grow" }, iconNode(job ? cat(job.category).icon : "obras", 18),
-    job?.title || `Obra #${jobFilter}`), h("a", { href: "messages.html" }, "Ver todas"));
+    job?.title || t("chat.job_n", { id: jobFilter })), h("a", { href: "messages.html" }, t("chat.see_all")));
 }
 
 function previewOf(c) {
   const m = c.last_message;
-  if (!m) return c.request_status === "pending" ? "Nuevo encargo" : "Sin mensajes todavía";
-  const body = m.kind === "photo" ? `📷 ${m.text || "Foto"}` : m.kind === "quote" ? `💶 Propuesta: ${money(m.quote?.price_cents, true)}`
-    : m.kind === "info_request" ? "📋 Solicitud de fotos y medidas" : m.text;
-  return (m.mine ? "Tú: " : "") + body;
-}
-
-function ago(iso) {
-  const min = Math.round((Date.now() - new Date(iso)) / 60000);
-  if (min < 1) return "hace un momento";
-  if (min < 60) return `hace ${min} min`;
-  if (min < 24 * 60) return `hace ${Math.round(min / 60)} h`;
-  return `el ${fmtDate(iso)}`;
+  if (!m) return c.request_status === "pending" ? t("chat.new_request") : t("chat.no_messages");
+  const body = m.kind === "photo" ? `📷 ${m.text || t("chat.photo")}`
+    : m.kind === "quote" ? `💶 ${t("chat.proposal", { price: money(m.quote?.price_cents, true) })}`
+      : m.kind === "info_request" ? `📋 ${t("chat.info_request_preview")}`
+        : m.sys?.code === "info_summary" ? `📋 ${t("sys.info_summary")}` : msgText(m);
+  return m.mine ? t("chat.you", { text: body }) : body;
 }
 
 function renderList() {
@@ -123,11 +125,10 @@ function renderList() {
   if (!items.length) {
     const none = !convs.length;
     $("#convList").replaceChildren(h("div", { class: "empty" }, h("div", { class: "empty-icon" }, iconNode("mensajes", 64)),
-      h("div", { class: "empty-txt" }, !none ? "Sin resultados." :
-        jobFilter ? "Aún no hay conversaciones sobre esta obra. Los profesionales que te escriban aparecerán aquí." :
-          getUser().role === "client" ? "Aún no tienes conversaciones. Escribe a un profesional desde el mapa." :
-            "Aún no tienes conversaciones. Escribe a un cliente desde una obra del mapa."),
-      none && h("a", { class: "btn btn-primary btn-sm", style: "margin-top:12px", href: "./" }, "Ir al mapa")));
+      h("div", { class: "empty-txt" }, !none ? t("chat.no_results") :
+        jobFilter ? t("chat.empty_job") :
+          getUser().role === "client" ? t("chat.empty_client") : t("chat.empty_pro")),
+      none && h("a", { class: "btn btn-primary btn-sm", style: "margin-top:12px", href: "./" }, t("common.go_map"))));
     return;
   }
   $("#convList").replaceChildren(...items.map(c => h("button", {
@@ -137,8 +138,8 @@ function renderList() {
     h("span", { class: "conv-top" }, h("b", { class: "conv-name" }, c.other.name),
       h("small", { class: "conv-time" }, listTime(c.last_message?.created_at || c.last_message_at))),
     c.job && h("span", { class: "conv-job" }, iconNode(cat(c.job.category).icon, 16), c.job.title),
-    typing.has(c.id) && !c.blocked ? h("span", { class: "conv-prev typing" }, "escribiendo…")
-      : h("span", { class: "conv-prev" }, c.blocked ? "🚫 Bloqueada" : previewOf(c))),
+    typing.has(c.id) && !c.blocked ? h("span", { class: "conv-prev typing" }, t("chat.typing"))
+      : h("span", { class: "conv-prev" }, c.blocked ? `🚫 ${t("chat.blocked_tag")}` : previewOf(c))),
   c.unread ? h("span", { class: "count-badge" }, c.unread > 99 ? "99+" : c.unread) : null)));
 }
 
@@ -197,9 +198,9 @@ function renderHead() {
     ? h("a", { href: `contractor.html?id=${c.other.id}` }, c.other.name) : c.other.name);
   const sub = $("#chatSub");
   sub.replaceChildren(...[
-    c.job ? h("span", { class: `tag tag-st-${c.job.status}` }, STATUS_LABEL[c.job.status] || c.job.status) : h("span", { class: "tag tag-meta" }, "Consulta"),
+    c.job ? h("span", { class: `tag tag-st-${c.job.status}` }, statusLabel(c.job.status)) : h("span", { class: "tag tag-meta" }, t("chat.inquiry")),
     " ", c.job && iconNode(cat(c.job.category).icon, 16, "ic-inline"),
-    c.job ? c.job.title : (c.other.role === "contractor" ? "Profesional" : "Cliente"),
+    c.job ? c.job.title : t(c.other.role === "contractor" ? "chat.role_pro" : "chat.role_client"),
   ].filter(Boolean));
   $("#chatMenu").querySelector("[data-menu=block]").hidden = c.blocked;
   $("#chatMenu").querySelector("[data-menu=unblock]").hidden = !c.blocked_by_me;
@@ -213,17 +214,16 @@ function renderHead() {
   $("#chatTools").querySelector("[data-tool=info]").hidden = !pro;
   renderStatus();
   $("#blockedNote").hidden = !blocked;
-  $("#blockedNote").textContent = c.blocked_by_me ? "Has bloqueado esta conversación. Desbloquéala desde el menú ⋯ para escribir."
-    : "Esta conversación está bloqueada.";
+  $("#blockedNote").textContent = t(c.blocked_by_me ? "chat.blocked_by_me" : "chat.blocked");
 }
 
 // "escribiendo…" / "en línea" / "visto hace …" under the name
 function renderStatus() {
   if (!cur) return;
-  const el = $("#chatStatus"), t = typing.has(cur.id) && !cur.blocked;
-  el.className = `chat-status${t ? " typing" : cur.other_online ? " online" : ""}`;
-  el.textContent = t ? "escribiendo…" : cur.other_online ? "en línea"
-    : cur.other_last_seen ? `visto ${ago(cur.other_last_seen)}` : "";
+  const el = $("#chatStatus"), isTyping = typing.has(cur.id) && !cur.blocked;
+  el.className = `chat-status${isTyping ? " typing" : cur.other_online ? " online" : ""}`;
+  el.textContent = isTyping ? t("chat.typing") : cur.other_online ? t("chat.online")
+    : cur.other_last_seen ? t("chat.seen", { when: timeAgo(cur.other_last_seen) }) : "";
 }
 
 function setTyping(cid, on) {
@@ -235,7 +235,7 @@ function setTyping(cid, on) {
 }
 
 // ── deal bar (pinned above the composer): where the deal stands + the single next action ──
-const DEAL_STEPS = ["Aceptado", "Terminada", "Confirmada"];
+const DEAL_STEPS = ["accepted", "done", "confirmed"]; // chat.step.<key>
 
 /** What the deal bar shows for the current conversation (null = nothing to show). */
 function dealState(c) {
@@ -245,39 +245,39 @@ function dealState(c) {
   if (c.blocked) return null;
   if (c.hired && j?.status === "completed") {
     return {
-      ...s, step: 3, title: "🎉 Trabajo completado",
-      text: pro ? "El cliente ha confirmado el trabajo." : "Ya puedes dejar una valoración al profesional.",
-      primary: !pro ? act("⭐ Dejar valoración", "review") : null,
+      ...s, step: 3, title: `🎉 ${t("chat.deal.completed")}`,
+      text: t(pro ? "chat.deal.completed_pro" : "chat.deal.completed_client"),
+      primary: !pro ? act(`⭐ ${t("chat.deal.review")}`, "review") : null,
     };
   }
   if (c.hired && j?.status === "in_progress") {
     if (pro) {
       return c.work_done
-        ? { ...s, step: 2, title: "✅ Marcado como terminado", text: "Esperando a que el cliente confirme el trabajo." }
-        : { ...s, step: 1, title: "Presupuesto aceptado", text: "Acordad el pago directamente entre vosotros. Cuando acabes, marca el trabajo como terminado.",
-            primary: act("🔨 Trabajo terminado", "done") };
+        ? { ...s, step: 2, title: `✅ ${t("chat.deal.marked_done")}`, text: t("chat.deal.wait_confirm") }
+        : { ...s, step: 1, title: t("chat.deal.accepted"), text: t("chat.deal.accepted_pro"),
+            primary: act(`🔨 ${t("chat.deal.work_done")}`, "done") };
     }
     return c.work_done
-      ? { ...s, step: 2, title: "🔨 El profesional ha terminado", text: "Revisa el trabajo y confírmalo para completar la obra y dejar una valoración.",
-          primary: act("✅ Confirmar", "confirm") }
-      : { ...s, step: 1, title: "Presupuesto aceptado", text: "Acordad el pago directamente entre vosotros. Cuando termine, confirma para dejar una valoración.",
-          primary: act("✅ Confirmar", "confirm"),
-          secondary: [act("Cancelar obra", "cancel", "btn-ghost")] };
+      ? { ...s, step: 2, title: `🔨 ${t("chat.deal.pro_finished")}`, text: t("chat.deal.pro_finished_text"),
+          primary: act(`✅ ${t("chat.deal.confirm")}`, "confirm") }
+      : { ...s, step: 1, title: t("chat.deal.accepted"), text: t("chat.deal.accepted_client"),
+          primary: act(`✅ ${t("chat.deal.confirm")}`, "confirm"),
+          secondary: [act(t("chat.deal.cancel_job"), "cancel", "btn-ghost")] };
   }
   if (pro) {
     const pending = c.request_status === "pending" && !c.initiated_by_me;
     if (pending) {
-      s.title = "El cliente te pide este encargo";
-      s.primary = act("🤝 Aceptar encargo", "req-yes");
-      s.secondary.push(act("Rechazar", "req-no", "btn-ghost"));
-      if (c.can_quote) s.secondary.push(act("💶 Enviar presupuesto", "offer", "btn-ghost"));
+      s.title = t("chat.deal.request_title");
+      s.primary = act(`🤝 ${t("chat.deal.accept_request")}`, "req-yes");
+      s.secondary.push(act(t("chat.reject"), "req-no", "btn-ghost"));
+      if (c.can_quote) s.secondary.push(act(`💶 ${t("chat.deal.send_quote")}`, "offer", "btn-ghost"));
       return s;
     }
-    if (c.can_quote) return { ...s, title: "💶 ¿Tienes presupuesto?", text: "Envía una propuesta orientativa con precio y plazo.", primary: act("💶 Enviar presupuesto", "offer") };
-    if (!j && c.request_status !== "declined") return { ...s, text: "Para enviar un presupuesto, pide al cliente que publique la obra y te escriba desde ella." };
+    if (c.can_quote) return { ...s, title: `💶 ${t("chat.deal.have_quote")}`, text: t("chat.deal.have_quote_text"), primary: act(`💶 ${t("chat.deal.send_quote")}`, "offer") };
+    if (!j && c.request_status !== "declined") return { ...s, text: t("chat.deal.need_job") };
     return null;
   }
-  if (c.request_status === "pending") return { ...s, title: "⏳ Esperando respuesta del profesional" };
+  if (c.request_status === "pending") return { ...s, title: `⏳ ${t("chat.deal.waiting_pro")}` };
   return null;
 }
 
@@ -289,8 +289,8 @@ function renderDeal() {
   bar.classList.toggle("has-action", !!d.primary);
   bar.replaceChildren(...[ // replaceChildren would print `false` for a missing actions row
     h("div", { class: "deal-status" },
-      d.step > 0 && h("ol", { class: "deal-steps", "aria-label": `Paso ${d.step} de ${DEAL_STEPS.length}` },
-        DEAL_STEPS.map((t, i) => h("li", { class: i < d.step ? "done" : i === d.step ? "next" : "" }, t))),
+      d.step > 0 && h("ol", { class: "deal-steps", "aria-label": t("chat.step_of", { n: d.step, total: DEAL_STEPS.length }) },
+        DEAL_STEPS.map((k, i) => h("li", { class: i < d.step ? "done" : i === d.step ? "next" : "" }, t(`chat.step.${k}`)))),
       d.title && h("div", { class: "deal-title" }, d.title),
       d.text && h("div", { class: "deal-info" }, d.text)),
     (d.primary || d.secondary.length > 0) && h("div", { class: "deal-actions" },
@@ -299,7 +299,10 @@ function renderDeal() {
 }
 
 // People write «hecho» / «confirmo» in the chat instead of pressing the button: point them to it.
-const DONE_WORDS = /(^|[^\p{L}])(hecho|hecha|terminad[oa]s?|acabad[oa]s?|list[oa]|confirm[oa]|confirmad[oa])(?![\p{L}])/iu;
+// es / ca / en / ru
+const DONE_WORDS = new RegExp("(^|[^\\p{L}])(hecho|hecha|terminad[oa]s?|acabad[oa]s?|list[oa]|confirm[oa]|confirmad[oa]"
+  + "|fet|feta|acabat|acabada|enllestit|confirmat|done|finished|completed|confirmed"
+  + "|готово|сделано|сделал[аи]?|закончил[аи]?|выполнено|подтверждаю)(?![\\p{L}])", "iu");
 let hintFor = ""; // text that triggered the hint after sending; cleared when the user types something else
 
 function updateDealHint() {
@@ -311,10 +314,8 @@ function updateDealHint() {
   $("#dealBar").classList.toggle("pulse", show);
   if (!show) return;
   el.replaceChildren(
-    h("span", { class: "grow" }, a === "done"
-      ? "💡 Pulsa «Trabajo terminado» para avisar al cliente y que pueda confirmar."
-      : "💡 Si el trabajo está terminado, pulsa «Confirmar» para completar la obra y valorar."),
-    h("button", { class: "btn btn-primary btn-sm", type: "button", "data-deal": a }, a === "done" ? "Marcar ahora" : "Confirmar ahora"));
+    h("span", { class: "grow" }, `💡 ${t(a === "done" ? "chat.hint_done" : "chat.hint_confirm")}`),
+    h("button", { class: "btn btn-primary btn-sm", type: "button", "data-deal": a }, t(a === "done" ? "chat.mark_now" : "chat.confirm_now")));
 }
 
 async function dealAction(act) {
@@ -329,19 +330,19 @@ async function dealAction(act) {
     if (act === "offer") openOffer();
     if (act === "review") return void location.assign(`dashboard.html#job-${c.job.id}`);
     if (act === "done") {
-      if (!confirm("¿Has terminado el trabajo? Avisaremos al cliente para que lo confirme.")) return updateDealHint();
+      if (!confirm(t("chat.done_q"))) return updateDealHint();
       await api.post(`/jobs/${c.job.id}/done`);
-      toast("Trabajo marcado como terminado", "success");
+      toast(t("chat.done_ok"), "success");
     }
     if (act === "confirm") {
-      if (!confirm("¿Confirmar que el trabajo está terminado? Podrás dejar una valoración al profesional.")) return updateDealHint();
+      if (!confirm(t("chat.confirm_q"))) return updateDealHint();
       await api.post(`/jobs/${c.job.id}/confirm`);
-      toast("Trabajo confirmado. ¡Ya puedes dejar una valoración!", "success");
+      toast(t("chat.confirm_ok"), "success");
     }
     if (act === "cancel") {
-      if (!confirm("¿Cancelar esta obra en curso?")) return;
+      if (!confirm(t("chat.cancel_q"))) return;
       await api.post(`/jobs/${c.job.id}/cancel`);
-      toast("Obra cancelada");
+      toast(t("chat.cancel_ok"));
     }
     await reloadCurrent();
   } catch (e) { toastError(e); }
@@ -359,9 +360,9 @@ function renderMsgs({ toBottom = false } = {}) {
   const box = $("#chatMsgs");
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
   const nodes = [];
-  if (hasMore) nodes.push(h("button", { class: "btn btn-ghost btn-sm load-more", type: "button", "data-more": "1" }, "Ver mensajes anteriores"));
+  if (hasMore) nodes.push(h("button", { class: "btn btn-ghost btn-sm load-more", type: "button", "data-more": "1" }, t("chat.load_older")));
   if (!msgs.length) nodes.push(h("div", { class: "empty" }, h("div", { class: "empty-txt" },
-    cur.my_role === "client" ? "Cuéntale al profesional qué necesitas." : "Preséntate y pregunta los detalles de la obra.")));
+    t(cur.my_role === "client" ? "chat.start_client" : "chat.start_pro"))));
   let day = "";
   for (const m of msgs) {
     const d = dayLabel(m.created_at);
@@ -385,18 +386,20 @@ function stickBottom() {
 function ticks(m) {
   if (!m.mine) return null;
   const read = m.read || m.id <= (cur?.other_last_read ?? 0);
-  return h("span", { class: `ticks${read ? " read" : ""}`, title: read ? "Leído" : "Enviado" }, read ? "✓✓" : "✓");
+  return h("span", { class: `ticks${read ? " read" : ""}`, title: t(read ? "chat.read" : "chat.sent") }, read ? "✓✓" : "✓");
 }
 
 function msgNode(m) {
-  if (m.kind === "system") return h("div", { class: "msg-sys", "data-mid": m.id }, m.text);
+  if (m.kind === "system") return h("div", { class: "msg-sys", "data-mid": m.id }, msgText(m));
   if (m.kind === "quote") return quoteNode(m);
   if (m.kind === "info_request") return infoNode(m);
+  const summary = m.sys?.code === "info_summary" ? m.sys.params : null; // client's answers, shown as a list
   const bubble = h("div", { class: "bubble" },
-    m.is_auto && h("div", { class: "msg-auto" }, "🤖 Respuesta automática"),
+    m.is_auto && h("div", { class: "msg-auto" }, `🤖 ${t("chat.auto_tag")}`),
     m.photo_url && h("a", { href: m.photo_url, target: "_blank", rel: "noopener" },
-      h("img", { class: "msg-photo", src: m.photo_url, alt: "Foto enviada", onload: stickBottom })),
-    m.text && h("div", { class: "msg-text" }, m.text),
+      h("img", { class: "msg-photo", src: m.photo_url, alt: t("chat.photo_sent"), onload: stickBottom })),
+    summary ? [h("div", { class: "msg-text" }, h("b", {}, `📋 ${t("sys.info_summary")}`)), answersNode(summary)]
+      : m.text && h("div", { class: "msg-text" }, m.text),
     h("div", { class: "msg-meta" }, hhmm(m.created_at), " ", ticks(m)));
   return h("div", { class: `msg ${m.mine ? "mine" : "theirs"}`, "data-mid": m.id }, bubble);
 }
@@ -406,14 +409,14 @@ function quoteNode(m) {
   const canAnswer = q && c.my_role === "client" && q.status === "pending" && c.job?.status === "open" && !c.blocked;
   return h("div", { class: `msg ${m.mine ? "mine" : "theirs"}`, "data-mid": m.id },
     h("div", { class: "quote-card" },
-      h("div", { class: "quote-head" }, h("span", { class: "detail-cat" }, "💶 Presupuesto"),
-        q && h("span", { class: `tag ${q.status === "accepted" ? "tag-st-open" : q.status === "pending" ? "tag-st-in_progress" : "tag-st-expired"}` }, QSTATUS[q.status])),
+      h("div", { class: "quote-head" }, h("span", { class: "detail-cat" }, `💶 ${t("chat.quote_tag")}`),
+        q && h("span", { class: `tag ${q.status === "accepted" ? "tag-st-open" : q.status === "pending" ? "tag-st-in_progress" : "tag-st-expired"}` }, t(`quote.status.${q.status}`))),
       h("div", { class: "quote-price" }, q ? money(q.price_cents, true) : "—"),
-      q?.days && h("div", { class: "muted" }, `Plazo: ${count(q.days, "día", "días")}`),
+      q?.days && h("div", { class: "muted" }, t("quote.term", { days: count("count.day", q.days) })),
       h("div", { class: "msg-text", style: "margin-top:8px" }, q?.message ?? m.text),
       canAnswer && h("div", { class: "row", style: "margin-top:12px;gap:6px" },
-        h("button", { class: "btn btn-primary btn-sm", type: "button", "data-quote-accept": q.id }, "Aceptar"),
-        h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-quote-reject": q.id }, "Rechazar")),
+        h("button", { class: "btn btn-primary btn-sm", type: "button", "data-quote-accept": q.id }, t("common.accept")),
+        h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-quote-reject": q.id }, t("chat.reject"))),
       h("div", { class: "msg-meta" }, hhmm(m.created_at), " ", ticks(m))));
 }
 
@@ -424,22 +427,23 @@ function infoNode(m) {
   const canAnswer = info && !info.answered && c.my_role === "client" && !c.blocked;
   return h("div", { class: `msg ${m.mine ? "mine" : "theirs"}`, "data-mid": m.id },
     h("div", { class: "quote-card info-card" },
-      h("div", { class: "quote-head" }, h("span", { class: "detail-cat" }, "📋 Detalles para el presupuesto"),
-        info && h("span", { class: `tag ${info.answered ? "tag-st-open" : "tag-st-in_progress"}` }, info.answered ? "Respondido" : "Pendiente")),
-      info ? h("ul", { class: "info-list" }, info.items.map(i => h("li", { class: info.answered ? "done" : "" }, i.label)))
+      h("div", { class: "quote-head" }, h("span", { class: "detail-cat" }, `📋 ${t("chat.info_title")}`),
+        info && h("span", { class: `tag ${info.answered ? "tag-st-open" : "tag-st-in_progress"}` }, t(info.answered ? "chat.answered" : "chat.pending"))),
+      info ? h("ul", { class: "info-list" }, info.items.map(i => h("li", { class: info.answered ? "done" : "" }, t(`chat.item.${i.key}`))))
         : h("div", { class: "msg-text" }, m.text),
       info?.note && h("div", { class: "msg-text muted", style: "margin-top:6px" }, info.note),
       info?.answered && info.answers && answersNode(info.answers),
       canAnswer && infoForm(m.id, keys),
       info && !info.answered && !canAnswer && h("div", { class: "muted", style: "margin-top:8px;font-size:12px" },
-        c.my_role === "contractor" ? "Esperando la respuesta del cliente." : ""),
+        c.my_role === "contractor" ? t("chat.waiting_client") : ""),
       h("div", { class: "msg-meta" }, hhmm(m.created_at), " ", ticks(m))));
 }
 
 function answersNode(a) {
-  const val = (k, v) => k === "size_m2" ? `${v} m²` : k === "elevator" ? (v ? "Sí" : "No") : k === "budget_cents" ? money(v) : String(v);
+  const val = (k, v) => k === "size_m2" ? `${fmtNum(v)} m²` : k === "elevator" ? t(v ? "common.yes" : "common.no")
+    : k === "budget_cents" ? money(v) : String(v);
   const rows = Object.entries(a).filter(([, v]) => v != null && v !== "")
-    .map(([k, v]) => h("div", { class: "info-ans" }, h("span", { class: "muted" }, INFO_FIELDS[k === "size_m2" ? "size" : k] || k), h("b", {}, val(k, v))));
+    .map(([k, v]) => h("div", { class: "info-ans" }, h("span", { class: "muted" }, infoLabel(k)), h("b", {}, val(k, v))));
   return rows.length ? h("div", { class: "info-answers" }, rows) : null;
 }
 
@@ -448,20 +452,20 @@ function infoForm(mid, keys) {
   const field = (name, label, attrs) => h("div", { class: "fg" }, h("label", { class: "fl" }, label),
     h(attrs.tag || "input", { class: "fi", name, value: d[name] ?? "", ...attrs, tag: null }));
   const elevator = h("select", { class: "fi", name: "elevator" },
-    h("option", { value: "" }, "—"), h("option", { value: "yes" }, "Sí"), h("option", { value: "no" }, "No"));
+    h("option", { value: "" }, "—"), h("option", { value: "yes" }, t("common.yes")), h("option", { value: "no" }, t("common.no")));
   elevator.value = d.elevator ?? "";
   return h("form", { class: "info-form", "data-info-form": mid, novalidate: true },
     h("div", { class: "form-row" },
-      field("size_m2", "Superficie (m²)", { type: "number", min: "1", max: "100000", step: "0.5", inputMode: "decimal" }),
-      field("floor", "Planta", { type: "number", min: "-5", max: "100", step: "1", inputMode: "numeric" }),
-      h("div", { class: "fg" }, h("label", { class: "fl" }, "Ascensor"), elevator)),
-    keys.has("access") && field("access", "Acceso / aparcamiento", { maxLength: 300 }),
-    keys.has("dates") && field("dates", "Fechas disponibles", { maxLength: 300, placeholder: "Ej.: a partir del 15, por las mañanas" }),
-    keys.has("budget") && field("budget", "Presupuesto orientativo (€)", { type: "number", min: "0", step: "1" }),
-    field("note", "Comentario (opcional)", { tag: "textarea", rows: 2, maxLength: 1000 }),
+      field("size_m2", t("chat.f.size"), { type: "number", min: "1", max: "100000", step: "0.5", inputMode: "decimal" }),
+      field("floor", t("chat.info.floor"), { type: "number", min: "-5", max: "100", step: "1", inputMode: "numeric" }),
+      h("div", { class: "fg" }, h("label", { class: "fl" }, t("chat.info.elevator")), elevator)),
+    keys.has("access") && field("access", t("chat.f.access"), { maxLength: 300 }),
+    keys.has("dates") && field("dates", t("chat.f.dates"), { maxLength: 300, placeholder: t("chat.f.dates_ph") }),
+    keys.has("budget") && field("budget", t("chat.f.budget"), { type: "number", min: "0", step: "1" }),
+    field("note", t("chat.f.note"), { tag: "textarea", rows: 2, maxLength: 1000 }),
     h("div", { class: "row", style: "gap:6px" },
-      h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-info-photo": "1" }, "📷 Añadir fotos"),
-      h("button", { class: "btn btn-primary btn-sm", type: "submit" }, "Enviar")));
+      h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-info-photo": "1" }, `📷 ${t("chat.add_photos")}`),
+      h("button", { class: "btn btn-primary btn-sm", type: "submit" }, t("common.send"))));
 }
 
 async function answerInfo(form) {
@@ -474,11 +478,11 @@ async function answerInfo(form) {
   if (v("dates")) body.dates = v("dates");
   if (v("budget")) body.budget_cents = toCents(v("budget"));
   if (v("note")) body.note = v("note");
-  if (!Object.keys(body).length) return toast("Rellena al menos un dato", "error");
+  if (!Object.keys(body).length) return toast(t("chat.fill_one"), "error");
   const m = await api.post(`/conversations/${cur.id}/info-request/${mid}/answer`, body);
   delete infoDraft[mid];
   replaceMessage(m);
-  toast("Datos enviados", "success");
+  toast(t("chat.data_sent"), "success");
 }
 
 function replaceMessage(m) {
@@ -490,14 +494,14 @@ function replaceMessage(m) {
 
 async function acceptQuoteCard(qid) {
   const m = msgs.find(x => x.quote?.id === qid);
-  if (!confirm(`¿Aceptar el presupuesto por ${money(m.quote.price_cents, true)}? Los detalles y el pago se acuerdan directamente entre vosotros.`)) return;
+  if (!confirm(t("chat.accept_q", { price: money(m.quote.price_cents, true) }))) return;
   await api.post(`/quotes/${qid}/accept`);
-  toast("Presupuesto aceptado", "success");
+  toast(t("quote.accepted"), "success");
   await reloadCurrent();
 }
 
 async function rejectQuote(qid) {
-  if (!confirm("¿Rechazar esta propuesta? El profesional podrá enviarte otra.")) return;
+  if (!confirm(t("chat.reject_q"))) return;
   await api.post(`/quotes/${qid}/reject`);
   await reloadCurrent();
 }
@@ -542,8 +546,8 @@ async function send() {
 }
 
 async function sendPhoto(file) {
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast("Solo JPG, PNG o WEBP", "error");
-  if (file.size > 5 * 1024 * 1024) return toast("La foto supera 5 MB", "error");
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast(t("errors.photo_type"), "error");
+  if (file.size > 5 * 1024 * 1024) return toast(t("errors.photo_too_big"), "error");
   const fd = new FormData();
   fd.append("file", file);
   fd.append("text", $("#msgInput").value.trim());
@@ -642,29 +646,30 @@ async function openTool(tool) {
 function renderPop() {
   const pop = $("#toolPop");
   if (popTool === "replies") {
-    const own = replies.items, list = own.length ? own : replies.suggestions.map(text => ({ text }));
+    // built-in suggestions in the reader's language (the API's Spanish list is the fallback)
+    const sug = tRaw(`chat.suggest.${getUser().role}`);
+    const own = replies.items, list = own.length ? own : (Array.isArray(sug) ? sug : replies.suggestions).map(text => ({ text }));
     pop.replaceChildren(
-      h("div", { class: "pop-head" }, own.length ? "Tus respuestas rápidas" : "Sugerencias"),
+      h("div", { class: "pop-head" }, t(own.length ? "chat.my_replies" : "chat.suggestions")),
       ...list.map(r => h("div", { class: "pop-row" },
         h("button", { class: "pop-item", type: "button", "data-insert": r.text }, r.text),
-        r.id && h("button", { class: "pop-del", type: "button", "data-del-reply": r.id, "aria-label": "Eliminar", title: "Eliminar" }, "✕"))),
+        r.id && h("button", { class: "pop-del", type: "button", "data-del-reply": r.id, "aria-label": t("common.delete"), title: t("common.delete") }, "✕"))),
       h("div", { class: "pop-foot" },
-        h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-save-reply": "1" }, "💾 Guardar el texto escrito como respuesta rápida")));
+        h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-save-reply": "1" }, `💾 ${t("chat.save_reply")}`)));
   }
   if (popTool === "templates") {
     const can = cur?.can_quote;
     pop.replaceChildren(...[ // replaceChildren would print `false` for the skipped notes
-      h("div", { class: "pop-head" }, "Plantillas de propuesta"),
-      !can && h("div", { class: "muted pop-note" }, cur?.job ? "Ahora no puedes enviar una propuesta en esta conversación."
-        : "Las propuestas solo se envían en conversaciones sobre una obra."),
-      !templates.length && h("div", { class: "muted pop-note" }, "Aún no tienes plantillas. Crea una desde el formulario de propuesta."),
-      h("div", { class: "tpl-grid" }, templates.map(t => h("div", { class: "pop-row" },
-        h("button", { class: "tpl-card", type: "button", "data-send-tpl": t.id, disabled: !can, title: t.message },
-          h("b", {}, t.title), h("span", { class: "tpl-price" }, money(t.price_cents, true)),
-          t.days && h("small", { class: "muted" }, count(t.days, "día", "días"))),
-        h("button", { class: "pop-del", type: "button", "data-del-tpl": t.id, "aria-label": "Eliminar plantilla", title: "Eliminar" }, "✕")))),
+      h("div", { class: "pop-head" }, t("chat.templates")),
+      !can && h("div", { class: "muted pop-note" }, t(cur?.job ? "chat.cant_quote_now" : "chat.quote_only_job")),
+      !templates.length && h("div", { class: "muted pop-note" }, t("chat.no_templates")),
+      h("div", { class: "tpl-grid" }, templates.map(tpl => h("div", { class: "pop-row" },
+        h("button", { class: "tpl-card", type: "button", "data-send-tpl": tpl.id, disabled: !can, title: tpl.message },
+          h("b", {}, tpl.title), h("span", { class: "tpl-price" }, money(tpl.price_cents, true)),
+          tpl.days && h("small", { class: "muted" }, count("count.day", tpl.days))),
+        h("button", { class: "pop-del", type: "button", "data-del-tpl": tpl.id, "aria-label": t("chat.delete_tpl"), title: t("common.delete") }, "✕")))),
       h("div", { class: "pop-foot" },
-        h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-new-tpl": "1" }, "＋ Nueva plantilla"))].filter(Boolean));
+        h("button", { class: "btn btn-ghost btn-sm", type: "button", "data-new-tpl": "1" }, `＋ ${t("chat.new_tpl")}`))].filter(Boolean));
   }
 }
 
@@ -681,26 +686,26 @@ async function popAction(b) {
   if (d.insert != null) return insertText(d.insert);
   if (d.saveReply) {
     const text = $("#msgInput").value.trim();
-    if (!text) return toast("Escribe primero el texto en el mensaje", "error");
+    if (!text) return toast(t("chat.write_first"), "error");
     replies.items.push(await api.post("/chat/replies", { text }));
-    toast("Respuesta rápida guardada", "success");
+    toast(t("chat.reply_saved"), "success");
   }
   if (d.delReply) {
     await api.del(`/chat/replies/${d.delReply}`);
     replies.items = replies.items.filter(r => r.id !== +d.delReply);
   }
   if (d.sendTpl) {
-    const t = templates.find(x => x.id === +d.sendTpl);
-    const m = await api.post(`/conversations/${cur.id}/quote`, { price_cents: t.price_cents, days: t.days, message: t.message });
+    const tpl = templates.find(x => x.id === +d.sendTpl);
+    const m = await api.post(`/conversations/${cur.id}/quote`, { price_cents: tpl.price_cents, days: tpl.days, message: tpl.message });
     closePop();
     if (addMessage(m)) renderMsgs({ toBottom: true });
-    toast("Propuesta enviada", "success");
+    toast(t("chat.proposal_sent"), "success");
     return reloadCurrent();
   }
   if (d.delTpl) {
-    if (!confirm("¿Eliminar esta plantilla?")) return;
+    if (!confirm(t("chat.delete_tpl_q"))) return;
     await api.del(`/chat/offer-templates/${d.delTpl}`);
-    templates = templates.filter(t => t.id !== +d.delTpl);
+    templates = templates.filter(x => x.id !== +d.delTpl);
   }
   if (d.newTpl) { closePop(); return openOffer(); }
   renderPop();
@@ -709,12 +714,12 @@ async function popAction(b) {
 async function saveTemplate() {
   const price_cents = toCents($("#oPrice").value), message = $("#oMsg").value.trim();
   const title = $("#oTitle").value.trim() || message.slice(0, 40);
-  if (!price_cents || price_cents < 1) return toast("Introduce un precio válido", "error");
-  if (message.length < 10) return toast("Describe qué incluye (mín. 10 caracteres)", "error");
-  const t = await api.post("/chat/offer-templates", { title, price_cents, days: $("#oDays").value ? +$("#oDays").value : null, message });
-  templates = [...(templates ?? await api.get("/chat/offer-templates")).filter(x => x.id !== t.id), t]
+  if (!price_cents || price_cents < 1) return toast(t("chat.bad_price"), "error");
+  if (message.length < 10) return toast(t("chat.describe_min"), "error");
+  const tpl = await api.post("/chat/offer-templates", { title, price_cents, days: $("#oDays").value ? +$("#oDays").value : null, message });
+  templates = [...(templates ?? await api.get("/chat/offer-templates")).filter(x => x.id !== tpl.id), tpl]
     .sort((a, b) => a.title.localeCompare(b.title));
-  toast("Plantilla guardada", "success");
+  toast(t("chat.tpl_saved"), "success");
 }
 
 let autoReply; // undefined until loaded
@@ -750,7 +755,7 @@ function wire() {
   $("#infoForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const items = [...e.target.querySelectorAll("input[name=infoItem]:checked")].map(i => i.value);
-    if (!items.length) return toast("Marca al menos un dato", "error");
+    if (!items.length) return toast(t("chat.mark_one"), "error");
     busy(e.submitter, async () => {
       try {
         const m = await api.post(`/conversations/${cur.id}/info-request`, { items, note: $("#infoNote").value.trim() || null });
@@ -765,12 +770,12 @@ function wire() {
   $("#autoForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const on = $("#autoOn").checked, text = $("#autoText").value.trim();
-    if (on && !text) return toast("Escribe el mensaje automático", "error");
+    if (on && !text) return toast(t("chat.auto_empty"), "error");
     busy(e.submitter, async () => {
       try {
         autoReply = (await api.put("/chat/auto-reply", { text: on ? text : null })).text;
         closeModal("autoOverlay");
-        toast(autoReply ? "Respuesta automática activada" : "Respuesta automática desactivada", "success");
+        toast(t(autoReply ? "chat.auto_on" : "chat.auto_off"), "success");
       } catch (err) { toastError(err); }
     });
   });
@@ -840,16 +845,16 @@ function wire() {
     if (b.dataset.menu === "report") return openModal("reportOverlay");
     if (b.dataset.menu === "archive" || b.dataset.menu === "unarchive") return archive(b.dataset.menu === "archive");
     const block = b.dataset.menu === "block";
-    if (block && !confirm(`¿Bloquear a ${cur.other.name}? No podréis escribiros hasta que desbloquees.`)) return;
+    if (block && !confirm(t("chat.block_q", { name: cur.other.name }))) return;
     api.post(`/conversations/${cur.id}/${block ? "block" : "unblock"}`)
-      .then(d => { cur = d; renderHead(); renderDeal(); renderMsgs({}); loadList(); toast(block ? "Usuario bloqueado" : "Usuario desbloqueado"); })
+      .then(d => { cur = d; renderHead(); renderDeal(); renderMsgs({}); loadList(); toast(t(block ? "chat.blocked_ok" : "chat.unblocked_ok")); })
       .catch(toastError);
   });
 
   $("#reportForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const comment = $("#repReason").value.trim();
-    if (comment.length < 5) { $("#repReason").focus(); return toast("Explica el motivo (mínimo 5 caracteres)", "error"); }
+    if (comment.length < 5) { $("#repReason").focus(); return toast(t("errors.report_reason_short"), "error"); }
     busy(e.submitter, async () => {
       try {
         await api.post("/reports", {
@@ -858,7 +863,7 @@ function wire() {
         });
         if ($("#repBlock").checked && !cur.blocked) { cur = await api.post(`/conversations/${cur.id}/block`); renderHead(); renderDeal(); }
         closeModal("reportOverlay"); e.target.reset();
-        toast("Gracias. Revisaremos la denuncia.", "success");
+        toast(t("report.sent"), "success");
       } catch (err) { toastError(err); }
     });
   });
@@ -875,7 +880,7 @@ function wire() {
         });
         closeModal("offerOverlay"); e.target.reset();
         addMessage(m);
-        toast("Propuesta enviada", "success");
+        toast(t("chat.proposal_sent"), "success");
         await reloadCurrent();
       } catch (err) { toastError(err); }
     });
@@ -896,7 +901,7 @@ async function archive(archived) {
   if (c) c.archived = archived;
   if (cur?.id === id) { cur.archived = archived; renderHead(); }
   renderList();
-  toast(archived ? "Conversación archivada" : "Conversación recuperada de Archivados");
+  toast(t(archived ? "chat.archived_ok" : "chat.unarchived_ok"));
 }
 
 async function loadOlder() {

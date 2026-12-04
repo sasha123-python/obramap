@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Denuncias y sanciones — ObraMap</title>
+  <title data-i18n="meta.admin_title">Denuncias y sanciones — ObraMap</title>
   <meta name="theme-color" content="#0f0f0f">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <meta name="robots" content="noindex">
@@ -14,11 +14,11 @@
 </head>
 <body class="app" data-page="admin">
 
-<div class="loading" id="loading"><div class="spin"></div><div class="loading-txt">Cargando panel de moderación…</div></div>
+<div class="loading" id="loading"><div class="spin"></div><div class="loading-txt" data-i18n="page.loading_admin">Cargando panel de moderación…</div></div>
 
 <header class="topbar">
   <a class="logo" href="./">Obra<span>Map</span></a>
-  <a class="btn btn-ghost btn-sm back-link" href="./">← Mapa</a>
+  <a class="btn btn-ghost btn-sm back-link" href="./">← <span data-i18n="nav.map">Mapa</span></a>
   <div class="topbar-actions" id="topbarActions"></div>
 </header>
 
@@ -27,36 +27,36 @@
 <!-- Sanction modal: warn / ban / unban -->
 <div class="overlay" id="sanctionOverlay" role="dialog" aria-modal="true" aria-labelledby="sancTitle">
   <form class="modal modal-wide adm-modal" id="sanctionForm" novalidate>
-    <div class="modal-title" id="sancTitle">Sanción</div>
+    <div class="modal-title" id="sancTitle" data-i18n="admin.sanction">Sanción</div>
     <p class="muted adm-modal-job" id="sancTarget"></p>
     <div class="fg" id="sancReasonWrap">
-      <label class="fl" for="sancReason">Motivo</label>
+      <label class="fl" for="sancReason" data-i18n="report.reason_lbl">Motivo</label>
       <select class="fi" id="sancReason">
-        <option value="no_payment">No pagó</option>
-        <option value="no_show">No se presentó</option>
-        <option value="bad_work">Trabajo mal hecho</option>
-        <option value="abusive">Trato abusivo</option>
-        <option value="spam_scam">Spam o estafa</option>
-        <option value="other">Otro</option>
+        <option value="no_payment" data-i18n="report.reason.no_payment">No pagó</option>
+        <option value="no_show" data-i18n="report.reason.no_show">No se presentó</option>
+        <option value="bad_work" data-i18n="report.reason.bad_work">Trabajo mal hecho</option>
+        <option value="abusive" data-i18n="report.reason.abusive">Trato abusivo</option>
+        <option value="spam_scam" data-i18n="report.reason.spam_scam">Spam o estafa</option>
+        <option value="other" data-i18n="report.reason.other">Otro</option>
       </select>
     </div>
     <div class="fg">
-      <label class="fl" for="sancComment">Comentario (obligatorio)</label>
+      <label class="fl" for="sancComment" data-i18n="admin.comment_required">Comentario (obligatorio)</label>
       <textarea class="fi" id="sancComment" rows="4" minlength="5" maxlength="2000" required
-                placeholder="Explica el motivo y los detalles de la decisión"></textarea>
-      <div class="hint" id="sancCount">Mínimo 5 caracteres</div>
+                placeholder="Explica el motivo y los detalles de la decisión" data-i18n-ph="admin.comment_ph"></textarea>
+      <div class="hint" id="sancCount"></div>
     </div>
     <div class="fg" id="sancPassWrap" hidden>
-      <label class="fl" for="sancPass">Tu contraseña</label>
+      <label class="fl" for="sancPass" data-i18n="account.your_password">Tu contraseña</label>
       <input class="fi" type="password" id="sancPass" autocomplete="current-password" maxlength="128">
     </div>
     <div class="fg" id="sancConfWrap" hidden>
-      <label class="fl" for="sancConf">Escribe CONFIRMAR</label>
+      <label class="fl" for="sancConf" data-i18n="admin.type_confirm">Escribe CONFIRMAR</label>
       <input class="fi" id="sancConf" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="CONFIRMAR">
     </div>
     <div class="mf">
-      <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
-      <button class="btn btn-primary" type="submit" id="sancSubmit">Confirmar</button>
+      <button class="btn btn-ghost" type="button" data-close data-i18n="common.cancel">Cancelar</button>
+      <button class="btn btn-primary" type="submit" id="sancSubmit" data-i18n="admin.confirm">Confirmar</button>
     </div>
   </form>
 </div>

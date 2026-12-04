@@ -51,7 +51,7 @@ export function tRaw(key) {
 }
 
 /** Plural: the key holds CLDR forms {one, few, many, other}; {n} is the formatted number.
- *  tp("count.job", 5) → "5 obras" / "5 заказов". Russian needs one/few/many/other. */
+ *  tp("count.job_word", 5) → "5 obras" / "5 заказов". Russian needs one/few/many/other. */
 export function tp(key, n, vars = {}) {
   const forms = tRaw(key);
   if (!forms || typeof forms !== "object") return key;
@@ -108,6 +108,10 @@ export function applyTranslations(root = document) {
   // Legal pages: show discrepancy notice when non-Spanish language is active
   const legalArticle = document.querySelector("article.legal");
   if (legalArticle) {
+    // translated body: <div data-legal="xx">; Spanish (the official text) when there is none for this language
+    const bodies = [...legalArticle.querySelectorAll("[data-legal]")];
+    const shown = bodies.find(b => b.dataset.legal === currentLang) || bodies.find(b => b.dataset.legal === "es");
+    for (const b of bodies) b.hidden = b !== shown;
     let note = document.getElementById("legalLangNote");
     if (currentLang === "es") {
       note?.remove();
@@ -146,7 +150,8 @@ export async function setLang(lang, { persistProfile = true, reload = false } = 
     try {
       const { api } = await import("./api.js");
       const { getUser } = await import("./auth.js");
-      const u = getUser();
+      // Legal/error pages never load the session (getUser() is null there): ask for it here.
+      const u = getUser() || await api.get("/auth/session").catch(() => null);
       if (u && u.lang !== lang) {
         await api.patch("/auth/me", { lang });
         u.lang = lang;

@@ -2,32 +2,18 @@
 // modal. The single place that knows which cookies / storage keys exist. Optional categories are empty
 // today: before adding code that sets one, list its cookie here and gate the code with hasConsent(category).
 import { api } from "./api.js";
+import { t } from "./i18n.js";
 
 export const POLICY_VERSION = "2026-11-29"; // bump → everybody sees the banner again (keep = COOKIE_POLICY_VERSION)
 const COOKIE = "obramap_consent";
 const MAX_AGE = 365 * 24 * 3600; // 12 months, then we ask again
 
+// label / description: cookies.cat.<key>.label / .desc in the dictionaries
 export const CATEGORIES = {
-  necessary: {
-    label: "Necesarias", locked: true,
-    desc: "Mantienen tu sesión, protegen el inicio de sesión con Google y recuerdan esta elección. Sin ellas el sitio no funciona.",
-    cookies: ["obramap_session", "obramap_oauth", COOKIE], storage: [],
-  },
-  preferences: {
-    label: "Preferencias",
-    desc: "Recordarían ajustes como el idioma o la vista del mapa. Ahora mismo ObraMap no usa ninguna.",
-    cookies: [], storage: [],
-  },
-  analytics: {
-    label: "Analíticas",
-    desc: "Medirían cómo se usa el sitio para mejorarlo. Ahora mismo ObraMap no usa ninguna.",
-    cookies: [], storage: [],
-  },
-  marketing: {
-    label: "Marketing",
-    desc: "Mostrarían publicidad personalizada. ObraMap no usa ninguna.",
-    cookies: [], storage: [],
-  },
+  necessary: { locked: true, cookies: ["obramap_session", "obramap_oauth", COOKIE], storage: [] },
+  preferences: { cookies: [], storage: [] },
+  analytics: { cookies: [], storage: [] },
+  marketing: { cookies: [], storage: [] },
 };
 const OPTIONAL = Object.keys(CATEGORIES).filter(k => !CATEGORIES[k].locked);
 const LEGACY_STORAGE = ["obramap_cookies_ok"]; // old informational notice (before the consent banner)
@@ -81,13 +67,12 @@ function showBanner() {
   el.className = "cookie-banner";
   el.setAttribute("role", "region");
   el.setAttribute("aria-label", "Cookies");
-  el.innerHTML = `<p><b>Cookies en ObraMap.</b> Usamos solo cookies necesarias para que el sitio funcione. Con tu permiso
-    podríamos usar otras (preferencias, analíticas, marketing); hoy no usamos ninguna.
-    <a href="/cookies.html">Política de cookies</a></p>
+  el.innerHTML = `<p><b>${t("cookies.banner_title")}</b> ${t("cookies.banner_text")}
+    <a href="/cookies.html">${t("cookies.policy")}</a></p>
     <div class="cookie-actions">
-      <button class="btn btn-primary" type="button" data-consent="reject">Rechazar todo</button>
-      <button class="btn btn-ghost" type="button" data-consent="settings">Configurar</button>
-      <button class="btn btn-primary" type="button" data-consent="accept">Aceptar todo</button>
+      <button class="btn btn-primary" type="button" data-consent="reject">${t("cookies.reject_all")}</button>
+      <button class="btn btn-ghost" type="button" data-consent="settings">${t("cookies.configure")}</button>
+      <button class="btn btn-primary" type="button" data-consent="accept">${t("cookies.accept_all")}</button>
     </div>`;
   document.body.append(el);
   // --cookie-h: room the page keeps free under the banner (detail card, footers), so nothing hides behind it
@@ -110,19 +95,19 @@ export function openCookieSettings() {
     document.body.insertAdjacentHTML("beforeend", `
     <div class="overlay" id="cookieOverlay" role="dialog" aria-modal="true" aria-labelledby="ckTitle">
       <form class="modal" id="cookieForm">
-        <div class="modal-title" id="ckTitle">Configurar <span>cookies</span></div>
+        <div class="modal-title" id="ckTitle">${t("cookies.modal_title_html")}</div>
         ${Object.entries(CATEGORIES).map(([k, c]) => `
           <label class="ck-row">
             <input type="checkbox" name="${k}"${c.locked ? " checked disabled" : ""}>
-            <span><b>${c.label}</b>${c.locked ? ' <span class="tag">Siempre activas</span>' : ""}<br>
-            <span class="hint">${c.desc}</span></span>
+            <span><b>${t(`cookies.cat.${k}.label`)}</b>${c.locked ? ` <span class="tag">${t("cookies.always_on")}</span>` : ""}<br>
+            <span class="hint">${t(`cookies.cat.${k}.desc`)}</span></span>
           </label>`).join("")}
-        <p class="hint">Puedes cambiar tu elección cuando quieras desde «Configurar cookies» al pie de cada página.
-          <a href="/cookies.html">Más información</a></p>
+        <p class="hint">${t("cookies.change_later")}
+          <a href="/cookies.html">${t("cookies.more_info")}</a></p>
         <div class="mf">
-          <button class="btn btn-primary" type="button" data-consent="reject">Rechazar todo</button>
-          <button class="btn btn-ghost" type="submit">Guardar selección</button>
-          <button class="btn btn-primary" type="button" data-consent="accept">Aceptar todo</button>
+          <button class="btn btn-primary" type="button" data-consent="reject">${t("cookies.reject_all")}</button>
+          <button class="btn btn-ghost" type="submit">${t("cookies.save")}</button>
+          <button class="btn btn-primary" type="button" data-consent="accept">${t("cookies.accept_all")}</button>
         </div>
       </form>
     </div>`);

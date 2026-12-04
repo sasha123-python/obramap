@@ -99,7 +99,9 @@ async def test_every_page_has_footer_with_cookie_settings():
     for p in PAGES:
         assert "data-site-footer" in p.read_text(encoding="utf-8"), p.name
     js = (FRONTEND_DIR / "js" / "ui.js").read_text(encoding="utf-8")
-    assert 'data-consent="settings"' in js and "Configurar cookies" in js
+    assert 'data-consent="settings"' in js and 't("footer.cookie_settings")' in js
+    es = (FRONTEND_DIR / "i18n" / "es.json").read_text(encoding="utf-8")
+    assert '"cookie_settings": "Configurar cookies"' in es
 
 
 # ── security headers + CSP ──
