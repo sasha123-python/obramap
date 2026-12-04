@@ -13,11 +13,13 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.core import db as dbmod
 from app.core.config import FRONTEND_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
+from app.core.messages import ERRORS, error_code
 from app.core.security import csp_limiter
 from app.services import chat
 # static icons (frontend/assets/icons): neither Windows nor the slim Docker image always know .webp
@@ -106,10 +108,36 @@ async def security_headers(request: Request, call_next):
     return resp
 
 
+def _coded(text: str) -> dict:
+    """{"code", "params"} for a known Spanish message (the frontend translates it), else {}."""
+    code, params = error_code(text)
+    return ({"code": code, "params": params} if params else {"code": code}) if code else {}
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    headers = getattr(exc, "headers", None)
+    if exc.status_code in (204, 304):
+        return Response(status_code=exc.status_code, headers=headers)
+    body = {"detail": exc.detail}
+    if isinstance(exc.detail, str):
+        body.update(_coded(exc.detail))
+    return JSONResponse(body, status_code=exc.status_code, headers=headers)
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    # pydantic puts the submitted value in "input" (passwords, tokens…): never echo it back
-    errs = [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in exc.errors()]
+    # pydantic puts the submitted value in "input" (passwords, tokens…): never echo it back.
+    # Our own rules ("Value error, <Spanish>") get a code; built-in ones keep type + numeric limits (ctx).
+    errs = []
+    for e in exc.errors():
+        item = {k: e[k] for k in ("type", "loc", "msg") if k in e}
+        ctx = {k: v for k, v in (e.get("ctx") or {}).items() if isinstance(v, (int, float, str))}
+        if ctx and e.get("type") != "value_error":
+            item["ctx"] = ctx
+        if str(e.get("msg", "")).startswith("Value error, "):
+            item.update(_coded(e["msg"][13:]))
+        errs.append(item)
     return JSONResponse({"detail": jsonable_encoder(errs)}, status_code=422)
 
 
@@ -117,7 +145,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
 async def server_error(request: Request, exc: Exception):
     # Starlette logs the traceback and re-raises after this; /api keeps JSON, pages get 500.html
     if request.url.path.startswith("/api") or not (FRONTEND_DIR / "500.html").is_file():
-        return JSONResponse({"detail": "Error del servidor. Inténtalo de nuevo."}, status_code=500)
+        return JSONResponse({"detail": ERRORS["server_error"], "code": "server_error"}, status_code=500)
     return FileResponse(FRONTEND_DIR / "500.html", status_code=500)
 
 

@@ -1,3 +1,25 @@
+# Повна i18n ES/EN/RU/CA (`fix/i18n-full`, 04.12.2026) — В РОБОТІ
+
+> Поточний стан: платформа безкоштовна (міграція 0015). Записи про Stripe нижче — історія.
+
+**Зроблено (проміжний коміт):**
+- `backend/app/core/messages.py` (новий) — єдиний каталог: код помилки → іспанський текст (`ERRORS`), системні повідомлення чату (`SYSTEM`), успішні відповіді (`MESSAGES`), `error_code()`/`ok()`.
+- `main.py`: кожна помилка API віддає `{detail, code, params}`; валідація — `code` або `type`+`ctx`; 500 → `server_error`.
+- Системні повідомлення чату зберігають `meta={"sys": code, "p": params}`, `MessageOut.sys` → фронт перекладає (старі повідомлення лишаються іспанською). Нагадування, попередження, бан — листи мовою користувача, ціна через `eur()` за локаллю.
+- Google-попап передає `code` (саме тіло сторінки попапа поки іспанською).
+- `i18n.js`: `tp()` (CLDR-множина, ru one/few/many), `fmtNum`, `timeAgo` (Intl), `tErr(code)`, `tOk`, `data-i18n-alt/-content`.
+- Переведено на ключі: `index.html`, `api.js`, `ui.js`, `jobs.js`, `contractors.js`, `quotes.js`, `reviews.js`, `verify.js`, `reset.js`, `auth.js`, `account.js`, `dashboard.js`, `inbox.js`.
+- `tests/test_i18n.py`: перевіряє ВСІ вкладені ключі в 4 мовах (відсутні/зайві/порожні, форми множини, плейсхолдери), використані в коді ключі, коди бекенду; CLI `python -m tests.test_i18n`.
+
+**Лишилось:**
+- JS: `messages.js` (+ рендер `m.sys`, `info_summary`), `admin.js`, `tour.js`, `consent.js`, перевірити `map.js`; підказки чату з `chat_tools.SUGGESTIONS`.
+- HTML: contractor, dashboard, messages, admin, 404, 500, verificar, restablecer; юридичні сторінки з перекладом і приміткою «офіційна версія — іспанська».
+- Словники es/en/ru/ca — додати всі нові ключі, прибрати старі `errors.*` з іспанськими ключами; чекер має бути чистим (зараз 2 тести i18n червоні — очікувано).
+- pytest + E2E; браузер 4 мови × 1366/375 px зі скриншотами.
+- `docs/TRANSLATIONS_REVIEW.md` (нові рядки ru/ca), прибрати Stripe як поточний стан у `TODO.md`.
+
+---
+
 # Безпека і UX (`fix/security-ux`, 30.11.2026)
 
 - **Rate limit за Caddy**: `TRUSTED_PROXIES` (`172.16.0.0/12` у `docker-compose.prod.yml`), `client_ip()` у `core/security.py` читає `X-Forwarded-For` справа лише від довіреного проксі (у `Dockerfile` прибрано `--forwarded-allow-ips "*"`). Тести: `tests/test_client_ip.py` (6).

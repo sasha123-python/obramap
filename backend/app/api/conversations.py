@@ -27,7 +27,7 @@ from app.models.quote import Quote, QuoteStatus
 from app.models.user import Role, User
 from app.schemas.conversation import (INFO_ITEMS, ArchiveIn, ConversationDetail, ConversationOut, InfoAnswerIn,
                                       InfoCard, InfoItem, InfoRequestIn, JobBrief, MessageIn, MessageOut, Party,
-                                      QuoteCard, ReadIn, ReportIn, RequestIn, StartIn, UnreadOut)
+                                      QuoteCard, ReadIn, ReportIn, RequestIn, StartIn, SysText, UnreadOut)
 from app.schemas.quote import QuoteIn
 from app.services import chat, notifications
 
@@ -50,6 +50,7 @@ def message_out(m: Message, c: Conversation, viewer: int) -> MessageOut:
         quote=QuoteCard(id=q.id, price_cents=q.price_cents, days=q.days, message=q.message,
                         status=q.status.value) if q else None,
         info=_info_card(m) if m.kind == MessageKind.info_request else None,
+        sys=SysText(code=m.meta["sys"], params=m.meta.get("p") or {}) if (m.meta or {}).get("sys") else None,
         contact_warning=m.contact_warning, is_auto=m.is_auto, read=m.sender_id == viewer and other_read >= m.id,
         created_at=m.created_at,
     )
@@ -368,9 +369,8 @@ async def answer_request(conv_id: int, data: RequestIn, bg: BackgroundTasks, use
     if c.request_status != RequestStatus.pending:
         raise HTTPException(status.HTTP_409_CONFLICT, "Este encargo ya está respondido")
     c.request_status = RequestStatus.accepted if data.accept else RequestStatus.declined
-    text = (f"🤝 {user.name} ha aceptado el encargo" + (" y te enviará un presupuesto." if c.job_id else ".")
-            if data.accept else f"✖ {user.name} ha rechazado el encargo.")
-    m = chat.add_message(db, c, sender_id=None, kind=MessageKind.system, body=text)
+    code = ("request_accepted_job" if c.job_id else "request_accepted") if data.accept else "request_declined"
+    m = chat.add_system(db, c, code, name=user.name)
     await db.commit()
     bg.add_task(chat.deliver, m.id)
     return await _detail(db, await _load(db, c.id, user), user)
@@ -464,7 +464,8 @@ async def answer_info_request(conv_id: int, msg_id: int, data: InfoAnswerIn, bg:
     answers = data.model_dump(exclude_none=True)
     req.meta = {"items": [], "note": None, **(req.meta or {}), "answers": answers}  # new dict → JSONB update
     summary = _info_summary(answers)
-    s = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.text, body=summary, contact_warning=False)
+    s = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.text, body=summary, contact_warning=False,
+                         meta={"sys": "info_summary", "p": answers})  # rendered in each reader's language
     await db.commit()
     await db.refresh(req)
     bg.add_task(chat.deliver, s.id)

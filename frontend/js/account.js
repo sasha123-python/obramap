@@ -6,23 +6,23 @@ import { t } from "./i18n.js";
 import { $, busy, closeModal, esc, openModal, toast, toastError } from "./ui.js";
 
 export function accountHtml(u) {
+  const how = [u.has_password && t("account.via_password"), u.has_google && "Google"].filter(Boolean).join(" · ");
   return `<h2 class="h2" id="cuenta">${esc(t("account.title"))}</h2>
   <div class="panel account-box">
-    <div class="muted">${esc(u.email)} ${u.email_verified ? "✅" : "· <b>sin confirmar</b>"} · ${u.has_password ? "email y contraseña" : ""}${u.has_password && u.has_google ? " · " : ""}${u.has_google ? "Google" : ""}</div>
-    <h3 class="h3">Email</h3>
-    ${u.pending_email ? `<p class="hint">Cambio pendiente a <b>${esc(u.pending_email)}</b>: abre el enlace que te enviamos allí.
-      Hasta entonces sigues usando ${esc(u.email)}.</p>` : ""}
+    <div class="muted">${esc(u.email)} ${u.email_verified ? "✅" : `· <b>${esc(t("account.unconfirmed"))}</b>`} · ${esc(how)}</div>
+    <h3 class="h3">${esc(t("auth.email"))}</h3>
+    ${u.pending_email ? `<p class="hint">${esc(t("account.pending", { email: "%E%", current: u.email })).replace("%E%", `<b>${esc(u.pending_email)}</b>`)}</p>` : ""}
     <div class="row account-actions">
-      <button class="btn btn-ghost" type="button" data-acc="email">✉️ Cambiar email</button>
-      ${u.pending_email ? `<button class="btn btn-ghost" type="button" data-acc="email-cancel">Cancelar el cambio</button>` : ""}
+      <button class="btn btn-ghost" type="button" data-acc="email">✉️ ${esc(t("account.change_email"))}</button>
+      ${u.pending_email ? `<button class="btn btn-ghost" type="button" data-acc="email-cancel">${esc(t("account.cancel_change"))}</button>` : ""}
     </div>
-    <h3 class="h3">Avisos por correo</h3>
+    <h3 class="h3">${esc(t("account.notifications"))}</h3>
     <label class="ck-row"><input type="checkbox" data-notify="notify_messages"${u.notify_messages ? " checked" : ""}>
-      <span><b>Mensajes y presupuestos nuevos</b><br><span class="hint">Como máximo un correo cada 15 minutos por conversación.</span></span></label>
+      <span><b>${esc(t("account.notify_messages"))}</b><br><span class="hint">${esc(t("account.notify_messages_hint"))}</span></span></label>
     <label class="ck-row"><input type="checkbox" data-notify="notify_reminders"${u.notify_reminders ? " checked" : ""}>
-      <span><b>Recordatorios</b><br><span class="hint">Presupuestos sin respuesta y obras pendientes de confirmar.</span></span></label>
-    <p class="hint">Los avisos de seguridad y moderación de la cuenta se envían siempre.</p>
-    <h3 class="h3">Privacidad y seguridad</h3>
+      <span><b>${esc(t("account.notify_reminders"))}</b><br><span class="hint">${esc(t("account.notify_reminders_hint"))}</span></span></label>
+    <p class="hint">${esc(t("account.security_always"))}</p>
+    <h3 class="h3">${esc(t("account.privacy"))}</h3>
     <div class="row account-actions">
       <button class="btn btn-ghost" type="button" data-acc="export">⬇ ${esc(t("account.export"))}</button>
       <button class="btn btn-ghost" type="button" data-acc="logout-all">⎋ ${esc(t("account.logout_all"))}</button>
@@ -37,7 +37,7 @@ export function bindAccount(box) {
     if (!cb) return;
     try {
       await api.patch("/auth/me", { [cb.dataset.notify]: cb.checked });
-      toast(cb.checked ? "Avisos activados" : "Avisos desactivados", "success");
+      toast(t(cb.checked ? "account.notify_on" : "account.notify_off"), "success");
     } catch (err) { cb.checked = !cb.checked; toastError(err); }
   });
   box.addEventListener("click", (e) => {
@@ -61,7 +61,7 @@ async function rerender() {
 async function cancelEmailChange() {
   try {
     await api.del("/account/email");
-    toast("Cambio de email cancelado", "success");
+    toast(t("account.change_cancelled"), "success");
     await rerender();
   } catch (e) { toastError(e); }
 }
@@ -72,16 +72,16 @@ function openEmailChange() {
     document.body.insertAdjacentHTML("beforeend", `
     <div class="overlay" id="emailOverlay" role="dialog" aria-modal="true" aria-labelledby="emTitle">
       <form class="modal" id="emailForm" novalidate>
-        <div class="modal-title" id="emTitle">Cambiar <span>email</span></div>
-        <p class="muted">Te enviaremos un enlace al nuevo correo. Hasta que lo abras seguirás usando el actual.</p>
-        <div class="fg"><label class="fl" for="emNew">Nuevo email</label>
+        <div class="modal-title" id="emTitle">${t("account.change_email_html")}</div>
+        <p class="muted">${esc(t("account.change_email_text"))}</p>
+        <div class="fg"><label class="fl" for="emNew">${esc(t("account.new_email"))}</label>
           <input class="fi" type="email" id="emNew" autocomplete="email" required></div>
-        <div class="fg" data-em="password"><label class="fl" for="emPass">Tu contraseña</label>
+        <div class="fg" data-em="password"><label class="fl" for="emPass">${esc(t("account.your_password"))}</label>
           <input class="fi" type="password" id="emPass" autocomplete="current-password"></div>
-        <div class="fg" data-em="word"><label class="fl" for="emWord">Escribe CONFIRMAR</label>
+        <div class="fg" data-em="word"><label class="fl" for="emWord">${esc(t("errors.confirm_word", { word: "CONFIRMAR" }))}</label>
           <input class="fi" id="emWord" autocomplete="off" placeholder="CONFIRMAR"></div>
-        <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button>
-          <button class="btn btn-primary" type="submit">Enviar enlace</button></div>
+        <div class="mf"><button class="btn btn-ghost" type="button" data-close>${esc(t("common.cancel"))}</button>
+          <button class="btn btn-primary" type="submit">${esc(t("auth.send_link"))}</button></div>
       </form>
     </div>`);
     $("#emailForm").addEventListener("submit", (e) => {
@@ -92,7 +92,7 @@ function openEmailChange() {
           if (getUser()?.has_password) body.password = $("#emPass").value; else body.confirm = $("#emWord").value.trim();
           const r = await api.post("/account/email", body);
           closeModal("emailOverlay");
-          toast(`Enlace enviado a ${r.pending_email}`, "success");
+          toast(t("account.link_sent_to", { email: r.pending_email }), "success");
           await rerender();
         } catch (err) { toastError(err); }
       });
@@ -108,22 +108,22 @@ async function downloadData() {
   // plain fetch: the answer is a file, not JSON for api.js
   const res = await fetch(`${API_BASE}/account/export`, { credentials: "same-origin" }).catch(() => null);
   if (!res || !res.ok) {
-    const msg = (await res?.json().catch(() => null))?.detail;
-    return toast(typeof msg === "string" ? msg : "No se pudo descargar. Inténtalo más tarde.", "error");
+    const body = await res?.json().catch(() => null);
+    return toast(body?.code ? t(`errors.${body.code}`, body.params) : t("account.export_failed"), "error");
   }
   const url = URL.createObjectURL(await res.blob());
   const a = Object.assign(document.createElement("a"), { href: url, download: `obramap-mis-datos-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast("Datos descargados", "success");
+  toast(t("account.exported"), "success");
 }
 
 async function logoutAll() {
-  if (!confirm("Se cerrará la sesión en todos tus dispositivos, también en este. ¿Continuar?")) return;
+  if (!confirm(t("account.logout_all_confirm"))) return;
   try {
     await api.post("/auth/logout-all");
     await loadMe();
-    toast("Has cerrado todas las sesiones", "success");
+    toast(t("account.logged_out_all"), "success");
   } catch (e) { toastError(e); }
 }
 
@@ -133,14 +133,14 @@ function openDelete() {
     document.body.insertAdjacentHTML("beforeend", `
     <div class="overlay" id="deleteOverlay" role="dialog" aria-modal="true" aria-labelledby="delTitle">
       <form class="modal" id="deleteForm" novalidate>
-        <div class="modal-title" id="delTitle">Eliminar <span>cuenta</span></div>
-        <p class="muted">Se borrarán tu perfil, tus fotos, tus anuncios y el texto de tus mensajes. No se puede deshacer.</p>
-        <div class="fg" data-del="password"><label class="fl" for="delPass">Tu contraseña</label>
+        <div class="modal-title" id="delTitle">${t("account.delete_html")}</div>
+        <p class="muted">${esc(t("account.delete_text"))}</p>
+        <div class="fg" data-del="password"><label class="fl" for="delPass">${esc(t("account.your_password"))}</label>
           <input class="fi" type="password" id="delPass" autocomplete="current-password"></div>
-        <div class="fg" data-del="word"><label class="fl" for="delWord">Escribe ELIMINAR para confirmar</label>
+        <div class="fg" data-del="word"><label class="fl" for="delWord">${esc(t("errors.confirm_word", { word: "ELIMINAR" }))}</label>
           <input class="fi" id="delWord" autocomplete="off" placeholder="ELIMINAR"></div>
-        <div class="mf"><button class="btn btn-ghost" type="button" data-close>Cancelar</button>
-          <button class="btn btn-danger" type="submit">Eliminar definitivamente</button></div>
+        <div class="mf"><button class="btn btn-ghost" type="button" data-close>${esc(t("common.cancel"))}</button>
+          <button class="btn btn-danger" type="submit">${esc(t("account.delete_forever"))}</button></div>
       </form>
     </div>`);
     $("#deleteForm").addEventListener("submit", (e) => {
@@ -150,7 +150,7 @@ function openDelete() {
           await api.post("/account/delete", getUser()?.has_password
             ? { password: $("#delPass").value } : { confirm: $("#delWord").value.trim() });
           closeModal("deleteOverlay");
-          toast("Tu cuenta se ha eliminado", "success");
+          toast(t("account.deleted"), "success");
           setTimeout(() => location.replace("/"), 1200);
         } catch (err) { toastError(err); }
       });

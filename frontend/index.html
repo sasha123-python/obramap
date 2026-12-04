@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>ObraMap Barcelona — obras y profesionales en el mapa</title>
-  <meta name="description" content="Publica tu obra en Barcelona y recibe presupuestos de profesionales cercanos.">
+  <title data-i18n="meta.index_title">ObraMap Barcelona — obras y profesionales en el mapa</title>
+  <meta name="description" data-i18n-content="meta.index_desc" content="Publica tu obra en Barcelona y recibe presupuestos de profesionales cercanos.">
   <meta name="theme-color" content="#0f0f0f">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
 
@@ -18,12 +18,12 @@
 
 <div class="loading" id="loading">
   <div class="spin"></div>
-  <div class="loading-txt">Cargando obras en Barcelona…</div>
+  <div class="loading-txt" data-i18n="index.loading">Cargando obras en Barcelona…</div>
 </div>
 
 <header class="topbar">
   <a class="logo" href="./">Obra<span>Map</span></a>
-  <nav class="filters" id="filters" aria-label="Categorías">
+  <nav class="filters" id="filters" aria-label="Categorías" data-i18n-aria="index.categories">
     <button class="filter-btn active" data-cat="" data-i18n="nav.all">Todos</button>
   </nav>
   <div class="topbar-actions" id="topbarActions"></div>
@@ -31,7 +31,7 @@
 
 <div class="main">
   <aside class="sidebar" id="sidebar" data-state="peek">
-    <button class="sheet-handle" aria-label="Mostrar lista"></button>
+    <button class="sheet-handle" aria-label="Mostrar lista" data-i18n-aria="index.show_list"></button>
     <div class="sidebar-head">
       <div class="seg" id="modeSeg" role="tablist">
         <button class="active" data-mode="jobs" role="tab"><img class="ic" src="/assets/icons/obras.webp" alt="" width="18" height="18"><span data-i18n="nav.jobs">Obras</span></button>
@@ -40,16 +40,16 @@
       <div class="sidebar-label" id="listLabel" data-i18n="index.active_jobs">Obras activas</div>
       <div class="job-count"><span id="countNum">–</span><small id="countUnit"></small></div>
       <div class="side-filters">
-        <input class="fi full" id="fText" type="search" placeholder="Buscar…" data-i18n-ph="index.search_ph" aria-label="Buscar">
-        <select class="fi" id="fRadius" aria-label="Radio">
+        <input class="fi full" id="fText" type="search" placeholder="Buscar…" data-i18n-ph="index.search_ph" aria-label="Buscar" data-i18n-aria="index.search">
+        <select class="fi" id="fRadius" aria-label="Radio" data-i18n-aria="index.radius">
           <option value="" data-i18n="index.all_city">Toda la ciudad</option>
           <option value="1">≤ 1 km</option>
           <option value="3">≤ 3 km</option>
           <option value="5">≤ 5 km</option>
           <option value="10">≤ 10 km</option>
         </select>
-        <button class="btn btn-ghost btn-sm near-btn" id="fNear" type="button" title="Usar mi ubicación"><img class="ic" src="/assets/icons/cerca-de-mi.webp" alt="" width="18" height="18"><span data-i18n="index.near_me">Cerca de mí</span></button>
-        <select class="fi full" id="fExtra" aria-label="Filtro"></select>
+        <button class="btn btn-ghost btn-sm near-btn" id="fNear" type="button" title="Usar mi ubicación" data-i18n-title="index.use_location"><img class="ic" src="/assets/icons/cerca-de-mi.webp" alt="" width="18" height="18"><span data-i18n="index.near_me">Cerca de mí</span></button>
+        <select class="fi full" id="fExtra" aria-label="Filtro" data-i18n-aria="index.filter"></select>
         <label class="avail-filter full" id="fAvailWrap" hidden>
           <input type="checkbox" id="fAvail">
           <span class="avail-dot on"></span>
@@ -58,50 +58,50 @@
       </div>
     </div>
     <div class="jobs-list" id="list" aria-live="polite">
-      <div class="empty"><div class="empty-icon">🔍</div><div class="empty-txt">Cargando…</div></div>
+      <div class="empty"><div class="empty-icon">🔍</div><div class="empty-txt" data-i18n="common.loading">Cargando…</div></div>
     </div>
     <footer class="site-foot" data-site-footer></footer>
   </aside>
 
-  <div id="map" role="application" aria-label="Mapa de Barcelona"></div>
+  <div id="map" role="application" aria-label="Mapa de Barcelona" data-i18n-aria="index.map"></div>
 
   <section class="detail" id="detail" aria-live="polite">
-    <button class="detail-close" id="detailClose" aria-label="Cerrar">✕</button>
+    <button class="detail-close" id="detailClose" aria-label="Cerrar" data-i18n-aria="common.close">✕</button>
     <div id="detailBody"></div>
   </section>
 </div>
 
 <!-- Post job -->
-<div class="overlay" id="postOverlay" role="dialog" aria-modal="true" aria-label="Publicar obra">
+<div class="overlay" id="postOverlay" role="dialog" aria-modal="true" aria-label="Publicar obra" data-i18n-aria="post.title_modal">
   <form class="modal modal-wide" id="postForm" novalidate>
-    <div class="modal-title">Publicar <span>obra</span></div>
-    <div class="fg"><label class="fl" for="pTitle">Título</label><input class="fi" id="pTitle" maxlength="120" placeholder="Ej: Reforma baño 8m² en Eixample" required></div>
-    <div class="fg"><label class="fl" for="pDesc">Descripción</label><textarea class="fi" id="pDesc" rows="3" maxlength="4000" placeholder="Describe el trabajo con detalle…" required></textarea></div>
+    <div class="modal-title" id="postTitle" data-i18n-html="post.title_html">Publicar <span>obra</span></div>
+    <div class="fg"><label class="fl" for="pTitle" data-i18n="post.title">Título</label><input class="fi" id="pTitle" maxlength="120" placeholder="Ej: Reforma baño 8m² en Eixample" data-i18n-ph="post.title_ph" required></div>
+    <div class="fg"><label class="fl" for="pDesc" data-i18n="post.desc">Descripción</label><textarea class="fi" id="pDesc" rows="3" maxlength="4000" placeholder="Describe el trabajo con detalle…" data-i18n-ph="post.desc_ph" required></textarea></div>
     <div class="form-row">
-      <div class="fg"><label class="fl" for="pCat">Categoría</label><select class="fi" id="pCat"></select></div>
-      <div class="fg"><label class="fl" for="pBudget">Presupuesto (€)</label><input class="fi" type="number" id="pBudget" min="0" step="1" placeholder="2500"><div class="hint">Vacío = a convenir</div></div>
+      <div class="fg"><label class="fl" for="pCat" data-i18n="post.category">Categoría</label><select class="fi" id="pCat"></select></div>
+      <div class="fg"><label class="fl" for="pBudget" data-i18n="post.budget">Presupuesto (€)</label><input class="fi" type="number" id="pBudget" min="0" step="1" placeholder="2500"><div class="hint" data-i18n="post.budget_hint">Vacío = a convenir</div></div>
     </div>
-    <div class="fg"><label class="fl" for="pAddr">Dirección</label><input class="fi" id="pAddr" placeholder="Calle, número, Barcelona" required><div class="hint" id="pAddrHint">Escribe y elige una sugerencia, o haz clic en el mapa.</div></div>
-    <div class="fg"><label class="fl" for="pPhone">Teléfono de contacto (opcional)</label><input class="fi" id="pPhone" type="tel" maxlength="30" placeholder="+34 600 000 000"><div class="hint">Solo lo verán profesionales registrados.</div></div>
-    <div class="fg"><label class="fl">Fotos (opcional, máx. 5)</label><div id="postPhotos"></div></div>
+    <div class="fg"><label class="fl" for="pAddr" data-i18n="post.address">Dirección</label><input class="fi" id="pAddr" placeholder="Calle, número, Barcelona" data-i18n-ph="post.address_ph" required><div class="hint" id="pAddrHint" data-i18n="post.address_hint">Escribe y elige una sugerencia, o haz clic en el mapa.</div></div>
+    <div class="fg"><label class="fl" for="pPhone" data-i18n="post.phone">Teléfono de contacto (opcional)</label><input class="fi" id="pPhone" type="tel" maxlength="30" placeholder="+34 600 000 000"><div class="hint" data-i18n="post.phone_hint">Solo lo verán profesionales registrados.</div></div>
+    <div class="fg"><label class="fl" data-i18n="post.photos">Fotos (opcional, máx. 5)</label><div id="postPhotos"></div></div>
     <div class="mf">
-      <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
-      <button class="btn btn-primary" type="submit">Publicar</button>
+      <button class="btn btn-ghost" type="button" data-close data-i18n="common.cancel">Cancelar</button>
+      <button class="btn btn-primary" type="submit" id="postSubmit" data-i18n="post.submit">Publicar</button>
     </div>
   </form>
 </div>
 
 <!-- Quote (used from stage 5) -->
-<div class="overlay" id="quoteOverlay" role="dialog" aria-modal="true" aria-label="Enviar presupuesto">
+<div class="overlay" id="quoteOverlay" role="dialog" aria-modal="true" aria-label="Enviar presupuesto" data-i18n-aria="quote.send">
   <form class="modal" id="quoteForm" novalidate>
-    <div class="modal-title">Enviar <span>presupuesto</span></div>
+    <div class="modal-title" data-i18n-html="quote.title_html">Enviar <span>presupuesto</span></div>
     <p class="muted" id="quoteJobTitle" style="margin-bottom:18px"></p>
-    <div class="fg"><label class="fl" for="qPrice">Precio orientativo (€)</label><input class="fi" type="number" id="qPrice" min="1" step="0.01" required><div class="hint">Solo informativo: el pago se acuerda directamente entre vosotros.</div></div>
-    <div class="fg"><label class="fl" for="qDays">Plazo estimado (días)</label><input class="fi" type="number" id="qDays" min="1" max="365" placeholder="7"></div>
-    <div class="fg"><label class="fl" for="qMsg">Mensaje</label><textarea class="fi" id="qMsg" rows="4" maxlength="2000" placeholder="Preséntate y explica qué incluye tu precio…" required></textarea></div>
+    <div class="fg"><label class="fl" for="qPrice" data-i18n="quote.price">Precio orientativo (€)</label><input class="fi" type="number" id="qPrice" min="1" step="0.01" required><div class="hint" data-i18n="quote.price_hint">Solo informativo: el pago se acuerda directamente entre vosotros.</div></div>
+    <div class="fg"><label class="fl" for="qDays" data-i18n="quote.days">Plazo estimado (días)</label><input class="fi" type="number" id="qDays" min="1" max="365" placeholder="7"></div>
+    <div class="fg"><label class="fl" for="qMsg" data-i18n="quote.message">Mensaje</label><textarea class="fi" id="qMsg" rows="4" maxlength="2000" placeholder="Preséntate y explica qué incluye tu precio…" data-i18n-ph="quote.message_ph" required></textarea></div>
     <div class="mf">
-      <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
-      <button class="btn btn-primary" type="submit">Enviar</button>
+      <button class="btn btn-ghost" type="button" data-close data-i18n="common.cancel">Cancelar</button>
+      <button class="btn btn-primary" type="submit" data-i18n="common.send">Enviar</button>
     </div>
   </form>
 </div>

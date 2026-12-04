@@ -15,8 +15,52 @@ def _norm_lang(lang: str | None) -> str:
     return lang if lang in SUPPORTED_LANGS else "es"
 
 
-def eur(cents: int) -> str:
-    return f"{cents / 100:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
+def eur(cents: int, lang: str = "es") -> str:
+    """1234,50 € in the reader's format: es/ca 1.234,50 €, ru 1 234,50 €, en €1,234.50."""
+    s = f"{cents / 100:,.2f}"
+    lang = _norm_lang(lang)
+    if lang == "en":
+        return f"€{s}"
+    thousands = " " if lang == "ru" else "."
+    return s.replace(",", "X").replace(".", ",").replace("X", thousands) + " €"
+
+
+# chat cards in the new-message email (the stored body is Spanish)
+_PREVIEW = {
+    "photo": {"es": "📷 Foto", "en": "📷 Photo", "ru": "📷 Фото", "ca": "📷 Foto"},
+    "quote": {"es": "💶 Nueva propuesta", "en": "💶 New estimate", "ru": "💶 Новое предложение", "ca": "💶 Nova proposta"},
+    "info": {"es": "📋 Detalles de la obra", "en": "📋 Job details", "ru": "📋 Детали заказа", "ca": "📋 Detalls de l'obra"},
+}
+
+# reminder system messages (same codes as app.core.messages.SYSTEM)
+_REMIND = {
+    "remind_quote": {
+        "es": "La propuesta de {name} ({price}) sigue pendiente. Acéptala o recházala para que sepa a qué atenerse.",
+        "en": "The estimate from {name} ({price}) is still pending. Accept or decline it so they know where they stand.",
+        "ru": "Предложение от {name} ({price}) всё ещё ждёт ответа. Примите или отклоните его, чтобы мастер знал, как быть.",
+        "ca": "La proposta de {name} ({price}) continua pendent. Accepta-la o rebutja-la perquè sàpiga a què atenir-se.",
+    },
+    "remind_confirm": {
+        "es": "El profesional marcó el trabajo como terminado. Confírmalo en ObraMap cuando esté todo listo para poder dejar una valoración.",
+        "en": "The professional marked the work as finished. Confirm it on ObraMap when everything is ready so you can leave a review.",
+        "ru": "Мастер отметил работу как выполненную. Подтвердите её в ObraMap, когда всё будет готово, чтобы оставить отзыв.",
+        "ca": "El professional ha marcat la feina com a acabada. Confirma-la a ObraMap quan tot estigui llest per poder deixar una valoració.",
+    },
+}
+
+# report / warning reasons (keys of app.models.moderation.REPORT_REASONS)
+REASONS = {
+    "no_payment": {"es": "No pagó", "en": "Did not pay", "ru": "Не заплатил(а)", "ca": "No va pagar"},
+    "no_show": {"es": "No se presentó", "en": "Did not show up", "ru": "Не пришёл (не пришла)", "ca": "No es va presentar"},
+    "bad_work": {"es": "Trabajo mal hecho", "en": "Poor workmanship", "ru": "Плохо выполненная работа", "ca": "Feina mal feta"},
+    "abusive": {"es": "Trato abusivo", "en": "Abusive behaviour", "ru": "Оскорбительное поведение", "ca": "Tracte abusiu"},
+    "spam_scam": {"es": "Spam o estafa", "en": "Spam or scam", "ru": "Спам или мошенничество", "ca": "Spam o estafa"},
+    "other": {"es": "Otro", "en": "Other", "ru": "Другое", "ca": "Altres"},
+}
+
+
+def reason_label(key: str, lang: str = "es") -> str:
+    return REASONS.get(key, {}).get(_norm_lang(lang), key)
 
 
 _FOOTER = {
@@ -342,8 +386,10 @@ def password_changed(to: str, name: str, lang: str = "es") -> None:
 
 
 # ── chat + proposals (notify_messages) ──
-def new_message(to: str, name: str, from_name: str, preview: str, conversation_id: int, lang: str = "es") -> None:
+def new_message(to: str, name: str, from_name: str, preview: str, conversation_id: int, lang: str = "es",
+                kind: str = "text") -> None:
     l = _norm_lang(lang)
+    preview = _PREVIEW[kind][l] if kind in _PREVIEW else preview
     t = {
         "es": (f"Nuevo mensaje de {from_name}", f"{from_name} te ha escrito en ObraMap:", "Responder"),
         "en": (f"New message from {from_name}", f"{from_name} sent you a message on ObraMap:", "Reply"),
@@ -356,7 +402,7 @@ def new_message(to: str, name: str, from_name: str, preview: str, conversation_i
 def new_quote(to: str, client_name: str, job_title: str, pro_name: str, price_cents: int, job_id: int,
               lang: str = "es") -> None:
     l = _norm_lang(lang)
-    p = eur(price_cents)
+    p = eur(price_cents, l)
     t = {
         "es": (f"Nuevo presupuesto para «{job_title}»", f"{pro_name} te ha enviado un presupuesto de {p} para «{job_title}».", "Ver presupuestos"),
         "en": (f"New estimate for «{job_title}»", f"{pro_name} sent you an estimate of {p} for «{job_title}».", "View estimates"),
@@ -368,7 +414,7 @@ def new_quote(to: str, client_name: str, job_title: str, pro_name: str, price_ce
 
 def quote_accepted(to: str, pro_name: str, job_title: str, price_cents: int, lang: str = "es") -> None:
     l = _norm_lang(lang)
-    p = eur(price_cents)
+    p = eur(price_cents, l)
     t = {
         "es": (
             f"¡Tu presupuesto para «{job_title}» ha sido aceptado!",
@@ -488,8 +534,10 @@ def job_cancelled(to: str, pro_name: str, job_title: str, lang: str = "es") -> N
 
 
 # ── reminders (notify_reminders) ──
-def reminder(to: str, name: str, job_title: str, text_: str, lang: str = "es") -> None:
+def reminder(to: str, name: str, job_title: str, code: str, params: dict, lang: str = "es") -> None:
     l = _norm_lang(lang)
+    fmt = {**params, "price": eur(params["cents"], l)} if "cents" in params else params
+    text_ = "⏰ " + _REMIND[code][l].format(**fmt)
     subj = {
         "es": f"Recordatorio: «{job_title}»",
         "en": f"Reminder: «{job_title}»",
@@ -501,30 +549,31 @@ def reminder(to: str, name: str, job_title: str, text_: str, lang: str = "es") -
 
 
 # ── moderation (always sent) ──
-def user_warning(to: str, name: str, count: int, reason_label: str, comment: str, lang: str = "es") -> None:
+def user_warning(to: str, name: str, count: int, reason: str, comment: str, lang: str = "es") -> None:
     l = _norm_lang(lang)
+    why = reason_label(reason, l)
     t = {
         "es": (
             f"Advertencia {count} de 3 en ObraMap",
-            f"Has recibido una advertencia ({count} de 3) en tu cuenta de ObraMap por el motivo: {reason_label}.",
+            f"Has recibido una advertencia ({count} de 3) en tu cuenta de ObraMap por el motivo: {why}.",
             "Al acumular 3 advertencias, tu cuenta será suspendida de forma permanente.",
             "Ir a ObraMap",
         ),
         "en": (
             f"Warning {count} of 3 on ObraMap",
-            f"You received a warning ({count} of 3) on your ObraMap account for: {reason_label}.",
+            f"You received a warning ({count} of 3) on your ObraMap account for: {why}.",
             "Accumulating 3 warnings results in a permanent account suspension.",
             "Go to ObraMap",
         ),
         "ru": (
             f"Предупреждение {count} из 3 в ObraMap",
-            f"Вы получили предупреждение ({count} из 3) в аккаунте ObraMap по причине: {reason_label}.",
+            f"Вы получили предупреждение ({count} из 3) в аккаунте ObraMap по причине: {why}.",
             "При получении 3 предупреждений аккаунт будет заблокирован навсегда.",
             "Перейти в ObraMap",
         ),
         "ca": (
             f"Advertència {count} de 3 a ObraMap",
-            f"Has rebut una advertència ({count} de 3) al teu compte d'ObraMap pel motiu: {reason_label}.",
+            f"Has rebut una advertència ({count} de 3) al teu compte d'ObraMap pel motiu: {why}.",
             "En acumular 3 advertències, el teu compte se suspendrà de manera permanent.",
             "Anar a ObraMap",
         ),
@@ -532,8 +581,9 @@ def user_warning(to: str, name: str, count: int, reason_label: str, comment: str
     _send(to, t[0], [_hi(l, name), t[1], t[2]], ("/", t[3]), quote=comment[:1000], lang=l)
 
 
-def user_banned(to: str, name: str, reason: str, lang: str = "es") -> None:
+def user_banned(to: str, name: str, reason: str, comment: str, lang: str = "es") -> None:
     l = _norm_lang(lang)
+    reason = f"{reason_label(reason, l)}: {comment}"
     t = {
         "es": (
             "Tu cuenta de ObraMap ha sido suspendida",

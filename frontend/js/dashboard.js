@@ -8,8 +8,8 @@ import { t } from "./i18n.js";
 import { acceptQuote, quoteTag, quotesHtml, withdrawQuote } from "./quotes.js";
 import * as reviews from "./reviews.js";
 import {
-  $, STATUS_LABEL, busy, catLabel, categoryOptions, closeModal, count, createPhotoPicker, errorState, esc, fmtDate,
-  hideLoading, icon, money, openLightbox, openModal, toCents, toast, toastError,
+  $, busy, catLabel, categoryOptions, closeModal, count, createPhotoPicker, errorState, esc, fmtDate,
+  hideLoading, icon, money, openLightbox, openModal, statusLabel, toCents, toast, toastError,
 } from "./ui.js";
 
 export async function initDashboard() {
@@ -23,8 +23,8 @@ async function render() {
   const u = getUser();
   const box = $("#content");
   if (!u) {
-    box.innerHTML = `<div class="empty"><div class="empty-icon">🔒</div><div class="empty-txt">Inicia sesión para ver tu panel.</div>
-      <button class="btn btn-primary" style="margin-top:14px" id="dashLogin">Acceder</button></div>`;
+    box.innerHTML = `<div class="empty"><div class="empty-icon">🔒</div><div class="empty-txt">${esc(t("dash.login_needed"))}</div>
+      <button class="btn btn-primary" style="margin-top:14px" id="dashLogin">${esc(t("nav.login"))}</button></div>`;
     $("#dashLogin").onclick = () => openAuth("login");
     return;
   }
@@ -94,11 +94,11 @@ async function renderClient() {
   const [jobs] = await Promise.all([api.get("/jobs/mine"), reviews.loadMine()]);
   const body = $("#dashBody");
   if (!jobs.length) {
-    body.innerHTML = `<div class="empty"><div class="empty-icon">${icon("obras", 64)}</div><div class="empty-txt">Aún no has publicado obras.</div>
-      <a class="btn btn-primary" style="margin-top:14px" href="./">Publicar en el mapa</a></div>`;
+    body.innerHTML = `<div class="empty"><div class="empty-icon">${icon("obras", 64)}</div><div class="empty-txt">${esc(t("dash.no_jobs"))}</div>
+      <a class="btn btn-primary" style="margin-top:14px" href="./">${esc(t("dash.post_on_map"))}</a></div>`;
     return;
   }
-  body.innerHTML = `<h2 class="h2">Mis obras (${jobs.length})</h2>` + jobs.map(jobHtml).join("");
+  body.innerHTML = `<h2 class="h2">${esc(t("dash.my_jobs", { n: jobs.length }))}</h2>` + jobs.map(jobHtml).join("");
   body.onclick = async (e) => {
     const t = e.target;
     const tog = t.closest("[data-toggle]");
@@ -131,15 +131,15 @@ async function renderClient() {
 async function clientJobAction(act, jobId) {
   try {
     if (act === "confirm") {
-      if (!confirm("¿Confirmar que el trabajo está terminado? Podrás dejar una valoración al profesional.")) return false;
+      if (!confirm(t("dash.confirm_done_q"))) return false;
       await api.post(`/jobs/${jobId}/confirm`);
-      toast("Trabajo confirmado. ¡Ya puedes dejar tu valoración!", "success");
+      toast(t("dash.confirmed"), "success");
       return true;
     }
     if (act === "cancel") {
-      if (!confirm("¿Cancelar esta obra en curso?")) return false;
+      if (!confirm(t("dash.cancel_q"))) return false;
       await api.post(`/jobs/${jobId}/cancel`);
-      toast("Obra cancelada");
+      toast(t("dash.cancelled"));
       return true;
     }
   } catch (e) { toastError(e); }
@@ -149,11 +149,11 @@ async function clientJobAction(act, jobId) {
 function progressHtml(j) {
   if (j.status !== "in_progress") return "";
   return `<div class="contact-box" style="margin-top:10px"><div class="row" style="justify-content:space-between">
-    <span class="muted">${j.work_done_at ? "🔨 El profesional ha marcado el trabajo como terminado." : "En curso. Coordina los detalles y el pago en el chat."}</span>
+    <span class="muted">${esc(j.work_done_at ? `🔨 ${t("dash.pro_marked_done")}` : t("dash.in_progress_hint"))}</span>
     <div class="row" style="gap:6px">
-      <a class="btn btn-ghost btn-sm" href="messages.html?job=${j.id}">💬 Chat</a>
-      <button class="btn btn-primary btn-sm" data-job-act="confirm" data-job="${j.id}">✅ Confirmar terminado</button>
-      ${!j.work_done_at ? `<button class="btn btn-ghost btn-sm" data-job-act="cancel" data-job="${j.id}">Cancelar</button>` : ""}
+      <a class="btn btn-ghost btn-sm" href="messages.html?job=${j.id}">💬 ${esc(t("dash.chat"))}</a>
+      <button class="btn btn-primary btn-sm" data-job-act="confirm" data-job="${j.id}">${esc(t("dash.confirm_done"))}</button>
+      ${!j.work_done_at ? `<button class="btn btn-ghost btn-sm" data-job-act="cancel" data-job="${j.id}">${esc(t("common.cancel"))}</button>` : ""}
     </div></div></div>`;
 }
 
@@ -165,16 +165,16 @@ function jobHtml(j) {
   return `<div class="panel" id="job-${j.id}" style="margin-bottom:12px">
     <div class="row" style="justify-content:space-between;align-items:flex-start">
       <div style="flex:1;min-width:220px">
-        <div class="row" style="gap:6px;margin-bottom:6px"><span class="tag tag-st-${j.status}">${STATUS_LABEL[j.status]}</span>
+        <div class="row" style="gap:6px;margin-bottom:6px"><span class="tag tag-st-${j.status}">${esc(statusLabel(j.status))}</span>
           <span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
         <div class="card-title" style="font-size:16px">${esc(j.title)}</div>
-        <div class="muted" style="font-size:12px;margin-top:4px">${esc(j.address)} · publicada el ${fmtDate(j.created_at)}</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${esc(j.address)} · ${esc(t("index.published_on", { date: fmtDate(j.created_at) }))}</div>
         ${thumbs}
       </div>
       <div class="job-side"><div class="card-price" style="font-size:16px">${money(j.budget_cents)}</div>
         <div class="row" style="gap:6px;justify-content:flex-end">
-          ${j.status === "open" ? `<button class="btn btn-ghost btn-sm" data-edit-job="${j.id}">✏️ Editar</button>` : ""}
-          <button class="btn btn-ghost btn-sm" data-toggle="${j.id}">💬 Presupuestos${j.quotes_count ? ` (${j.quotes_count})` : ""}</button>
+          ${j.status === "open" ? `<button class="btn btn-ghost btn-sm" data-edit-job="${j.id}">${esc(t("dash.edit"))}</button>` : ""}
+          <button class="btn btn-ghost btn-sm" data-toggle="${j.id}">${esc(t("dash.quotes"))}${j.quotes_count ? ` (${j.quotes_count})` : ""}</button>
         </div></div>
     </div>
     ${progressHtml(j)}
@@ -187,20 +187,20 @@ function openEditJobModal(job, onSaved) {
   let ov = $("#editJobOverlay");
   if (!ov) {
     document.body.insertAdjacentHTML("beforeend", `
-    <div class="overlay" id="editJobOverlay" role="dialog" aria-modal="true" aria-label="Editar obra">
+    <div class="overlay" id="editJobOverlay" role="dialog" aria-modal="true" aria-label="${esc(t("post.edit_modal"))}">
       <form class="modal modal-wide" id="editJobForm" novalidate>
-        <div class="modal-title">Editar <span>obra</span></div>
-        <div class="fg"><label class="fl" for="eTitle">Título</label><input class="fi" id="eTitle" maxlength="120" required></div>
-        <div class="fg"><label class="fl" for="eDesc">Descripción</label><textarea class="fi" id="eDesc" rows="3" maxlength="4000" required></textarea></div>
+        <div class="modal-title">${t("post.edit_html")}</div>
+        <div class="fg"><label class="fl" for="eTitle">${esc(t("post.title"))}</label><input class="fi" id="eTitle" maxlength="120" required></div>
+        <div class="fg"><label class="fl" for="eDesc">${esc(t("post.desc"))}</label><textarea class="fi" id="eDesc" rows="3" maxlength="4000" required></textarea></div>
         <div class="form-row">
-          <div class="fg"><label class="fl" for="eCat">Categoría</label><select class="fi" id="eCat"></select></div>
-          <div class="fg"><label class="fl" for="eBudget">Presupuesto (€)</label><input class="fi" type="number" id="eBudget" min="0" step="1"><div class="hint">Vacío = a convenir</div></div>
+          <div class="fg"><label class="fl" for="eCat">${esc(t("post.category"))}</label><select class="fi" id="eCat"></select></div>
+          <div class="fg"><label class="fl" for="eBudget">${esc(t("post.budget"))}</label><input class="fi" type="number" id="eBudget" min="0" step="1"><div class="hint">${esc(t("post.budget_hint"))}</div></div>
         </div>
-        <div class="fg"><label class="fl" for="ePhone">Teléfono de contacto (opcional)</label><input class="fi" id="ePhone" type="tel" maxlength="30"></div>
-        <div class="fg"><label class="fl">Fotos (máx. 5)</label><div id="editJobPhotos"></div></div>
+        <div class="fg"><label class="fl" for="ePhone">${esc(t("post.phone"))}</label><input class="fi" id="ePhone" type="tel" maxlength="30"></div>
+        <div class="fg"><label class="fl">${esc(t("post.photos"))}</label><div id="editJobPhotos"></div></div>
         <div class="mf">
-          <button class="btn btn-ghost" type="button" data-close>Cerrar</button>
-          <button class="btn btn-primary" type="submit">Guardar cambios</button>
+          <button class="btn btn-ghost" type="button" data-close>${esc(t("common.close"))}</button>
+          <button class="btn btn-primary" type="submit">${esc(t("post.save"))}</button>
         </div>
       </form>
     </div>`);
@@ -221,13 +221,13 @@ function openEditJobModal(job, onSaved) {
       fd.append("file", file);
       const ph = await api.upload(`/jobs/${job.id}/photos`, fd);
       photosChanged = true;
-      toast("Foto añadida", "success");
+      toast(t("photos.added"), "success");
       return ph;
     },
     onDelete: async (pid) => {
       await api.del(`/jobs/${job.id}/photos/${pid}`);
       photosChanged = true;
-      toast("Foto eliminada");
+      toast(t("photos.deleted"));
     },
     onReorder: async (ids) => {
       await api.put(`/jobs/${job.id}/photos/order`, { photo_ids: ids });
@@ -248,7 +248,7 @@ function openEditJobModal(job, onSaved) {
           contact_phone: $("#ePhone").value.trim() || null,
         });
         closeModal("editJobOverlay");
-        toast("Obra actualizada", "success");
+        toast(t("post.updated"), "success");
         onSaved();
       } catch (err) { toastError(err); }
     });
@@ -278,28 +278,28 @@ async function toggleQuotes(jobId, job) {
 async function renderPro() {
   const quotes = await api.get("/quotes/mine");
   const body = $("#dashBody");
-  body.innerHTML = `<h2 class="h2">Mis presupuestos (${quotes.length})</h2>
+  body.innerHTML = `<h2 class="h2">${esc(t("dash.my_quotes", { n: quotes.length }))}</h2>
     ${quotes.length ? quotes.map(q => `<div class="list-item">
-      <div class="grow"><div class="row" style="gap:6px">${quoteTag(q.status)}<span class="tag tag-st-${q.job_status}">Obra: ${STATUS_LABEL[q.job_status]}</span></div>
+      <div class="grow"><div class="row" style="gap:6px">${quoteTag(q.status)}<span class="tag tag-st-${q.job_status}">${esc(t("dash.job_status", { status: statusLabel(q.job_status) }))}</span></div>
         <div class="card-title" style="margin-top:6px">${esc(q.job_title)}</div>
-        <div class="muted" style="font-size:12px">${fmtDate(q.created_at)}${q.days ? ` · ${count(q.days, "día", "días")}` : ""}</div></div>
+        <div class="muted" style="font-size:12px">${fmtDate(q.created_at)}${q.days ? ` · ${esc(count("count.day", q.days))}` : ""}</div></div>
       <div class="actions" style="flex-direction:column;align-items:flex-end">
         <div class="card-price">${money(q.price_cents, true)}</div>
-        ${q.status === "pending" ? `<button class="btn btn-ghost btn-sm" data-withdraw="${q.id}">Retirar</button>` : ""}
+        ${q.status === "pending" ? `<button class="btn btn-ghost btn-sm" data-withdraw="${q.id}">${esc(t("dash.withdraw"))}</button>` : ""}
         ${q.status === "accepted" && q.job_status === "in_progress"
-          ? `<button class="btn btn-primary btn-sm" data-done="${q.job_id}">🔨 Trabajo terminado</button>` : ""}
+          ? `<button class="btn btn-primary btn-sm" data-done="${q.job_id}">${esc(t("dash.mark_done"))}</button>` : ""}
       </div></div>`).join("")
-    : `<div class="empty"><div class="empty-icon">💶</div><div class="empty-txt">Aún no has enviado presupuestos.</div>
-       <a class="btn btn-primary" style="margin-top:14px" href="./">Buscar obras en el mapa</a></div>`}`;
+    : `<div class="empty"><div class="empty-icon">💶</div><div class="empty-txt">${esc(t("dash.no_quotes"))}</div>
+       <a class="btn btn-primary" style="margin-top:14px" href="./">${esc(t("dash.find_jobs"))}</a></div>`}`;
   body.onclick = async (e) => {
     const w = e.target.closest("[data-withdraw]");
     if (w && await withdrawQuote(+w.dataset.withdraw)) return render();
     const d = e.target.closest("[data-done]");
     if (d) busy(d, async () => {
-      if (!confirm("¿Marcar este trabajo como terminado? Avisaremos al cliente para que lo confirme.")) return;
+      if (!confirm(t("dash.mark_done_q"))) return;
       try {
         await api.post(`/jobs/${+d.dataset.done}/done`);
-        toast("Trabajo marcado como terminado", "success");
+        toast(t("dash.marked_done"), "success");
         render();
       } catch (err) { toastError(err); }
     });

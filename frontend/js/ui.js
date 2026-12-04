@@ -1,7 +1,7 @@
 // Shared UI helpers: toast, modals, formatting, categories, escaping, debounce.
 import { api } from "./api.js";
 import { initConsent } from "./consent.js";
-import { bindLangSwitcher, getLocale, initI18n, langSwitcherHtml, t } from "./i18n.js";
+import { bindLangSwitcher, fmtNum, getLocale, initI18n, langSwitcherHtml, t, tp } from "./i18n.js";
 // The one category table: label + icon file in /assets/icons (64 px WebP, shown at 18–32 px)
 export const CATEGORIES = {
   renovation: { label: "Reformas",     icon: "reformas" },
@@ -42,7 +42,7 @@ export function initFilterScroll(strip) {
   const arrow = (dir) => {
     const b = Object.assign(document.createElement("button"), {
       type: "button", className: `filters-arrow ${dir}`, textContent: dir === "prev" ? "‹" : "›", tabIndex: -1 });
-    b.setAttribute("aria-label", dir === "prev" ? "Categorías anteriores" : "Más categorías");
+    b.setAttribute("aria-label", t(dir === "prev" ? "index.cats_prev" : "index.cats_next"));
     return b;
   };
   const prev = arrow("prev"), next = arrow("next");
@@ -87,14 +87,11 @@ export function revealPill(strip, pill, behavior = "smooth") {
   if (to != null) strip.scrollTo({ left: Math.max(0, to), behavior });
 }
 
-/** Spanish counters: 1 → singular, 0 and 2+ → plural. count(2, "trabajo", "trabajos") → "2 trabajos". */
-export const plural = (n, one, many) => (Math.abs(n) === 1 ? one : many);
-export const count = (n, one, many) => `${n} ${plural(n, one, many)}`;
+/** Counters in the current language: count("count.job", 5) → "5 obras" / "5 заказов" (CLDR plural forms). */
+export const count = (key, n) => tp(key, n);
 
-export const STATUS_LABEL = {
-  open: "Abierta", in_progress: "En curso", completed: "Completada",
-  expired: "Caducada", cancelled: "Cancelada",
-};
+/** Job status label (status.<key>). */
+export const statusLabel = (s) => t(`status.${s}`);
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -102,10 +99,8 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (s) => (s == null ? "" : String(s).replace(/[&<>"']/g, (c) => ESC[c]));
 
-const eur = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
-const eur2 = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
-export const money = (cents, exact = false) =>
-  cents == null ? t("index.to_agree") : (exact ? eur2 : eur).format(cents / 100);
+export const money = (cents, exact = false) => cents == null ? t("index.to_agree")
+  : fmtNum(cents / 100, { style: "currency", currency: "EUR", ...(exact ? {} : { maximumFractionDigits: 0 }) });
 export const toCents = (euros) => (euros === "" || euros == null ? null : Math.round(Number(euros) * 100));
 
 export const fmtDate = (iso, opts = { day: "numeric", month: "short" }) =>
@@ -113,7 +108,7 @@ export const fmtDate = (iso, opts = { day: "numeric", month: "short" }) =>
 
 export const stars = (r) => {
   const n = Math.round(r || 0);
-  return `<span class="stars" aria-label="${(r || 0).toFixed(1)} de 5">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>`;
+  return `<span class="stars" aria-label="${esc(t("common.stars_of_5", { r: fmtNum(r || 0, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }))}">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>`;
 };
 
 export const initials = (name) => (name || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
@@ -177,7 +172,7 @@ export async function busy(btn, fn) {
 /** Site-styled replacement for prompt(): resolves with the trimmed text, or null if cancelled (Cancelar, Esc,
  *  backdrop). One shared overlay, no inline handlers (CSP). `min`/`max` mirror the server-side validation. */
 export function askText({ title, text = "", label = "", placeholder = "", min = 1, max = 2000,
-                          confirmLabel = "Aceptar", danger = false }) {
+                          confirmLabel = t("common.accept"), danger = false }) {
   let ov = $("#askOverlay");
   if (!ov) {
     document.body.insertAdjacentHTML("beforeend", `
@@ -188,7 +183,7 @@ export function askText({ title, text = "", label = "", placeholder = "", min = 
         <div class="fg"><label class="fl" for="askInput" id="askLabel"></label>
           <textarea class="fi" id="askInput" rows="4"></textarea>
           <div class="hint" id="askHint" aria-live="polite"></div></div>
-        <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-close>${esc(t("common.cancel"))}</button>
           <button type="submit" class="btn" id="askOk"></button></div>
       </form>
     </div>`);
@@ -206,7 +201,7 @@ export function askText({ title, text = "", label = "", placeholder = "", min = 
   ok.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
   const left = () => {
     const n = input.value.trim().length;
-    hint.textContent = n < min ? `Mínimo ${min} caracteres (faltan ${min - n}).` : `${n} / ${max}`;
+    hint.textContent = n < min ? t("common.min_chars", { min, left: min - n }) : `${n} / ${max}`;
     return n >= min;
   };
   left();
@@ -235,14 +230,9 @@ export function askText({ title, text = "", label = "", placeholder = "", min = 
   });
 }
 
-export const REPORT_REASONS = [
-  ["no_payment", "No pagó"],
-  ["no_show", "No se presentó"],
-  ["bad_work", "Trabajo mal hecho"],
-  ["abusive", "Trato abusivo"],
-  ["spam_scam", "Spam o estafa"],
-  ["other", "Otro"],
-];
+/** Report reason keys (backend REPORT_REASONS); the label is report.reason.<key>. */
+export const REPORT_REASONS = ["no_payment", "no_show", "bad_work", "abusive", "spam_scam", "other"];
+export const reasonLabel = (k) => (REPORT_REASONS.includes(k) ? t(`report.reason.${k}`) : k);
 
 /** Shared report modal (profile / job / chat): posts to POST /api/reports. */
 export function openReportModal({ targetType, targetId, title = "", onSuccess = null }) {
@@ -251,27 +241,27 @@ export function openReportModal({ targetType, targetId, title = "", onSuccess = 
     document.body.insertAdjacentHTML("beforeend", `
     <div class="overlay" id="sharedReportOverlay" role="dialog" aria-modal="true" aria-labelledby="sRepTitle">
       <form class="modal" id="sharedReportForm" novalidate>
-        <div class="modal-title" id="sRepTitle">Denunciar</div>
+        <div class="modal-title" id="sRepTitle">${esc(t("report.title"))}</div>
         <p class="muted" id="sRepSub" style="margin-bottom:14px"></p>
-        <div class="fg"><label class="fl" for="sRepReason">Motivo</label>
-          <select class="fi" id="sRepReason">${REPORT_REASONS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
-        <div class="fg"><label class="fl" for="sRepComment">Detalles</label>
-          <textarea class="fi" id="sRepComment" rows="4" minlength="5" maxlength="1000" placeholder="Describe qué ocurrió (mín. 5 caracteres)…" required></textarea></div>
-        <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button>
-          <button type="submit" class="btn btn-danger">Enviar denuncia</button></div>
+        <div class="fg"><label class="fl" for="sRepReason">${esc(t("report.reason_lbl"))}</label>
+          <select class="fi" id="sRepReason">${REPORT_REASONS.map((k) => `<option value="${k}">${esc(reasonLabel(k))}</option>`).join("")}</select></div>
+        <div class="fg"><label class="fl" for="sRepComment">${esc(t("report.details"))}</label>
+          <textarea class="fi" id="sRepComment" rows="4" minlength="5" maxlength="1000" placeholder="${esc(t("report.details_ph"))}" required></textarea></div>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-close>${esc(t("common.cancel"))}</button>
+          <button type="submit" class="btn btn-danger">${esc(t("report.submit"))}</button></div>
       </form>
     </div>`);
     ov = $("#sharedReportOverlay");
   }
   const form = $("#sharedReportForm");
-  $("#sRepSub").textContent = title ? `Sobre: ${title}` : "";
+  $("#sRepSub").textContent = title ? t("report.about", { title }) : "";
   $("#sRepSub").hidden = !title;
   $("#sRepReason").value = "other";
   $("#sRepComment").value = "";
   form.onsubmit = (e) => {
     e.preventDefault();
     const comment = $("#sRepComment").value.trim();
-    if (comment.length < 5) { $("#sRepComment").focus(); return toast("Explica el motivo (mínimo 5 caracteres)", "error"); }
+    if (comment.length < 5) { $("#sRepComment").focus(); return toast(t("errors.report_reason_short"), "error"); }
     busy(e.submitter, async () => {
       try {
         await api.post("/reports", {
@@ -279,7 +269,7 @@ export function openReportModal({ targetType, targetId, title = "", onSuccess = 
           reason: $("#sRepReason").value, comment,
         });
         closeModal("sharedReportOverlay");
-        toast("Denuncia enviada. El equipo de ObraMap la revisará.", "success");
+        toast(t("report.sent"), "success");
         onSuccess?.();
       } catch (err) { toastError(err); }
     });
@@ -295,16 +285,16 @@ export function categoryOptions(selected = "") {
 // ── Site footer: legal links, one list for every page. Pages mark the slot with
 // <footer class="site-foot" data-site-footer></footer>; root paths because 404.html is served at any depth.
 export const LEGAL_LINKS = [
-  ["/aviso-legal.html", "footer.legal", "Aviso legal"],
-  ["/privacidad.html", "footer.privacy", "Privacidad"],
-  ["/cookies.html", "footer.cookies", "Cookies"],
-  ["/terminos.html", "footer.terms", "Términos"],
+  ["/aviso-legal.html", "footer.legal"],
+  ["/privacidad.html", "footer.privacy"],
+  ["/cookies.html", "footer.cookies"],
+  ["/terminos.html", "footer.terms"],
 ];
 function renderFooters() {
   for (const el of $$("[data-site-footer]")) {
     el.innerHTML = `<span>© ${new Date().getFullYear()} ObraMap</span>` +
-      LEGAL_LINKS.map(([href, key, def]) => `<a href="${href}">${esc(t(key) === key ? def : t(key))}</a>`).join("") +
-      `<button type="button" class="link-btn" data-consent="settings">${esc(t("footer.cookie_settings") === "footer.cookie_settings" ? "Configurar cookies" : t("footer.cookie_settings"))}</button>`;
+      LEGAL_LINKS.map(([href, key]) => `<a href="${href}">${esc(t(key))}</a>`).join("") +
+      `<button type="button" class="link-btn" data-consent="settings">${esc(t("footer.cookie_settings"))}</button>`;
   }
 }
 async function initChrome() {
@@ -324,8 +314,8 @@ else initChrome();
 /** Broken state inside a block: what failed + a retry button (instead of an endless spinner or a blank list). */
 export function errorState(el, err, retry) {
   el.innerHTML = `<div class="empty"><div class="empty-icon">⚠️</div>
-    <div class="empty-txt">No se pudo cargar. ${esc(err?.message || "")}</div>
-    <button class="btn btn-ghost btn-sm" type="button" style="margin-top:12px">↻ Reintentar</button></div>`;
+    <div class="empty-txt">${esc(t("common.load_failed"))} ${esc(err?.message || "")}</div>
+    <button class="btn btn-ghost btn-sm" type="button" style="margin-top:12px">↻ ${esc(t("common.retry"))}</button></div>`;
   el.querySelector("button").addEventListener("click", (e) => busy(e.currentTarget, retry));
 }
 
@@ -367,7 +357,7 @@ export function attachAddressAutocomplete(input, onPick) {
       if (!geoCache.has(q)) geoCache.set(q, await api.get("/geo/search", { q }));
       if (my !== seq) return; // a newer query was typed meanwhile
       results = geoCache.get(q); hl = -1; render();
-      if (!results.length) { box.innerHTML = `<button type="button" disabled>Sin resultados en Barcelona</button>`; box.hidden = false; }
+      if (!results.length) { box.innerHTML = `<button type="button" disabled>${esc(t("post.no_address"))}</button>`; box.hidden = false; }
     } catch (e) { if (my === seq) toastError(e); }
   }, 300);
 
@@ -439,14 +429,14 @@ export function openLightbox(photos, startIndex = 0, { onAdminDelete = null } = 
   let lb = $("#sharedLightbox");
   if (!lb) {
     document.body.insertAdjacentHTML("beforeend", `
-      <div class="lightbox" id="sharedLightbox" role="dialog" aria-modal="true" aria-label="Galería">
-        <button class="lightbox-close" type="button" id="lbClose" aria-label="Cerrar">✕</button>
-        <button class="lightbox-nav prev" type="button" id="lbPrev" aria-label="Anterior">‹</button>
+      <div class="lightbox" id="sharedLightbox" role="dialog" aria-modal="true" aria-label="${esc(t("photos.gallery"))}">
+        <button class="lightbox-close" type="button" id="lbClose" aria-label="${esc(t("common.close"))}">✕</button>
+        <button class="lightbox-nav prev" type="button" id="lbPrev" aria-label="${esc(t("common.prev"))}">‹</button>
         <img class="lightbox-img" id="lbImg" alt="">
-        <button class="lightbox-nav next" type="button" id="lbNext" aria-label="Siguiente">›</button>
+        <button class="lightbox-nav next" type="button" id="lbNext" aria-label="${esc(t("common.next"))}">›</button>
         <div class="lightbox-bar">
           <span id="lbCount"></span>
-          <button class="btn btn-danger btn-sm" type="button" id="lbDel" hidden>🗑 Eliminar foto</button>
+          <button class="btn btn-danger btn-sm" type="button" id="lbDel" hidden>🗑 ${esc(t("photos.delete"))}</button>
         </div>
       </div>`);
     lb = $("#sharedLightbox");
@@ -481,7 +471,7 @@ export function openLightbox(photos, startIndex = 0, { onAdminDelete = null } = 
   delBtn.onclick = async () => {
     const cur = items[idx];
     if (!cur?.id || !onAdminDelete) return;
-    if (!confirm("¿Eliminar esta foto definitivamente?")) return;
+    if (!confirm(t("photos.delete_confirm"))) return;
     await busy(delBtn, async () => {
       await onAdminDelete(cur.id);
       items = items.filter(x => x.id !== cur.id);
@@ -506,8 +496,8 @@ export function renderGalleryHtml(photos) {
     <div class="detail-gallery-track">${photos.map((p, i) =>
       `<div class="detail-gallery-slide" data-slide="${i}"><img src="${esc(p.thumb_url || p.url)}" alt="" loading="lazy" decoding="async"></div>`
     ).join("")}</div>
-    ${photos.length > 1 ? `<button class="detail-gallery-nav prev" type="button" data-gnav="-1" aria-label="Anterior">‹</button>
-      <button class="detail-gallery-nav next" type="button" data-gnav="1" aria-label="Siguiente">›</button>` : ""}
+    ${photos.length > 1 ? `<button class="detail-gallery-nav prev" type="button" data-gnav="-1" aria-label="${esc(t("common.prev"))}">‹</button>
+      <button class="detail-gallery-nav next" type="button" data-gnav="1" aria-label="${esc(t("common.next"))}">›</button>` : ""}
     <div class="detail-gallery-count" data-gcount>1 / ${photos.length}</div>
   </div>`;
 }
@@ -541,7 +531,7 @@ export function createPhotoPicker(container, { max = 5, initial = [], onUpload =
 
   container.innerHTML = `
     <div class="photo-drop" data-drop tabindex="0" role="button">
-      <div class="photo-drop-txt">📷 Arrastra fotos aquí o <b>elige desde tu dispositivo</b> (máx. ${max}, JPG/PNG/WEBP ≤ 5 MB)</div>
+      <div class="photo-drop-txt">${t("post.photos_drop", { max })}</div>
       <input type="file" accept="image/jpeg,image/png,image/webp" multiple>
     </div>
     <div class="photo-grid" data-grid></div>`;
@@ -554,10 +544,10 @@ export function createPhotoPicker(container, { max = 5, initial = [], onUpload =
     grid.innerHTML = items.map((it, i) => `
       <div class="photo-item" draggable="true" data-idx="${i}">
         <img src="${esc(it.url)}" alt="" loading="lazy">
-        <button class="photo-item-del" type="button" data-del="${i}" aria-label="Eliminar">✕</button>
+        <button class="photo-item-del" type="button" data-del="${i}" aria-label="${esc(t("common.delete"))}">✕</button>
         ${items.length > 1 ? `<div class="photo-item-ord">
-          <button type="button" data-mv="-1" data-idx="${i}" ${i === 0 ? "disabled" : ""} aria-label="Mover izquierda">‹</button>
-          <button type="button" data-mv="1" data-idx="${i}" ${i === items.length - 1 ? "disabled" : ""} aria-label="Mover derecha">›</button>
+          <button type="button" data-mv="-1" data-idx="${i}" ${i === 0 ? "disabled" : ""} aria-label="${esc(t("photos.move_left"))}">‹</button>
+          <button type="button" data-mv="1" data-idx="${i}" ${i === items.length - 1 ? "disabled" : ""} aria-label="${esc(t("photos.move_right"))}">›</button>
         </div>` : ""}
       </div>`).join("");
   };
@@ -565,9 +555,9 @@ export function createPhotoPicker(container, { max = 5, initial = [], onUpload =
   async function addFiles(fileList) {
     const files = [...fileList];
     for (const file of files) {
-      if (items.length >= max) { toast(`Máximo ${max} fotos`, "error"); break; }
-      if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) { toast("Solo fotos JPG, PNG o WEBP", "error"); continue; }
-      if (file.size > 5 * 1024 * 1024) { toast("La foto supera 5 MB", "error"); continue; }
+      if (items.length >= max) { toast(t("errors.pro_photos_max", { n: max }), "error"); break; }
+      if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) { toast(t("errors.photo_type"), "error"); continue; }
+      if (file.size > 5 * 1024 * 1024) { toast(t("errors.photo_too_big"), "error"); continue; }
       if (onUpload) {
         try {
           const uploaded = await onUpload(file);

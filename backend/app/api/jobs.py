@@ -360,9 +360,7 @@ async def mark_work_done(job_id: int, bg: BackgroundTasks, user: User = Depends(
     if job.work_done_at is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "La obra ya está marcada como terminada")
     job.work_done_at = datetime.now(timezone.utc)
-    await chat.post_system(db, bg, job_id=job.id, contractor_id=user.id,
-                           text=f"🔨 {user.name} ha marcado el trabajo como terminado. "
-                                "Confírmalo cuando lo hayas revisado para completar la obra y dejar una valoración.")
+    await chat.post_system(db, bg, job_id=job.id, contractor_id=user.id, code="work_done", name=user.name)
     await db.commit()
     bg.add_task(notifications.work_done, job.owner.email, job.owner.name, job.title, user.name, lang=job.owner.lang)
     return _out(*await _get_job(db, job.id))
@@ -384,8 +382,7 @@ async def confirm_work_done(job_id: int, bg: BackgroundTasks, user: User = Depen
     job.status = JobStatus.completed
     await db.execute(update(ContractorProfile).where(ContractorProfile.user_id == q.contractor_id)
                      .values(jobs_completed=ContractorProfile.jobs_completed + 1))
-    await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id,
-                           text=f"🎉 {user.name} ha confirmado el trabajo terminado. ¡Ya puede dejar una valoración!")
+    await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id, code="work_confirmed", name=user.name)
     await db.commit()
     bg.add_task(notifications.work_confirmed, q.contractor.email, q.contractor.name, job.title, lang=q.contractor.lang)
     return _out(*await _get_job(db, job.id), owner_view=True)
@@ -401,8 +398,8 @@ async def cancel_job(job_id: int, bg: BackgroundTasks, user: User = Depends(requ
     q = await db.scalar(select(Quote).where(Quote.job_id == job.id, Quote.status == QuoteStatus.accepted))
     job.status = JobStatus.cancelled
     if q:
-        await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id,
-                               text=f"✖ {user.name} ha cancelado la obra.")
+        await chat.post_system(db, bg, job_id=job.id, contractor_id=q.contractor_id, code="job_cancelled",
+                               name=user.name)
     await db.commit()
     if q:
         bg.add_task(notifications.job_cancelled, q.contractor.email, q.contractor.name, job.title, lang=q.contractor.lang)

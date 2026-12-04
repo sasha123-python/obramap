@@ -1,21 +1,32 @@
 // The only HTTP client. API_BASE comes from the page location — no hard-coded hosts.
-import { getLang, tErr } from "./i18n.js";
+import { getLang, t, tErr } from "./i18n.js";
 
 export const API_BASE = `${location.origin}/api`;
 
 export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code = null) { super(message); this.status = status; this.code = code; }
+}
+
+/** One validation item → text in the current language. Our own rules carry a code (errors.<code>);
+ *  pydantic's built-in ones are named by type, with the field label from fields.<name>. */
+function validationText(e) {
+  if (e.code) return tErr(e.msg, e.code, e.params);
+  const name = (e.loc || []).slice(-1)[0] ?? "";
+  const field = t(`fields.${name}`) === `fields.${name}` ? String(name) : t(`fields.${name}`);
+  const ctx = e.ctx || {};
+  const kinds = {
+    missing: "v_missing", string_too_short: "v_too_short", string_too_long: "v_too_long",
+    greater_than_equal: "v_min", greater_than: "v_min", less_than_equal: "v_max", less_than: "v_max",
+  };
+  const key = kinds[e.type] || "v_invalid";
+  return t(`errors.${key}`, { field, min: ctx.min_length ?? ctx.ge ?? ctx.gt ?? "", max: ctx.max_length ?? ctx.le ?? ctx.lt ?? "" });
 }
 
 function errorMessage(body, status) {
   const d = body && body.detail;
-  if (typeof d === "string") return tErr(d);
-  if (Array.isArray(d) && d.length) {
-    // pydantic validation error: our own Spanish rule ("Value error, …") as is, otherwise "field: message"
-    return d.map(e => e.msg?.startsWith("Value error, ") ? tErr(e.msg.slice(13))
-      : `${(e.loc || []).slice(-1)[0] ?? ""}: ${e.msg}`.replace(/^: /, "")).join(" · ");
-  }
-  return status >= 500 ? tErr("Error del servidor. Inténtalo de nuevo.") : `Error ${status}`;
+  if (typeof d === "string") return tErr(d, body.code, body.params);
+  if (Array.isArray(d) && d.length) return d.map(validationText).join(" · ");
+  return status >= 500 ? t("errors.server_error") : t("errors.http", { status });
 }
 
 async function request(method, path, body) {
@@ -30,11 +41,11 @@ async function request(method, path, body) {
   try {
     res = await fetch(API_BASE + path, opts);
   } catch {
-    throw new ApiError(0, tErr("Sin conexión con el servidor"));
+    throw new ApiError(0, t("errors.offline"));
   }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, errorMessage(data, res.status));
+  if (!res.ok) throw new ApiError(res.status, errorMessage(data, res.status), data?.code ?? null);
   return data;
 }
 

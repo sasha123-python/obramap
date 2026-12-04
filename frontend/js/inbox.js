@@ -3,7 +3,8 @@
 // Loaded by auth.js, so pages do not import it themselves.
 import { API_BASE, api } from "./api.js";
 import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
-import { $, busy, closeModal, fmtDate, money, openModal, toast, toastError } from "./ui.js";
+import { t } from "./i18n.js";
+import { $, busy, closeModal, esc, fmtDate, money, openModal, toast, toastError } from "./ui.js";
 
 const WS_URL = API_BASE.replace(/^http/, "ws") + "/ws";
 const listeners = new Set();
@@ -100,7 +101,7 @@ const openChat = (c) => location.assign(`messages.html?c=${c.id}`);
 
 export async function writeToPro(contractorId) {
   const u = await requireAuth("login");            // anonymous → login, then continue right here
-  if (u.role !== "client") return toast("Solo los clientes pueden escribir a profesionales", "error");
+  if (u.role !== "client") return toast(t("chat.only_clients_write"), "error");
   if (u.id === contractorId) return;
   const jobs = (await api.get("/jobs/mine")).filter(j => j.status === "open" || j.status === "in_progress");
   const jobId = jobs.length ? await pickJob(jobs) : null;
@@ -112,7 +113,7 @@ export async function writeToPro(contractorId) {
 export async function writeToClient(jobId, ownerId = null) {
   const u = await requireAuth("login");
   if (ownerId && u.id === ownerId) return location.assign(`messages.html?job=${jobId}`);
-  if (u.role !== "contractor") return toast("Solo los profesionales pueden escribir al cliente", "error");
+  if (u.role !== "contractor") return toast(t("chat.only_pros_write"), "error");
   openChat(await api.post("/conversations", { job_id: jobId }));
 }
 
@@ -120,19 +121,19 @@ export async function writeToClient(jobId, ownerId = null) {
 function pickJob(jobs) {
   if (!$("#chatJobOverlay")) {
     document.body.insertAdjacentHTML("beforeend", `
-    <div class="overlay" id="chatJobOverlay" role="dialog" aria-modal="true" aria-label="Elegir obra">
+    <div class="overlay" id="chatJobOverlay" role="dialog" aria-modal="true" aria-label="${esc(t("chat.pick_job"))}">
       <form class="modal" id="chatJobForm">
-        <div class="modal-title">¿Sobre qué <span>obra</span>?</div>
-        <p class="muted" style="margin-bottom:14px">Así el profesional podrá enviarte un presupuesto en el chat.</p>
+        <div class="modal-title">${t("chat.pick_job_html")}</div>
+        <p class="muted" style="margin-bottom:14px">${esc(t("chat.pick_job_hint"))}</p>
         <div class="pick-list" id="chatJobList"></div>
-        <div class="mf"><button type="button" class="btn btn-ghost" data-close>Cancelar</button>
-          <button class="btn btn-primary" type="submit">Abrir chat</button></div>
+        <div class="mf"><button type="button" class="btn btn-ghost" data-close>${esc(t("common.cancel"))}</button>
+          <button class="btn btn-primary" type="submit">${esc(t("chat.open_chat"))}</button></div>
       </form>
     </div>`);
   }
   const list = $("#chatJobList");
   list.replaceChildren(...jobs.map((j, i) => pickRow(String(j.id), j.title, `${money(j.budget_cents)} · ${fmtDate(j.created_at)}`, i === 0)),
-    pickRow("", "Solo una consulta", "Sin obra concreta", false));
+    pickRow("", t("chat.just_question"), t("chat.no_job"), false));
   openModal("chatJobOverlay");
   return new Promise((resolve) => {
     const form = $("#chatJobForm"), ov = $("#chatJobOverlay");

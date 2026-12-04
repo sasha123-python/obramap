@@ -50,12 +50,37 @@ export function tRaw(key) {
   return v !== undefined ? v : lookup(fallback, key);
 }
 
-/** Translate a backend Spanish error string when a translation exists. */
-export function tErr(msg) {
-  if (!msg || currentLang === "es") return msg;
-  const hit = dict?.errors?.[msg];
-  return hit || msg;
+/** Plural: the key holds CLDR forms {one, few, many, other}; {n} is the formatted number.
+ *  tp("count.job", 5) → "5 obras" / "5 заказов". Russian needs one/few/many/other. */
+export function tp(key, n, vars = {}) {
+  const forms = tRaw(key);
+  if (!forms || typeof forms !== "object") return key;
+  const form = forms[new Intl.PluralRules(getLocale()).select(n)] ?? forms.other;
+  return form.replace(/\{(\w+)\}/g, (_, k) => (k === "n" ? fmtNum(n) : vars[k] !== undefined ? String(vars[k]) : `{${k}}`));
 }
+
+/** Number in the current language (1.234 / 1,234 / 1 234). */
+export const fmtNum = (n, opts) => new Intl.NumberFormat(getLocale(), opts).format(n);
+
+/** "hace 5 min" / "5 min ago" / "5 мин. назад" via Intl.RelativeTimeFormat; older than a week → date. */
+export function timeAgo(iso) {
+  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+  const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: "auto", style: "short" });
+  if (s < 60) return t("time.now");
+  if (s < 3600) return rtf.format(-Math.floor(s / 60), "minute");
+  if (s < 86400) return rtf.format(-Math.floor(s / 3600), "hour");
+  if (s < 7 * 86400) return rtf.format(-Math.floor(s / 86400), "day");
+  return new Date(iso).toLocaleDateString(getLocale(), { day: "numeric", month: "short" });
+}
+
+/** Text for a backend error: errors.<code> (with params) in the current language, else the Spanish detail. */
+export function tErr(msg, code = null, params = null) {
+  if (code && lookup(fallback, `errors.${code}`) !== undefined) return t(`errors.${code}`, params);
+  return msg;
+}
+
+/** Text for a backend success body {message, code}. */
+export const tOk = (body) => (body?.code && lookup(fallback, `ok.${body.code}`) !== undefined ? t(`ok.${body.code}`) : body?.message || "");
 
 /** Apply data-i18n attributes inside root. */
 export function applyTranslations(root = document) {
@@ -73,6 +98,12 @@ export function applyTranslations(root = document) {
   }
   for (const el of root.querySelectorAll("[data-i18n-aria]")) {
     el.setAttribute("aria-label", t(el.dataset.i18nAria));
+  }
+  for (const el of root.querySelectorAll("[data-i18n-alt]")) {
+    el.alt = t(el.dataset.i18nAlt);
+  }
+  for (const el of root.querySelectorAll("[data-i18n-content]")) { // <meta name="description">
+    el.setAttribute("content", t(el.dataset.i18nContent));
   }
   // Legal pages: show discrepancy notice when non-Spanish language is active
   const legalArticle = document.querySelector("article.legal");
@@ -128,7 +159,7 @@ export async function setLang(lang, { persistProfile = true, reload = false } = 
 
 export function langSwitcherHtml() {
   const cur = getLang();
-  return `<select class="lang-sel" aria-label="Idioma / Language">
+  return `<select class="lang-sel" aria-label="${t("nav.language")}">
     ${SUPPORTED_LANGS.map((l) => `<option value="${l}"${l === cur ? " selected" : ""}>${l.toUpperCase()}</option>`).join("")}
   </select>`;
 }

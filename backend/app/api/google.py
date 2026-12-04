@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.account import log_consent_from_cookie
 from app.core.config import settings
 from app.core.db import get_db
+from app.core.messages import error_code
 from app.core.security import set_auth_cookie
 from app.models.user import Role, User
 from app.services import notifications
@@ -118,6 +119,7 @@ def _popup_result(ok: bool, *, is_new: bool = False, error: str = "", status_cod
     """Popup page. No inline script (CSP): the result travels as inert JSON, /js/oauth-popup.js posts it to
     the opener on our exact origin. json.dumps + "<" escaping keeps the data block unbreakable."""
     data = json.dumps({"type": "obramap:google", "ok": ok, "isNew": is_new, "error": error,
+                       "code": error_code(error)[0] if error else None,  # the site shows errors.<code>
                        "origin": settings.public_origin}).replace("<", "\\u003c")
     body = f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><title>ObraMap</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
