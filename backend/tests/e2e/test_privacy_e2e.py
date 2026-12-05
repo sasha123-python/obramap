@@ -184,3 +184,41 @@ def test_auth_login_and_password_reset_ui(browser):
     assert "token=" not in pg.url
     assert pg.evaluate("window.__csp") == [] and errors == []
     ctx.close()
+
+
+def test_verify_email_link_signs_in_automatically(browser):
+    """Opening /verificar.html?token=… in a logged-out browser confirms the email and signs the user in at once."""
+    import hashlib
+    import secrets
+    import time
+    from tests.e2e.conftest import _dev_sql
+
+    email = f"verify-e2e-{int(time.time() * 1000)}@test.es"
+    reg = httpx.post(f"{BASE}/api/auth/register", headers={"Origin": BASE}, json={
+        "email": email, "password": PWD, "name": "Verify E2E", "role": "client", "accept_terms": True,
+    })
+    assert reg.status_code == 202, reg.text
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    _dev_sql(
+        "UPDATE email_tokens SET token_hash = :h WHERE user_id = (SELECT id FROM users WHERE email = :e) AND purpose = 'verify'",
+        h=token_hash, e=email,
+    )
+
+    ctx = browser.new_context(locale="es-ES", viewport={"width": 1280, "height": 900})
+    ctx.add_init_script(CSP_PROBE)
+    ctx.add_cookies([consent_cookie()])
+    errors = []
+    ctx.on("page", lambda p: p.on("pageerror", lambda e: errors.append(str(e))))
+    pg = ctx.new_page()
+    pg.goto(f"{BASE}/verificar.html?token={raw_token}")
+    pg.locator("#verifyBox h1").wait_for()
+    assert "token=" not in pg.url
+    assert "confirmado" in pg.locator("#verifyBox h1").inner_text().lower()
+    pg.locator('[data-act="logout"]').wait_for()
+    assert "Verify E2E" in pg.locator("#topbarActions .uname").inner_text()
+    pg.locator('#verifyBox a[href="./"]').click()
+    pg.locator('[data-act="logout"]').wait_for()
+    assert pg.locator('[data-act="login"]').count() == 0
+    assert pg.evaluate("window.__csp") == [] and errors == []
+    ctx.close()

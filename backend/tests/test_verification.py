@@ -96,9 +96,11 @@ def test_ws_refused_until_verified():
 async def test_token_works_once(client, db):
     await make_user(client, verified=False)
     token = mailed_token("ana@test.es")
-    anon = new_client()  # the link works on any device, without a session
+    anon = new_client()  # the link works on any device, without a session, and signs the user in right away
     r = await anon.post("/api/auth/verify-email", json={"token": token})
     assert r.status_code == 200 and r.json() == {"purpose": "verify", "email": "ana@test.es"}
+    anon_me = await anon.get("/api/auth/me")
+    assert anon_me.status_code == 200 and anon_me.json()["email"] == "ana@test.es" and anon_me.json()["email_verified"] is True
     assert (await client.get("/api/auth/me")).json()["email_verified"] is True
     r = await anon.post("/api/auth/verify-email", json={"token": token})
     assert r.status_code == 400 and "ya se ha usado" in r.json()["detail"]
@@ -107,13 +109,32 @@ async def test_token_works_once(client, db):
     await anon.aclose()
 
 
+async def test_verify_email_signs_in_automatically(client, db):
+    """After sign-up (202 without cookie), clicking the emailed verification link signs the user in directly."""
+    r = await client.post("/api/auth/register", json={
+        "email": "auto@test.es", "password": "Password123", "name": "Auto User", "accept_terms": True,
+    })
+    assert r.status_code == 202 and "set-cookie" not in r.headers
+    assert (await client.get("/api/auth/me")).status_code == 401
+
+    token = mailed_token("auto@test.es")
+    bad = await client.post("/api/auth/verify-email", json={"token": "x" * 43})
+    assert bad.status_code == 400 and "set-cookie" not in bad.headers
+
+    ok_r = await client.post("/api/auth/verify-email", json={"token": token})
+    assert ok_r.status_code == 200 and "set-cookie" in ok_r.headers
+    me = (await client.get("/api/auth/me")).json()
+    assert me["email"] == "auto@test.es" and me["email_verified"] is True
+    assert (await client.post("/api/jobs", json=job_body())).status_code == 201
+
+
 async def test_expired_link_then_new_one_from_the_page(client, db):
     await make_user(client, verified=False)
     old = mailed_token("ana@test.es")
     await age_tokens(db, 25 * 60)  # 25 h ago → expired
     anon = new_client()
     r = await anon.post("/api/auth/verify-email", json={"token": old})
-    assert r.status_code == 410
+    assert r.status_code == 410 and "set-cookie" not in r.headers
     assert (await client.get("/api/auth/me")).json()["email_verified"] is False
     r = await anon.post("/api/auth/verify-email/resend", json={"token": old})  # «Enviar un enlace nuevo»
     assert r.status_code == 202 and "sent_to" not in r.json() and "ana@test.es" not in r.text
@@ -122,13 +143,15 @@ async def test_expired_link_then_new_one_from_the_page(client, db):
     assert (await anon.post("/api/auth/verify-email", json={"token": new})).status_code == 200
     # neutral 202 for used/bogus tokens and already-confirmed accounts, with no extra mail sent
     OUTBOX.clear()
-    used_r = await anon.post("/api/auth/verify-email/resend", json={"token": new})
-    bogus_r = await anon.post("/api/auth/verify-email/resend", json={"token": "x" * 43})
+    guest = new_client()
+    used_r = await guest.post("/api/auth/verify-email/resend", json={"token": new})
+    bogus_r = await guest.post("/api/auth/verify-email/resend", json={"token": "x" * 43})
     done_r = await client.post("/api/auth/verify-email/resend")
     assert used_r.status_code == bogus_r.status_code == done_r.status_code == 202
     assert used_r.json() == bogus_r.json() == done_r.json() == r.json()
     assert OUTBOX == []
-    assert (await anon.post("/api/auth/verify-email/resend", json={})).status_code == 401
+    assert (await guest.post("/api/auth/verify-email/resend", json={})).status_code == 401
+    await guest.aclose()
     await anon.aclose()
 
 
