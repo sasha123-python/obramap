@@ -20,7 +20,7 @@ def new_client(**kw):
 # ── 1. every /api route needs a session unless it is explicitly public ──
 PUBLIC = {
     ("GET", "/api/health"), ("GET", "/api/config"),
-    ("POST", "/api/auth/register"), ("POST", "/api/auth/login"), ("POST", "/api/auth/logout"),
+    ("POST", "/api/auth/register"), ("POST", "/api/auth/register/poll"), ("POST", "/api/auth/login"), ("POST", "/api/auth/logout"),
     ("GET", "/api/auth/session"),
     ("GET", "/api/auth/google/login"), ("GET", "/api/auth/google/callback"),
     ("GET", "/api/jobs"), ("GET", "/api/jobs/{job_id}"), ("GET", "/api/geo/search"),

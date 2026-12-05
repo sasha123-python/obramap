@@ -128,6 +128,49 @@ async def test_verify_email_signs_in_automatically(client, db):
     assert (await client.post("/api/jobs", json=job_body())).status_code == 201
 
 
+async def test_cross_device_verify_poll_signs_in_pc_once(client, db):
+    """Register on PC, confirm link on phone → PC polls /auth/register/poll and signs in automatically once.
+    Duplicate/unknown pending tokens always return {status: 'pending'} (no email-existence leak)."""
+    reg = await client.post("/api/auth/register", json={
+        "email": "pc@test.es", "password": "Password123", "name": "PC User", "accept_terms": True,
+    })
+    assert reg.status_code == 202 and "set-cookie" not in reg.headers
+    pending = reg.json()["pending_token"]
+
+    # Before confirmation on phone: poll stays pending and sets no cookie
+    p1 = await client.post("/api/auth/register/poll", json={"pending_token": pending, "remember": True})
+    assert p1.status_code == 200 and p1.json() == {"status": "pending"} and "set-cookie" not in p1.headers
+
+    # Duplicate sign-up gets a dummy pending_token that never authenticates
+    dup = await new_client().post("/api/auth/register", json={
+        "email": "pc@test.es", "password": "OtherPassword1", "name": "Other", "accept_terms": True,
+    })
+    dup_pending = dup.json()["pending_token"]
+
+    # User clicks confirmation link on their PHONE (separate client)
+    phone = new_client()
+    token = mailed_token("pc@test.es")
+    v = await phone.post("/api/auth/verify-email", json={"token": token})
+    assert v.status_code == 200 and "set-cookie" in v.headers
+
+    # Duplicate dummy token STILL stays pending even after real owner verified
+    p_dup = await client.post("/api/auth/register/poll", json={"pending_token": dup_pending})
+    assert p_dup.status_code == 200 and p_dup.json() == {"status": "pending"} and "set-cookie" not in p_dup.headers
+
+    # PC polls and is immediately signed in with httpOnly cookie
+    p2 = await client.post("/api/auth/register/poll", json={"pending_token": pending, "remember": True})
+    assert p2.status_code == 200 and p2.json()["status"] == "authenticated"
+    assert p2.json()["user"]["email"] == "pc@test.es" and "set-cookie" in p2.headers
+    assert (await client.get("/api/auth/me")).json()["email"] == "pc@test.es"
+
+    # One-time claim: polling again with the same pending_token returns pending and sets no cookie
+    other = new_client()
+    p3 = await other.post("/api/auth/register/poll", json={"pending_token": pending})
+    assert p3.status_code == 200 and p3.json() == {"status": "pending"} and "set-cookie" not in p3.headers
+    await phone.aclose()
+    await other.aclose()
+
+
 async def test_expired_link_then_new_one_from_the_page(client, db):
     await make_user(client, verified=False)
     old = mailed_token("ana@test.es")

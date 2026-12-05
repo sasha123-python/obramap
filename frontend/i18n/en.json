@@ -294,6 +294,8 @@
     "verify_title": "Confirm your email.",
     "verify_new": "We've sent a link to {email}. Until then you can browse the map and profiles, but not post, write or send estimates.",
     "verify_change": "We've sent a link to {email} to change your email.",
+    "verify_wait_title": "Confirm your email",
+    "verify_wait_text": "We've sent a link to {email}. As soon as you click “Confirm my email” (even from your phone), you'll be signed in here automatically.",
     "resend": "Resend",
     "warning_title": "Warning {n} of 3 ({reason}):",
     "warning_hint": "Reaching 3 warnings permanently suspends the account."

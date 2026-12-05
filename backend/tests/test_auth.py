@@ -34,7 +34,9 @@ async def test_duplicate_email_same_response_as_new(client):
     r_dup = await client.post("/api/auth/register", json={
         "email": "ANA@test.es", "password": "OtherPassword1", "name": "Other", "accept_terms": True})
     assert r_new.status_code == r_dup.status_code == 202
-    assert r_new.json() == r_dup.json()
+    j_new, j_dup = r_new.json(), r_dup.json()
+    assert len(j_new.pop("pending_token")) >= 32 and len(j_dup.pop("pending_token")) >= 32
+    assert j_new == j_dup
     assert "set-cookie" not in r_new.headers and "set-cookie" not in r_dup.headers
     assert any("Alguien intentó registrarse con tu email" in m["Subject"] and m["To"] == "ana@test.es"
                for m in OUTBOX)

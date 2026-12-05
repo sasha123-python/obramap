@@ -294,6 +294,8 @@
     "verify_title": "Confirma tu email.",
     "verify_new": "Te hemos enviado un enlace a {email}. Hasta entonces puedes ver el mapa y los perfiles, pero no publicar, escribir ni enviar presupuestos.",
     "verify_change": "Te hemos enviado un enlace a {email} para cambiar tu email.",
+    "verify_wait_title": "Confirma tu email",
+    "verify_wait_text": "Te hemos enviado un enlace a {email}. En cuanto pulses «Confirmar mi email» (incluso desde el móvil), entrarás automáticamente aquí.",
     "resend": "Reenviar",
     "warning_title": "Advertencia {n} de 3 ({reason}):",
     "warning_hint": "Al llegar a 3 advertencias la cuenta se suspende permanentemente."
