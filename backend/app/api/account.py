@@ -12,14 +12,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import CHAT_UPLOAD_DIR, UPLOAD_DIR, settings
+from app.core.config import CHAT_UPLOAD_DIR, JOB_UPLOAD_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
 from app.core.deps import check_reauth, get_current_user, get_optional_user
 from app.core.security import (ban_email_hash, client_ip, clear_auth_cookie, consent_limiter, export_limiter,
                                login_limiter)
 from app.models.contractor_profile import ContractorProfile
 from app.models.conversation import Conversation, Message, MessageKind, OfferTemplate, SavedReply
-from app.models.job import Job, JobStatus
+from app.models.job import Job, JobPhoto, JobStatus
 from app.models.quote import Quote, QuoteStatus
 from app.models.review import Review
 from app.models.user import ConsentLog, EmailToken, User
@@ -229,19 +229,21 @@ def _unlink(folder, names) -> None:
             (folder / n).unlink(missing_ok=True)
 
 
-def unlink_account_files(files: tuple[list, list]) -> None:
-    """After the commit: profile photos and chat photos collected by anonymize_account."""
+def unlink_account_files(files: tuple) -> None:
+    """After the commit: profile photos, chat photos and job photos collected by anonymize_account."""
     _unlink(UPLOAD_DIR, files[0])
     _unlink(CHAT_UPLOAD_DIR, files[1])
+    if len(files) > 2:
+        _unlink(JOB_UPLOAD_DIR, files[2])
 
 
-async def anonymize_account(db: AsyncSession, user: User, *, banned: bool = False) -> tuple[list, list]:
+async def anonymize_account(db: AsyncSession, user: User, *, banned: bool = False) -> tuple[list, list, list]:
     """Erase the personal data of a deleted («Eliminar mi cuenta») or banned account; the caller commits,
     then calls unlink_account_files() with the result and closes the user's sockets.
     Deleted: own jobs are deleted. Banned: jobs stay, hidden (every listing filters banned owners), so the
     moderation history still points at them; the address survives only as banned_email_hash (set by the caller)."""
     uid, now = user.id, datetime.now(timezone.utc)
-    files_public, files_chat = [], []
+    files_public, files_chat, files_job = [], [], []
     # contractor side: profile + work photos go; quotes keep price/status (other people's deals) without text
     prof = await db.get(ContractorProfile, uid)
     if prof:
@@ -256,8 +258,31 @@ async def anonymize_account(db: AsyncSession, user: User, *, banned: bool = Fals
             q.job.status = JobStatus.open
     # client side: delete user's jobs (a banned user's jobs are kept hidden)
     if not banned:
-        for j in (await db.scalars(select(Job).where(Job.owner_id == uid))).all():
-            await db.delete(j)
+        user_jobs = (await db.scalars(select(Job).where(Job.owner_id == uid))).all()
+        job_ids = [j.id for j in user_jobs]
+        if job_ids:
+            for ph in (await db.scalars(select(JobPhoto).where(JobPhoto.job_id.in_(job_ids)))).all():
+                files_job.extend([ph.filename, ph.thumb_filename])
+            # Deleting jobs sets conversations.job_id = NULL. Merge duplicate (client, contractor) threads
+            # before deleting so uq_conversations_pair_job is never violated.
+            affected = (await db.scalars(
+                select(Conversation).where(Conversation.job_id.in_(job_ids)).order_by(Conversation.id)
+            )).all()
+            by_pair: dict[tuple[int, int], list[Conversation]] = {}
+            for c in affected:
+                by_pair.setdefault((c.client_id, c.contractor_id), []).append(c)
+            for (cid, pid), convs in by_pair.items():
+                general = await db.scalar(select(Conversation).where(
+                    Conversation.client_id == cid, Conversation.contractor_id == pid, Conversation.job_id.is_(None)))
+                keep = general or convs[0]
+                dups = convs if general else convs[1:]
+                for dup in dups:
+                    await db.execute(update(Message).where(Message.conversation_id == dup.id)
+                                     .values(conversation_id=keep.id))
+                    await db.delete(dup)
+            await db.flush()
+            for j in user_jobs:
+                await db.delete(j)
     # chat: own messages lose their content; the other participant keeps the thread
     for m in (await db.scalars(select(Message).where(Message.sender_id == uid))).all():
         files_chat.append(m.photo)
@@ -277,7 +302,7 @@ async def anonymize_account(db: AsyncSession, user: User, *, banned: bool = Fals
         user.deleted_at = now  # a banned account stays visible to admins (journal, unban)
     user.newsletter = user.notify_messages = user.notify_reminders = False
     user.token_version = (user.token_version or 0) + 1
-    return files_public, files_chat
+    return files_public, files_chat, files_job
 
 
 @router.post("/account/delete", status_code=204, dependencies=[Depends(login_limiter)])
