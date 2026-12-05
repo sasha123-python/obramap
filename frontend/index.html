@@ -6,6 +6,20 @@
   <title data-i18n="meta.index_title">ObraMap Barcelona — obras y profesionales en el mapa</title>
   <meta name="description" data-i18n-content="meta.index_desc" content="Publica tu obra en Barcelona y recibe presupuestos de profesionales cercanos.">
   <meta name="theme-color" content="#0f0f0f">
+  <!-- link previews (WhatsApp, Telegram…): %ORIGIN% is filled in by the server; /?job=<id> gets that job's tags -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ObraMap">
+  <meta property="og:locale" content="es_ES">
+  <meta property="og:title" content="ObraMap Barcelona — obras y profesionales en el mapa">
+  <meta property="og:description" content="Publica tu obra en Barcelona y recibe presupuestos de profesionales cercanos. Gratis y sin comisiones.">
+  <meta property="og:url" content="%ORIGIN%/">
+  <meta property="og:image" content="%ORIGIN%/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ObraMap Barcelona — obras y profesionales en el mapa">
+  <meta name="twitter:description" content="Publica tu obra en Barcelona y recibe presupuestos de profesionales cercanos. Gratis y sin comisiones.">
+  <meta name="twitter:image" content="%ORIGIN%/og-image.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
 
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
@@ -72,11 +86,11 @@
 </div>
 
 <!-- Post job -->
-<div class="overlay" id="postOverlay" role="dialog" aria-modal="true" aria-label="Publicar obra" data-i18n-aria="post.title_modal">
+<div class="overlay" id="postOverlay" data-dirty-guard role="dialog" aria-modal="true" aria-label="Publicar obra" data-i18n-aria="post.title_modal">
   <form class="modal modal-wide" id="postForm" novalidate>
     <div class="modal-title" id="postTitle" data-i18n-html="post.title_html">Publicar <span>obra</span></div>
     <div class="fg"><label class="fl" for="pTitle" data-i18n="post.title">Título</label><input class="fi" id="pTitle" maxlength="120" placeholder="Ej: Reforma baño 8m² en Eixample" data-i18n-ph="post.title_ph" required></div>
-    <div class="fg"><label class="fl" for="pDesc" data-i18n="post.desc">Descripción</label><textarea class="fi" id="pDesc" rows="3" maxlength="4000" placeholder="Describe el trabajo con detalle…" data-i18n-ph="post.desc_ph" required></textarea></div>
+    <div class="fg"><label class="fl" for="pDesc" data-i18n="post.desc">Descripción</label><textarea class="fi" id="pDesc" rows="3" data-limit="job_description" placeholder="Describe el trabajo con detalle…" data-i18n-ph="post.desc_ph" required></textarea></div>
     <div class="form-row">
       <div class="fg"><label class="fl" for="pCat" data-i18n="post.category">Categoría</label><select class="fi" id="pCat"></select></div>
       <div class="fg"><label class="fl" for="pBudget" data-i18n="post.budget">Presupuesto (€)</label><input class="fi" type="number" id="pBudget" min="0" step="1" placeholder="2500"><div class="hint" data-i18n="post.budget_hint">Vacío = a convenir</div></div>
@@ -98,7 +112,7 @@
     <p class="muted" id="quoteJobTitle" style="margin-bottom:18px"></p>
     <div class="fg"><label class="fl" for="qPrice" data-i18n="quote.price">Precio orientativo (€)</label><input class="fi" type="number" id="qPrice" min="1" step="0.01" required><div class="hint" data-i18n="quote.price_hint">Solo informativo: el pago se acuerda directamente entre vosotros.</div></div>
     <div class="fg"><label class="fl" for="qDays" data-i18n="quote.days">Plazo estimado (días)</label><input class="fi" type="number" id="qDays" min="1" max="365" placeholder="7"></div>
-    <div class="fg"><label class="fl" for="qMsg" data-i18n="quote.message">Mensaje</label><textarea class="fi" id="qMsg" rows="4" maxlength="2000" placeholder="Preséntate y explica qué incluye tu precio…" data-i18n-ph="quote.message_ph" required></textarea></div>
+    <div class="fg"><label class="fl" for="qMsg" data-i18n="quote.message">Mensaje</label><textarea class="fi" id="qMsg" rows="4" data-limit="quote_message" placeholder="Preséntate y explica qué incluye tu precio…" data-i18n-ph="quote.message_ph" required></textarea></div>
     <div class="mf">
       <button class="btn btn-ghost" type="button" data-close data-i18n="common.cancel">Cancelar</button>
       <button class="btn btn-primary" type="submit" data-i18n="common.send">Enviar</button>

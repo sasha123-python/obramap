@@ -53,6 +53,8 @@
     "send": "Enviar",
     "delete": "Eliminar",
     "retry": "Reintentar",
+    "discard_changes": "Tienes cambios sin guardar. ¿Cerrar y perderlos?",
+    "back_to_top": "Volver arriba",
     "loading": "Cargando…",
     "load_failed": "No se pudo cargar.",
     "go_map": "Ir al mapa",
@@ -62,6 +64,11 @@
     "no": "No",
     "stars_of_5": "{r} de 5",
     "min_chars": "Mínimo {min} caracteres (faltan {left})."
+  },
+  "share": {
+    "button": "Compartir",
+    "copied": "Enlace copiado",
+    "not_available": "Esta obra ya no está disponible"
   },
   "time": {
     "now": "hace un momento"
@@ -131,6 +138,8 @@
     "to_agree": "A convenir",
     "budget_lbl": "presupuesto",
     "published_on": "Publicado el {date}",
+    "published_ago": "Publicado {ago}",
+    "new_badge": "Nuevo",
     "distance_km": "a {km} km",
     "send_quote": "💶 Enviar presupuesto",
     "view_contact": "📞 Ver contacto del cliente",

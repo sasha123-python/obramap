@@ -22,6 +22,10 @@ class Settings(BaseSettings):
 
     DEBUG: bool = False
     PUBLIC_URL: str = "http://localhost:8000"
+    # site owner on the legal pages (aviso legal, privacidad): the HTML has %OWNER_NAME% / %CONTACT_EMAIL%,
+    # filled in by main.py when the page is served. Change it here only.
+    OWNER_NAME: str = "Oleksandr Naidukh"
+    CONTACT_EMAIL: str = "info@obramap.eu"
     CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:8000"])
 
     JWT_SECRET: str = "change-me"

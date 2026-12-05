@@ -1,9 +1,15 @@
 """FastAPI app: CORS, routers, static frontend, lifespan."""
+import hashlib
+import html
 import json
 import logging
 import asyncio
 import mimetypes
+import os
+import re
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
+from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -13,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -21,6 +28,10 @@ from app.core.config import FRONTEND_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
 from app.core.messages import ERRORS, error_code
 from app.core.security import csp_limiter
+from app.schemas.contractor import ProfileIn
+from app.schemas.job import JobCreate
+from app.schemas.quote import QuoteIn
+from app.schemas.review import ReviewIn
 from app.services import chat
 # static icons (frontend/assets/icons): neither Windows nor the slim Docker image always know .webp
 mimetypes.add_type("image/webp", ".webp")
@@ -179,8 +190,21 @@ async def csp_report(request: Request):
 
 @api.get("/config", tags=["meta"])
 async def public_config():
-    """Feature flags the frontend needs before showing a control (no secrets)."""
-    return {"google_login": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)}
+    """Feature flags the frontend needs before showing a control (no secrets) + text limits for the
+    character counters, read from the same pydantic schemas that validate the requests."""
+    return {"google_login": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET), "limits": TEXT_LIMITS}
+
+
+def _max_len(model, field: str) -> int:
+    return next(m.max_length for m in model.model_fields[field].metadata if getattr(m, "max_length", None))
+
+
+TEXT_LIMITS = {
+    "job_description": _max_len(JobCreate, "description"),
+    "quote_message": _max_len(QuoteIn, "message"),
+    "review_comment": _max_len(ReviewIn, "comment"),
+    "pro_bio": _max_len(ProfileIn, "bio"),
+}
 
 
 for r in (auth.router, account.router, google.router, jobs.router, jobs.geo_router, contractors.router, quotes.router,
@@ -193,15 +217,73 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 
+_PAGES: dict[str, tuple[float, str]] = {}  # html path → (mtime, text with placeholders filled)
+
+
+def _page_text(path: str) -> str:
+    """Page HTML with %ORIGIN% (absolute og:url / og:image: crawlers need them), %OWNER_NAME% and
+    %CONTACT_EMAIL% (legal pages) filled from settings. Cached until the file changes."""
+    mtime = os.stat(path).st_mtime
+    hit = _PAGES.get(path)
+    if not hit or hit[0] != mtime:
+        txt = Path(path).read_text("utf-8")
+        for k, v in (("%ORIGIN%", settings.public_origin), ("%OWNER_NAME%", html.escape(settings.OWNER_NAME)),
+                     ("%CONTACT_EMAIL%", html.escape(settings.CONTACT_EMAIL))):
+            txt = txt.replace(k, v)
+        hit = _PAGES[path] = (mtime, txt)
+    return hit[1]
+
+
+def _set_meta(page: str, key: str, value: str) -> str:
+    """Replace content="…" of <meta property|name="key">; value is escaped here."""
+    return re.sub(rf'(<meta (?:property|name)="{re.escape(key)}" content=")[^"]*(")',
+                  lambda m: m.group(1) + html.escape(value, quote=True) + m.group(2), page, count=1)
+
+
+async def _job_meta(page: str, job_id: int) -> str:
+    """/?job=<id>: WhatsApp/Telegram previews don't run JS, so the shared link gets this job's title, district
+    and first photo in its og:/twitter: tags. A missing/hidden job keeps the generic tags."""
+    try:
+        async with dbmod.SessionLocal() as db:
+            out = jobs._out(*await jobs._get_job(db, job_id))
+    except HTTPException:
+        return page
+    origin = settings.public_origin
+    title = f"{out.title} — ObraMap"
+    place = f"{out.district}, Barcelona" if out.district else "Barcelona"
+    desc = f"📍 {place} · {' '.join(out.description.split())[:160]}"
+    for k, v in (("og:title", title), ("twitter:title", title), ("og:description", desc),
+                 ("twitter:description", desc), ("description", desc), ("og:url", f"{origin}/?job={out.id}")):
+        page = _set_meta(page, k, v)
+    if out.photos:
+        for k in ("og:image", "twitter:image"):
+            page = _set_meta(page, k, origin + out.photos[0].url)
+        page = re.sub(r'\s*<meta property="og:image:(?:width|height)"[^>]*>', "", page)  # sizes of og-image.png
+    return page
+
+
 class Frontend(StaticFiles):
     """Static site; html=True serves frontend/404.html for unknown pages. Unknown /api/* paths fall
-    through to this mount too, and must stay JSON errors, never the HTML page."""
+    through to this mount too, and must stay JSON errors, never the HTML page. HTML pages go through
+    _page_text (placeholders) with their own ETag, so 304s keep working."""
 
     async def get_response(self, path: str, scope):
         # other methods keep StaticFiles' 405; path is normpath'd ("\" separators on Windows)
         if scope["method"] in ("GET", "HEAD") and path.replace("\\", "/").split("/")[0] == "api":
             raise HTTPException(404, "Not Found")
-        return await super().get_response(path, scope)
+        resp = await super().get_response(path, scope)
+        if not (isinstance(resp, FileResponse) and str(resp.path).endswith(".html")):
+            return resp
+        page = _page_text(str(resp.path))
+        job = parse_qs(scope.get("query_string", b"").decode()).get("job", [""])[0]
+        if Path(resp.path).name == "index.html" and job.isdigit() and len(job) < 10:
+            page = await _job_meta(page, int(job))
+        body = page.encode()
+        etag = f'"{hashlib.md5(body).hexdigest()}"'
+        if resp.status_code == 200 and etag in Headers(scope=scope).get("if-none-match", ""):
+            return Response(status_code=304, headers={"etag": etag})
+        return Response(body, status_code=resp.status_code, media_type="text/html; charset=utf-8",
+                        headers={"etag": etag})
 
 
 if FRONTEND_DIR.exists():

@@ -153,14 +153,85 @@ export function openModal(id) {
 export function closeModal(id) {
   document.getElementById(id)?.classList.remove("open");
 }
+/** A form the user has typed into (value ≠ the HTML default, or a picked photo). */
+function formDirty(root) {
+  if (root.querySelector(".photo-item")) return true;
+  return $$("input, textarea, select", root).some((el) => {
+    if (el.type === "file" || el.type === "hidden") return false;
+    if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+    if (el.tagName === "SELECT") return [...el.options].some(o => o.selected !== o.defaultSelected);
+    return el.value !== el.defaultValue;
+  });
+}
+const guardedDirty = () => $$(".overlay.open[data-dirty-guard]").some(formDirty);
+/** User-initiated close (Cancelar, Esc, backdrop): overlays marked data-dirty-guard ask before losing input.
+ *  closeModal() (after a successful submit) never asks. */
+function userClose(ov) {
+  if (ov.hasAttribute("data-dirty-guard") && formDirty(ov) && !confirm(t("common.discard_changes"))) return;
+  ov.classList.remove("open");
+}
 document.addEventListener("click", (e) => {
-  if (e.target.classList?.contains("overlay")) e.target.classList.remove("open");
+  if (e.target.classList?.contains("overlay")) userClose(e.target);
   const c = e.target.closest?.("[data-close]");
-  if (c) c.closest(".overlay")?.classList.remove("open");
+  const ov = c?.closest(".overlay");
+  if (ov) userClose(ov);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") $$(".overlay.open").forEach(o => o.classList.remove("open"));
+  if (e.key === "Escape") $$(".overlay.open").forEach(userClose);
 });
+window.addEventListener("beforeunload", (e) => { if (guardedDirty()) e.preventDefault(); });
+
+/** Share a link: the system share sheet on phones, otherwise copy to the clipboard + toast. */
+export async function shareLink({ title, url }) {
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    try { return await navigator.share({ title, url }); }
+    catch (e) { if (e?.name === "AbortError") return; } // closed by the user; other errors → copy
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast(t("share.copied"), "success");
+  } catch {
+    toast(url); // no clipboard permission: show the link so it can be copied by hand
+  }
+}
+
+// ── Character counters under textareas: <textarea data-limit="job_description">; the limit comes from the
+// backend (/api/config → limits, read from the pydantic schemas), so the two never drift apart.
+let limitsP;
+const limits = () => (limitsP ??= api.get("/config").then(c => c.limits || {}).catch(() => { limitsP = null; return {}; }));
+function paintCounter(el) {
+  const c = el.nextElementSibling;
+  if (c?.classList.contains("char-count") && el.maxLength > 0) {
+    c.textContent = `${fmtNum(el.value.length)}/${fmtNum(el.maxLength)}`;
+    c.classList.toggle("full", el.value.length >= el.maxLength);
+  }
+}
+export async function charCounters(root = document) {
+  const els = $$("textarea[data-limit]", root);
+  if (!els.length) return;
+  const lim = await limits();
+  for (const el of els) {
+    if (lim[el.dataset.limit]) el.maxLength = lim[el.dataset.limit];
+    if (!el.nextElementSibling?.classList.contains("char-count")) {
+      el.insertAdjacentHTML("afterend", `<div class="char-count" aria-live="polite"></div>`);
+    }
+    paintCounter(el);
+  }
+}
+document.addEventListener("input", (e) => { if (e.target.matches?.("textarea[data-limit]")) paintCounter(e.target); });
+// forms built later (profile editor, edit job) or filled from code: the counter appears / refreshes on focus
+document.addEventListener("focusin", (e) => { if (e.target.matches?.("textarea[data-limit]")) charCounters(e.target.parentElement); });
+document.addEventListener("reset", (e) => setTimeout(() => $$("textarea[data-limit]", e.target).forEach(paintCounter)));
+
+/** "↑" button for a long scrolling list / page; shows after one screen of scrolling. */
+function initBackToTop(scroller) {
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "to-top", hidden: true, textContent: "↑" });
+  b.setAttribute("aria-label", t("common.back_to_top"));
+  b.title = t("common.back_to_top");
+  scroller.after(b);
+  scroller.addEventListener("scroll", () => { b.hidden = scroller.scrollTop < scroller.clientHeight; }, { passive: true });
+  b.addEventListener("click", () => scroller.scrollTo({ top: 0, behavior: "smooth" }));
+}
 
 /** Run an async action while disabling the button (prevents double submits). */
 export async function busy(btn, fn) {
@@ -301,6 +372,8 @@ async function initChrome() {
   await initI18n();
   renderFooters();
   initConsent();
+  for (const el of $$("#list, main.page")) initBackToTop(el);
+  charCounters();
   // On legal/static pages without #topbarActions, add language switcher into topbar
   const tb = $(".topbar");
   if (tb && !$("#topbarActions") && !$(".lang-sel", tb)) {

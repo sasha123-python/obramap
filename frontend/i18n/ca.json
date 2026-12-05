@@ -53,6 +53,8 @@
     "send": "Enviar",
     "delete": "Eliminar",
     "retry": "Tornar-ho a provar",
+    "discard_changes": "Tens canvis sense desar. Vols tancar i perdre'ls?",
+    "back_to_top": "Tornar a dalt",
     "loading": "Carregant…",
     "load_failed": "No s'ha pogut carregar.",
     "go_map": "Anar al mapa",
@@ -62,6 +64,11 @@
     "no": "No",
     "stars_of_5": "{r} de 5",
     "min_chars": "Mínim {min} caràcters (en falten {left})."
+  },
+  "share": {
+    "button": "Compartir",
+    "copied": "Enllaç copiat",
+    "not_available": "Aquesta obra ja no està disponible"
   },
   "time": {
     "now": "fa un moment"
@@ -131,6 +138,8 @@
     "to_agree": "A convenir",
     "budget_lbl": "pressupost",
     "published_on": "Publicat el {date}",
+    "published_ago": "Publicat {ago}",
+    "new_badge": "Nou",
     "distance_km": "a {km} km",
     "send_quote": "💶 Enviar pressupost",
     "view_contact": "📞 Veure el contacte del client",

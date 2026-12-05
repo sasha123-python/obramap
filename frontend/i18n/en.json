@@ -53,6 +53,8 @@
     "send": "Send",
     "delete": "Delete",
     "retry": "Retry",
+    "discard_changes": "You have unsaved changes. Close and lose them?",
+    "back_to_top": "Back to top",
     "loading": "Loading…",
     "load_failed": "Could not load.",
     "go_map": "Go to map",
@@ -62,6 +64,11 @@
     "no": "No",
     "stars_of_5": "{r} out of 5",
     "min_chars": "At least {min} characters ({left} to go)."
+  },
+  "share": {
+    "button": "Share",
+    "copied": "Link copied",
+    "not_available": "This job is no longer available"
   },
   "time": {
     "now": "just now"
@@ -131,6 +138,8 @@
     "to_agree": "To be agreed",
     "budget_lbl": "budget",
     "published_on": "Posted on {date}",
+    "published_ago": "Posted {ago}",
+    "new_badge": "New",
     "distance_km": "{km} km away",
     "send_quote": "💶 Send estimate",
     "view_contact": "📞 View client contact",
