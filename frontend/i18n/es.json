@@ -1,9 +1,9 @@
 {
   "lang_name": "Español",
   "meta": {
-    "index_title": "ObraMap Barcelona — obras y profesionales en el mapa",
-    "index_desc": "Publica tu obra en Barcelona y recibe presupuestos de profesionales cercanos.",
-    "contractor_title": "Profesional — ObraMap",
+    "index_title": "ObraMap — obras y reformas en Barcelona",
+    "index_desc": "ObraMap Barcelona: publica gratis tu obra o reforma en el mapa y recibe presupuestos de profesionales cercanos en Barcelona, sin comisiones ni intermediarios.",
+    "contractor_title": "ObraMap — perfil de profesional de reformas en Barcelona",
     "dashboard_title": "Mi panel — ObraMap",
     "messages_title": "Mensajes — ObraMap",
     "admin_title": "Denuncias y sanciones — ObraMap",
@@ -11,10 +11,10 @@
     "reset_title": "Restablecer contraseña — ObraMap",
     "e404_title": "Página no encontrada — ObraMap",
     "e500_title": "Error del servidor — ObraMap",
-    "legal_title": "Aviso legal — ObraMap",
-    "privacy_title": "Política de privacidad — ObraMap",
-    "cookies_title": "Política de cookies — ObraMap",
-    "terms_title": "Términos y condiciones — ObraMap"
+    "legal_title": "ObraMap — aviso legal e información del titular",
+    "privacy_title": "ObraMap — política de privacidad y protección de datos",
+    "cookies_title": "ObraMap — política de cookies técnicas del sitio",
+    "terms_title": "ObraMap — términos y condiciones de uso"
   },
   "page": {
     "loading_profile": "Cargando perfil…",

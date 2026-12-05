@@ -89,8 +89,8 @@ async def test_pages_load_nothing_from_third_parties_and_have_no_inline_code():
         for tag in re.findall(r"<(?:script|link)\b[^>]*>", html):
             src = re.search(r'(?:src|href)="([^"]+)"', tag)
             assert not (src and re.match(r"(https?:)?//", src.group(1))), f"{p.name}: external {tag}"
-        # CSP script-src 'self': no inline <script> bodies and no on*= handlers
-        assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>\s*\S", html), f"{p.name}: inline script"
+        # CSP script-src 'self': no inline <script> bodies (inert JSON-LD data blocks are ok) and no on*= handlers
+        assert not re.search(r'<script(?![^>]*\b(?:src=|type="application/ld\+json"))[^>]*>\s*\S', html), f"{p.name}: inline script"
         assert not re.search(r"\son[a-z]+\s*=", html), f"{p.name}: inline handler"
         assert "fonts.googleapis" not in html and "unpkg.com" not in html
 
