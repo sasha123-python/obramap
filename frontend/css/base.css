@@ -73,6 +73,7 @@ textarea.fi { resize: vertical; min-height: 75px; }
 .tag-cat  { background: #1a2a1a; color: #4ade80; border: 1px solid #2a3a2a; }
 .tag-dist { background: #1a1f2e; color: #7eb3f5; border: 1px solid #2a2f3e; }
 .tag-meta { background: #1a1f2e; color: #aaa;    border: 1px solid #2a2f3e; }
+.tag-new  { background: var(--accent); color: #0f0f0f; border: 1px solid var(--accent); }
 .tag-st-open        { background: #1a2a1a; color: #4ade80; border: 1px solid #2a3a2a; }
 .tag-st-in_progress { background: #2a2414; color: var(--accent); border: 1px solid #3a3220; }
 .tag-st-completed   { background: #14222a; color: #7eb3f5; border: 1px solid #20323a; }

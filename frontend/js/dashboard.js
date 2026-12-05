@@ -191,7 +191,7 @@ function openEditJobModal(job, onSaved) {
       <form class="modal modal-wide" id="editJobForm" novalidate>
         <div class="modal-title">${t("post.edit_html")}</div>
         <div class="fg"><label class="fl" for="eTitle">${esc(t("post.title"))}</label><input class="fi" id="eTitle" maxlength="120" required></div>
-        <div class="fg"><label class="fl" for="eDesc">${esc(t("post.desc"))}</label><textarea class="fi" id="eDesc" rows="3" maxlength="4000" required></textarea></div>
+        <div class="fg"><label class="fl" for="eDesc">${esc(t("post.desc"))}</label><textarea class="fi" id="eDesc" rows="3" data-limit="job_description" required></textarea></div>
         <div class="form-row">
           <div class="fg"><label class="fl" for="eCat">${esc(t("post.category"))}</label><select class="fi" id="eCat"></select></div>
           <div class="fg"><label class="fl" for="eBudget">${esc(t("post.budget"))}</label><input class="fi" type="number" id="eBudget" min="0" step="1"><div class="hint">${esc(t("post.budget_hint"))}</div></div>

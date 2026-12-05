@@ -3,13 +3,20 @@
 import { api } from "./api.js";
 import { getUser, loadMe, onAuthChange, requireAuth } from "./auth.js";
 import { favBtnHtml, loadFavoriteIds } from "./favorites.js";
-import { fmtNum, t, tp } from "./i18n.js";
+import { fmtNum, t, timeAgo, tp } from "./i18n.js";
 import { createMap } from "./map.js";
 import {
   $, $$, CATEGORIES, attachAddressAutocomplete, bindGallery, busy, catLabel, categoryOptions, closeModal,
   createPhotoPicker, debounce, errorState, esc, fmtDate, haversineKm, hideLoading, icon, initFilterScroll, initSheet,
-  money, openModal, openReportModal, renderGalleryHtml, revealPill, toCents, toast, toastError,
+  money, openModal, openReportModal, renderGalleryHtml, revealPill, shareLink, toCents, toast, toastError,
 } from "./ui.js";
+
+const DAY = 86400e3, FULL_DATE = { day: "numeric", month: "long", year: "numeric" };
+const isNew = (j) => Date.now() - new Date(j.created_at) < DAY;
+/** "Publicado hace 2 horas" in the current language; older than a week → "Publicado el 3 dic". */
+const published = (iso) => Date.now() - new Date(iso) < 7 * DAY
+  ? t("index.published_ago", { ago: timeAgo(iso, "long") })
+  : t("index.published_on", { date: fmtDate(iso) });
 
 // ── Jobs mode ──
 export const jobsMode = {
@@ -33,9 +40,9 @@ export const jobsMode = {
       ? `<div class="card-thumb-wrap"><img src="${esc(j.photos[0].thumb_url)}" alt="" loading="lazy" decoding="async">${j.photos.length > 1 ? `<span class="card-thumb-cnt">📷 ${j.photos.length}</span>` : ""}</div>`
       : "";
     const inner = `<div class="card-top"><div class="card-title">${esc(j.title)}</div><div class="row" style="gap:6px;align-items:center">${favBtnHtml("job", j.id)}<div class="card-price">${money(j.budget_cents)}</div></div></div>
-      <div class="card-tags"><span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
+      <div class="card-tags">${isNew(j) ? `<span class="tag tag-new">${esc(t("index.new_badge"))}</span>` : ""}<span class="tag tag-cat">${catLabel(j.category)}</span>${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}</div>
       <p class="card-desc">${esc(j.description)}</p>
-      <div class="card-date">${esc(t("index.published_on", { date: fmtDate(j.created_at) }))}${j._km != null ? ` · ${esc(t("index.distance_km", { km: fmtNum(j._km, { maximumFractionDigits: 1, minimumFractionDigits: 1 }) }))}` : ""}</div>`;
+      <div class="card-date" title="${esc(fmtDate(j.created_at, FULL_DATE))}">${esc(published(j.created_at))}${j._km != null ? ` · ${esc(t("index.distance_km", { km: fmtNum(j._km, { maximumFractionDigits: 1, minimumFractionDigits: 1 }) }))}` : ""}</div>`;
     return thumb ? `<div class="card-with-thumb">${thumb}<div class="card-body">${inner}</div></div>` : inner;
   },
   detail(j) {
@@ -63,15 +70,21 @@ export const jobsMode = {
       <p class="detail-desc">${esc(j.description)}</p>
       <div class="detail-meta">
         ${j.district ? `<span class="tag tag-dist">📍 ${esc(j.district)}</span>` : ""}
-        <span class="tag tag-meta">📅 ${fmtDate(j.created_at, { day: "numeric", month: "long" })}</span>
+        <span class="tag tag-meta" title="${esc(fmtDate(j.created_at, FULL_DATE))}">📅 ${esc(published(j.created_at))}</span>
+        ${isNew(j) ? `<span class="tag tag-new">${esc(t("index.new_badge"))}</span>` : ""}
         <span class="tag tag-meta">👤 ${esc(j.owner_name)}</span>
       </div>
       <div id="contactSlot"></div>
       <div class="detail-actions">${actions}
+        <button class="btn btn-ghost btn-sm" data-act="share">🔗 ${esc(t("share.button"))}</button>
         ${!owner && u ? `<button class="btn btn-ghost btn-sm" data-act="report">${esc(t("index.report_job"))}</button>` : ""}
         <button class="btn btn-ghost btn-sm" data-act="center">${esc(t("index.center_map"))}</button></div>`;
   },
   async action(act, j, ctx) {
+    if (act === "share") {
+      // /?job=<id>: the server puts this job's title/photo in the preview tags, the page opens its card
+      return shareLink({ title: j.title, url: `${location.origin}/?job=${j.id}` });
+    }
     if (act === "login-pro") {
       const u = await requireAuth("register");
       if (u.role !== "contractor") toast(t("index.client_cant_quote"), "error");
@@ -287,6 +300,13 @@ export async function initIndexPage({ modes = [jobsMode] } = {}) {
   await loadFavoriteIds();
   await setMode(mode.key, { push: false });
   hideLoading();
+  // shared link /?job=<id> opens that job's card (once; the param is dropped so a reload starts clean)
+  const shared = +new URLSearchParams(location.search).get("job");
+  if (shared && mode === jobsMode) {
+    history.replaceState(null, "", location.pathname);
+    if (jobsMode.items.some(j => j.id === shared)) select(shared);
+    else toast(t("share.not_available"));
+  }
   if (new URLSearchParams(location.search).has("post")) {
     history.replaceState(null, "", location.pathname);
     document.dispatchEvent(new CustomEvent("obramap:post"));

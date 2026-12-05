@@ -869,3 +869,18 @@ body :is(.job-count #countNum, .detail-price, .quote-price, .adm-stat-n) { font-
 @media (prefers-reduced-motion: reduce) {
   .tour-root, .tour-spot, .tour-tip { transition: none !important; }
 }
+
+/* ── Character counter under a textarea (ui.js charCounters) ── */
+.char-count { font-size: 11px; color: var(--dimmer); text-align: right; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.char-count.full { color: var(--red); }
+
+/* ── "↑" back to top (ui.js initBackToTop): fixed on pages, inside the sidebar on the map list ── */
+.to-top {
+  position: fixed; right: 16px; bottom: calc(16px + var(--cookie-h, 0px)); z-index: 1100;
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface2); color: var(--accent); font-size: 18px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+}
+.to-top:hover { border-color: var(--accent); }
+.to-top[hidden] { display: none; }
+.jobs-list + .to-top { position: relative; right: auto; bottom: auto; align-self: flex-end; flex-shrink: 0; margin: -52px 12px 12px 0; }

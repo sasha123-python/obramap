@@ -22,6 +22,10 @@ class Settings(BaseSettings):
 
     DEBUG: bool = False
     PUBLIC_URL: str = "http://localhost:8000"
+    # site owner on the legal pages (aviso legal, privacidad): the HTML has %OWNER_NAME% / %CONTACT_EMAIL%,
+    # filled in by main.py when the page is served. Change it here only.
+    OWNER_NAME: str = "Oleksandr Naidukh"
+    CONTACT_EMAIL: str = "info@obramap.eu"
     CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:8000"])
 
     JWT_SECRET: str = "change-me"
@@ -59,7 +63,7 @@ class Settings(BaseSettings):
 
     # privacy: bump a version → the cookie banner (frontend/js/consent.js POLICY_VERSION) / terms consent again
     COOKIE_POLICY_VERSION: str = "2026-11-29"
-    TERMS_VERSION: str = "2026-11-29"  # Términos + Privacidad accepted at sign-up
+    TERMS_VERSION: str = "2026-12-05"  # 18+ and Términos + Privacidad accepted at sign-up
     CONSENT_LOG_RETENTION_DAYS: int = 3 * 365
 
     # true → Content-Security-Policy-Report-Only (violations only reported to /api/csp-report)

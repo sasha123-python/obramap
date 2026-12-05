@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title data-i18n="meta.cookies_title">Política de cookies — ObraMap</title>
   <meta name="theme-color" content="#0f0f0f">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ObraMap">
+  <meta property="og:title" content="Política de cookies — ObraMap">
+  <meta property="og:description" content="ObraMap solo usa cookies técnicas: sin analítica ni publicidad.">
+  <meta property="og:url" content="%ORIGIN%/cookies.html">
+  <meta property="og:image" content="%ORIGIN%/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="%ORIGIN%/og-image.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
@@ -16,229 +24,143 @@
   <a class="btn btn-ghost btn-sm back-link" href="./" data-i18n="nav.back_map">← Volver al mapa</a>
 </header>
 
+<!-- Matches the code: obramap_session (core/security.py), obramap_oauth (main.py SessionMiddleware, 600 s),
+     obramap_consent (js/consent.js, 12 months); localStorage obramap_lang (js/i18n.js), obramap_tour_done:* (js/tour.js). -->
 <main class="page"><article class="wrap legal">
 <div data-legal="es" lang="es">
-  <p class="legal-draft">Versión de demostración. Texto pendiente de revisión por un abogado antes del lanzamiento.</p>
   <h1>Política de cookies</h1>
-  <p class="legal-updated">Última actualización: 29 de noviembre de 2026 · versión 2026-11-29</p>
+  <p class="legal-updated">Última actualización: 5 de diciembre de 2026</p>
 
-  <p>Conforme al artículo 22.2 de la LSSI-CE, al RGPD y a la Guía sobre el uso de las cookies de la AEPD, te informamos de las cookies y tecnologías similares que usa ObraMap.</p>
+  <h2>1. Resumen</h2>
+  <p>ObraMap <strong>solo usa cookies técnicas</strong>, imprescindibles para que el sitio funcione. <strong>No usamos cookies de analítica, de publicidad ni de redes sociales</strong>, y no hay scripts de terceros: las fuentes y la librería del mapa se sirven desde nuestro propio servidor. Las cookies técnicas no necesitan tu consentimiento (art. 22.2 LSSI-CE).</p>
 
-  <h2>1. Qué son</h2>
-  <p>Las cookies son pequeños archivos que un sitio web guarda en tu navegador. También existen tecnologías equivalentes, como el almacenamiento local del navegador (localStorage), que sirven para mantener la sesión o recordar preferencias.</p>
-
-  <h2>2. Tu elección</h2>
-  <p>La primera vez que visitas ObraMap te mostramos un aviso con tres opciones del mismo nivel: <strong>«Aceptar todo»</strong>, <strong>«Rechazar todo»</strong> y <strong>«Configurar»</strong>. Las cookies se agrupan en cuatro categorías:</p>
-  <ul>
-    <li><strong>Necesarias</strong> (siempre activas): imprescindibles para que el sitio funcione. No requieren consentimiento (art. 22.2 LSSI-CE).</li>
-    <li><strong>Preferencias</strong>, <strong>Analíticas</strong> y <strong>Marketing</strong>: desactivadas por defecto. <strong>Hoy ObraMap no usa ninguna cookie de estas categorías.</strong> Si en el futuro las usamos, solo se instalarán después de que las aceptes.</li>
-  </ul>
-  <p>Guardamos tu elección durante 12 meses. Pasado ese plazo, o si cambiamos esta política, te volveremos a preguntar. Puedes cambiarla o retirar tu consentimiento en cualquier momento desde <button type="button" class="link-btn" data-consent="settings">«Configurar cookies»</button>, al pie de cada página; al retirarlo, borramos las cookies de las categorías que desactives. Si tienes una cuenta y has iniciado sesión, registramos tu elección como prueba del consentimiento (ver la <a href="privacidad.html">Política de privacidad</a>).</p>
-
-  <h2>3. Cookies que usa ObraMap</h2>
-  <div class="legal-table-wrap">
-  <table class="legal-table">
-    <thead><tr><th>Nombre</th><th>Propia / de terceros</th><th>Finalidad</th><th>Duración</th><th>Categoría</th></tr></thead>
+  <h2>2. Cookies que usamos</h2>
+  <div class="legal-table-wrap"><table class="legal-table">
+    <thead><tr><th>Nombre</th><th>Para qué</th><th>Duración</th></tr></thead>
     <tbody>
-      <tr><td><code>obramap_session</code></td><td>Propia (HttpOnly, no accesible desde JavaScript)</td><td>Mantener la sesión iniciada y autenticarte</td><td>Hasta cerrar el navegador; 30 días si marcas «Recordarme». Se invalida al cerrar sesión</td><td>Necesaria</td></tr>
-      <tr><td><code>obramap_oauth</code></td><td>Propia</td><td>Proteger el inicio de sesión con Google frente a falsificaciones (solo durante ese proceso)</td><td>10 minutos</td><td>Necesaria</td></tr>
-      <tr><td><code>obramap_consent</code></td><td>Propia</td><td>Recordar tu elección sobre cookies (versión de la política, fecha y categorías aceptadas)</td><td>12 meses</td><td>Necesaria</td></tr>
-      <tr><td>Cookies de Google</td><td>De terceros: Google, en accounts.google.com</td><td>Solo si eliges «Entrar con Google», en la ventana de Google</td><td>Según <a href="https://policies.google.com/technologies/cookies?hl=es" rel="noopener">la política de Google</a></td><td>Necesaria para ese inicio de sesión</td></tr>
+      <tr><td><code>obramap_session</code></td><td>Mantener la sesión iniciada (no accesible desde JavaScript).</td><td>Hasta cerrar el navegador; 30 días si marcas «Recordarme».</td></tr>
+      <tr><td><code>obramap_oauth</code></td><td>Proteger el inicio de sesión con Google mientras dura.</td><td>10 minutos.</td></tr>
+      <tr><td><code>obramap_consent</code></td><td>Recordar tu elección en el aviso de cookies.</td><td>12 meses.</td></tr>
     </tbody>
-  </table>
-  </div>
-  <p>En el almacenamiento local del navegador (localStorage) ObraMap solo guarda dos ajustes que tú eliges: el idioma de la interfaz (<code>obramap_lang</code>) y que ya has visto la guía interactiva (<code>obramap_tour_done:…</code>). Es un almacenamiento técnico de preferencias solicitado por ti: no identifica a nadie, no se envía a terceros y no sirve para seguimiento ni publicidad. No caduca; puedes borrarlo desde tu navegador. ObraMap no usa sessionStorage.</p>
-  <p>Las cookies de Google se guardan en su propio dominio: ObraMap no puede leerlas ni borrarlas; puedes eliminarlas desde tu navegador.</p>
+  </table></div>
+  <p>Todas son propias (de ObraMap). No hay cookies de terceros.</p>
 
-  <h2>4. Recursos de terceros sin cookies</h2>
-  <p>Las fuentes tipográficas y la librería del mapa (Leaflet) se sirven desde nuestro propio servidor: no se descarga nada de Google Fonts ni de otros CDN. El único recurso externo que se carga antes de que elijas es:</p>
+  <h2>3. Almacenamiento local (localStorage)</h2>
   <ul>
-    <li><strong>Teselas del mapa</strong> de OpenStreetMap (tile.openstreetmap.org), en la página principal y en los perfiles de profesionales. Tu navegador envía tu dirección IP a la OpenStreetMap Foundation para descargar las imágenes del mapa; estas peticiones no instalan cookies. Es necesario para mostrar el mapa, la función principal del servicio.</li>
+    <li><code>obramap_lang</code> — el idioma que elegiste. Sin caducidad, hasta que lo borres.</li>
+    <li><code>obramap_tour_done:…</code> — que ya viste el tour de bienvenida, para no repetirlo.</li>
   </ul>
-  <p>La búsqueda de direcciones (Nominatim) la hace nuestro servidor: tu IP no se envía a OpenStreetMap en ese caso.</p>
+  <p>Estos datos se quedan en tu navegador y no se envían a nadie.</p>
 
-  <h2>5. Cómo gestionarlas en el navegador</h2>
-  <p>Además del panel «Configurar cookies», puedes bloquear o borrar las cookies desde tu navegador:</p>
-  <ul>
-    <li>Google Chrome: Configuración → Privacidad y seguridad → Cookies y otros datos de sitios.</li>
-    <li>Mozilla Firefox: Ajustes → Privacidad y seguridad → Cookies y datos del sitio.</li>
-    <li>Safari: Ajustes → Privacidad → Gestionar datos de sitios web.</li>
-    <li>Microsoft Edge: Configuración → Cookies y permisos del sitio.</li>
-  </ul>
-  <p>Si bloqueas la cookie <code>obramap_session</code>, no podrás iniciar sesión ni usar el chat.</p>
+  <h2>4. Mapa</h2>
+  <p>Las imágenes del mapa se descargan de los servidores de OpenStreetMap, que reciben tu dirección IP como en cualquier descarga, pero no instalan cookies.</p>
 
-  <h2>6. Cambios</h2>
-  <p>Si añadimos cookies de preferencias, análisis o marketing, actualizaremos esta tabla y la versión de la política, y te pediremos el consentimiento antes de instalarlas. Para cualquier duda, escribe a <a href="mailto:info@obramap.eu">info@obramap.eu</a>.</p>
+  <h2>5. Cómo gestionarlas</h2>
+  <p>Puedes revisar tu elección en <button type="button" class="link-btn" data-consent="settings">Configurar cookies</button> (también en el pie de cada página) y borrar las cookies y el almacenamiento local desde la configuración de tu navegador. Si borras <code>obramap_session</code>, se cerrará tu sesión. Si algún día añadimos cookies no técnicas, te pediremos permiso antes.</p>
 
-  <p class="legal-links"><a href="aviso-legal.html">Aviso legal</a> · <a href="privacidad.html">Política de privacidad</a> · <a href="terminos.html">Términos y condiciones</a></p>
+  <p class="legal-links"><a href="aviso-legal.html">Aviso legal</a> · <a href="privacidad.html">Política de privacidad</a> · <a href="terminos.html">Términos de uso</a></p>
 </div>
 
 <div data-legal="en" lang="en" hidden>
-  <p class="legal-draft">Demo version. This text is pending review by a lawyer before launch.</p>
   <h1>Cookie policy</h1>
-  <p class="legal-updated">Last updated: 29 November 2026 · version 2026-11-29</p>
+  <p class="legal-updated">Last updated: 5 December 2026</p>
 
-  <p>In accordance with article 22.2 of the LSSI-CE, the GDPR and the Spanish Data Protection Agency (AEPD) Guide on the use of cookies, we inform you about the cookies and similar technologies used by ObraMap.</p>
+  <h2>1. Summary</h2>
+  <p>ObraMap <strong>only uses technical cookies</strong>, which are essential for the site to work. <strong>We use no analytics, advertising or social-media cookies</strong>, and there are no third-party scripts: fonts and the map library are served from our own server. Technical cookies do not need your consent (Art. 22.2 LSSI-CE).</p>
 
-  <h2>1. What they are</h2>
-  <p>Cookies are small files that a website stores in your browser. There are also equivalent technologies, such as the browser's local storage (localStorage), used to keep you signed in or remember preferences.</p>
-
-  <h2>2. Your choice</h2>
-  <p>The first time you visit ObraMap we show you a notice with three options of equal prominence: <strong>"Accept all"</strong>, <strong>"Reject all"</strong> and <strong>"Settings"</strong>. Cookies are grouped into four categories:</p>
-  <ul>
-    <li><strong>Necessary</strong> (always on): essential for the site to work. They do not require consent (art. 22.2 LSSI-CE).</li>
-    <li><strong>Preferences</strong>, <strong>Analytics</strong> and <strong>Marketing</strong>: off by default. <strong>ObraMap currently uses no cookies in these categories.</strong> If we use them in the future, they will only be set after you accept them.</li>
-  </ul>
-  <p>We keep your choice for 12 months. After that period, or if we change this policy, we will ask you again. You can change it or withdraw your consent at any time from <button type="button" class="link-btn" data-consent="settings">"Cookie settings"</button> at the bottom of every page; when you withdraw it, we delete the cookies of the categories you switch off. If you have an account and are signed in, we record your choice as proof of consent (see the <a href="privacidad.html">Privacy policy</a>).</p>
-
-  <h2>3. Cookies used by ObraMap</h2>
-  <div class="legal-table-wrap">
-  <table class="legal-table">
-    <thead><tr><th>Name</th><th>First / third party</th><th>Purpose</th><th>Duration</th><th>Category</th></tr></thead>
+  <h2>2. Cookies we use</h2>
+  <div class="legal-table-wrap"><table class="legal-table">
+    <thead><tr><th>Name</th><th>Purpose</th><th>Duration</th></tr></thead>
     <tbody>
-      <tr><td><code>obramap_session</code></td><td>First party (HttpOnly, not accessible from JavaScript)</td><td>Keep you signed in and authenticate you</td><td>Until you close the browser; 30 days if you tick "Remember me". Invalidated when you sign out</td><td>Necessary</td></tr>
-      <tr><td><code>obramap_oauth</code></td><td>First party</td><td>Protect sign-in with Google against forgery (only during that process)</td><td>10 minutes</td><td>Necessary</td></tr>
-      <tr><td><code>obramap_consent</code></td><td>First party</td><td>Remember your cookie choice (policy version, date and accepted categories)</td><td>12 months</td><td>Necessary</td></tr>
-      <tr><td>Google cookies</td><td>Third party: Google, on accounts.google.com</td><td>Only if you choose "Sign in with Google", in Google's window</td><td>According to <a href="https://policies.google.com/technologies/cookies?hl=en" rel="noopener">Google's policy</a></td><td>Necessary for that sign-in</td></tr>
+      <tr><td><code>obramap_session</code></td><td>Keep you signed in (not readable by JavaScript).</td><td>Until you close the browser; 30 days if you tick "Remember me".</td></tr>
+      <tr><td><code>obramap_oauth</code></td><td>Protect the Google sign-in while it is in progress.</td><td>10 minutes.</td></tr>
+      <tr><td><code>obramap_consent</code></td><td>Remember your choice in the cookie notice.</td><td>12 months.</td></tr>
     </tbody>
-  </table>
-  </div>
-  <p>In the browser's local storage (localStorage) ObraMap only keeps two settings that you choose: the interface language (<code>obramap_lang</code>) and the fact that you have already seen the interactive guide (<code>obramap_tour_done:…</code>). This is technical storage of a preference you requested: it identifies no one, is not sent to third parties and is not used for tracking or advertising. It does not expire; you can clear it from your browser. ObraMap does not use sessionStorage.</p>
-  <p>Google cookies are stored on Google's own domain: ObraMap cannot read or delete them; you can remove them from your browser.</p>
+  </table></div>
+  <p>All of them are first-party (ObraMap's own). There are no third-party cookies.</p>
 
-  <h2>4. Third-party resources without cookies</h2>
-  <p>Fonts and the map library (Leaflet) are served from our own server: nothing is downloaded from Google Fonts or other CDNs. The only external resource loaded before you choose is:</p>
+  <h2>3. Local storage</h2>
   <ul>
-    <li><strong>Map tiles</strong> from OpenStreetMap (tile.openstreetmap.org), on the home page and on professionals' profiles. Your browser sends your IP address to the OpenStreetMap Foundation to download the map images; these requests set no cookies. This is necessary to show the map, the main feature of the service.</li>
+    <li><code>obramap_lang</code> — the language you chose. No expiry, until you clear it.</li>
+    <li><code>obramap_tour_done:…</code> — that you have already seen the welcome tour, so it is not repeated.</li>
   </ul>
-  <p>Address search (Nominatim) is done by our server: in that case your IP is not sent to OpenStreetMap.</p>
+  <p>This data stays in your browser and is not sent to anyone.</p>
 
-  <h2>5. How to manage them in your browser</h2>
-  <p>Besides the "Cookie settings" panel, you can block or delete cookies from your browser:</p>
-  <ul>
-    <li>Google Chrome: Settings → Privacy and security → Third-party cookies / Site data.</li>
-    <li>Mozilla Firefox: Settings → Privacy &amp; Security → Cookies and Site Data.</li>
-    <li>Safari: Settings → Privacy → Manage Website Data.</li>
-    <li>Microsoft Edge: Settings → Cookies and site permissions.</li>
-  </ul>
-  <p>If you block the <code>obramap_session</code> cookie, you will not be able to sign in or use the chat.</p>
+  <h2>4. Map</h2>
+  <p>Map images are downloaded from OpenStreetMap's servers, which receive your IP address as with any download, but set no cookies.</p>
 
-  <h2>6. Changes</h2>
-  <p>If we add preference, analytics or marketing cookies, we will update this table and the policy version, and ask for your consent before setting them. For any questions, write to <a href="mailto:info@obramap.eu">info@obramap.eu</a>.</p>
+  <h2>5. How to manage them</h2>
+  <p>You can review your choice in <button type="button" class="link-btn" data-consent="settings">Cookie settings</button> (also in the footer of every page) and delete cookies and local storage in your browser settings. Deleting <code>obramap_session</code> signs you out. If we ever add non-technical cookies, we will ask for your permission first.</p>
 
-  <p class="legal-links"><a href="aviso-legal.html">Legal notice</a> · <a href="privacidad.html">Privacy policy</a> · <a href="terminos.html">Terms and conditions</a></p>
+  <p class="legal-links"><a href="aviso-legal.html">Legal notice</a> · <a href="privacidad.html">Privacy policy</a> · <a href="terminos.html">Terms of use</a></p>
 </div>
 
 <div data-legal="ru" lang="ru" hidden>
-  <p class="legal-draft">Демонстрационная версия. Текст ожидает проверки юристом до запуска.</p>
   <h1>Политика cookies</h1>
-  <p class="legal-updated">Последнее обновление: 29 ноября 2026 г. · версия 2026-11-29</p>
+  <p class="legal-updated">Последнее обновление: 5 декабря 2026 г.</p>
 
-  <p>В соответствии со статьёй 22.2 LSSI-CE, GDPR и Руководством Испанского агентства по защите данных (AEPD) об использовании cookies сообщаем вам, какие cookies и аналогичные технологии использует ObraMap.</p>
+  <h2>1. Кратко</h2>
+  <p>ObraMap <strong>использует только технические cookies</strong>, без которых сайт не работает. <strong>Никаких cookies аналитики, рекламы или соцсетей</strong>, и никаких сторонних скриптов: шрифты и библиотека карты загружаются с нашего собственного сервера. На технические cookies согласие не требуется (ст. 22.2 LSSI-CE).</p>
 
-  <h2>1. Что это такое</h2>
-  <p>Cookies — небольшие файлы, которые сайт сохраняет в вашем браузере. Есть и аналогичные технологии, например локальное хранилище браузера (localStorage), которые служат для поддержания сеанса или запоминания настроек.</p>
-
-  <h2>2. Ваш выбор</h2>
-  <p>При первом посещении ObraMap мы показываем уведомление с тремя равнозначными вариантами: <strong>«Принять все»</strong>, <strong>«Отклонить все»</strong> и <strong>«Настроить»</strong>. Cookies делятся на четыре категории:</p>
-  <ul>
-    <li><strong>Необходимые</strong> (всегда включены): без них сайт не работает. Согласие на них не требуется (ст. 22.2 LSSI-CE).</li>
-    <li><strong>Настройки</strong>, <strong>Аналитика</strong> и <strong>Маркетинг</strong>: по умолчанию выключены. <strong>Сейчас ObraMap не использует cookies этих категорий.</strong> Если в будущем мы начнём их использовать, они будут установлены только после вашего согласия.</li>
-  </ul>
-  <p>Мы храним ваш выбор 12 месяцев. По истечении этого срока или при изменении этой политики мы спросим вас снова. Вы можете изменить выбор или отозвать согласие в любой момент через <button type="button" class="link-btn" data-consent="settings">«Настройки cookies»</button> внизу каждой страницы; при отзыве мы удаляем cookies отключённых категорий. Если у вас есть аккаунт и вы вошли в него, мы записываем ваш выбор как подтверждение согласия (см. <a href="privacidad.html">Политику конфиденциальности</a>).</p>
-
-  <h2>3. Какие cookies использует ObraMap</h2>
-  <div class="legal-table-wrap">
-  <table class="legal-table">
-    <thead><tr><th>Название</th><th>Собственные / сторонние</th><th>Назначение</th><th>Срок</th><th>Категория</th></tr></thead>
+  <h2>2. Какие cookies мы используем</h2>
+  <div class="legal-table-wrap"><table class="legal-table">
+    <thead><tr><th>Название</th><th>Зачем</th><th>Срок</th></tr></thead>
     <tbody>
-      <tr><td><code>obramap_session</code></td><td>Собственная (HttpOnly, недоступна из JavaScript)</td><td>Поддерживать вход и аутентифицировать вас</td><td>До закрытия браузера; 30 дней, если отмечено «Запомнить меня». Аннулируется при выходе</td><td>Необходимая</td></tr>
-      <tr><td><code>obramap_oauth</code></td><td>Собственная</td><td>Защищать вход через Google от подделки (только во время входа)</td><td>10 минут</td><td>Необходимая</td></tr>
-      <tr><td><code>obramap_consent</code></td><td>Собственная</td><td>Запоминать ваш выбор по cookies (версия политики, дата и принятые категории)</td><td>12 месяцев</td><td>Необходимая</td></tr>
-      <tr><td>Cookies Google</td><td>Сторонние: Google, на accounts.google.com</td><td>Только если вы выберете «Войти через Google», в окне Google</td><td>Согласно <a href="https://policies.google.com/technologies/cookies?hl=ru" rel="noopener">политике Google</a></td><td>Необходимы для такого входа</td></tr>
+      <tr><td><code>obramap_session</code></td><td>Держать вас в аккаунте (недоступна для JavaScript).</td><td>До закрытия браузера; 30 дней, если отмечено «Запомнить меня».</td></tr>
+      <tr><td><code>obramap_oauth</code></td><td>Защитить вход через Google, пока он идёт.</td><td>10 минут.</td></tr>
+      <tr><td><code>obramap_consent</code></td><td>Запомнить ваш выбор в уведомлении о cookies.</td><td>12 месяцев.</td></tr>
     </tbody>
-  </table>
-  </div>
-  <p>В локальном хранилище браузера (localStorage) ObraMap хранит только две настройки, которые выбираете вы: язык интерфейса (<code>obramap_lang</code>) и отметку о том, что вы уже прошли интерактивный гид (<code>obramap_tour_done:…</code>). Это техническое хранение настройки по вашему запросу: оно никого не идентифицирует, не передаётся третьим лицам и не используется для отслеживания или рекламы. Срок не ограничен; его можно очистить в браузере. ObraMap не использует sessionStorage.</p>
-  <p>Cookies Google хранятся на собственном домене Google: ObraMap не может их прочитать или удалить; вы можете удалить их в браузере.</p>
+  </table></div>
+  <p>Все они собственные (ObraMap). Сторонних cookies нет.</p>
 
-  <h2>4. Сторонние ресурсы без cookies</h2>
-  <p>Шрифты и библиотека карты (Leaflet) загружаются с нашего сервера: ничего не скачивается из Google Fonts или других CDN. Единственный внешний ресурс, который загружается до вашего выбора:</p>
+  <h2>3. Локальное хранилище (localStorage)</h2>
   <ul>
-    <li><strong>Тайлы карты</strong> OpenStreetMap (tile.openstreetmap.org) на главной странице и в профилях мастеров. Ваш браузер передаёт ваш IP-адрес OpenStreetMap Foundation, чтобы загрузить изображения карты; эти запросы не устанавливают cookies. Это необходимо, чтобы показать карту — основную функцию сервиса.</li>
+    <li><code>obramap_lang</code> — выбранный вами язык. Без срока, пока вы его не удалите.</li>
+    <li><code>obramap_tour_done:…</code> — что вы уже видели приветственный тур, чтобы не показывать его снова.</li>
   </ul>
-  <p>Поиск адресов (Nominatim) выполняет наш сервер: в этом случае ваш IP не передаётся в OpenStreetMap.</p>
+  <p>Эти данные остаются в вашем браузере и никуда не отправляются.</p>
 
-  <h2>5. Как управлять ими в браузере</h2>
-  <p>Помимо панели «Настройки cookies», вы можете блокировать или удалять cookies в браузере:</p>
-  <ul>
-    <li>Google Chrome: Настройки → Конфиденциальность и безопасность → Файлы cookie и другие данные сайтов.</li>
-    <li>Mozilla Firefox: Настройки → Приватность и защита → Куки и данные сайтов.</li>
-    <li>Safari: Настройки → Конфиденциальность → Управлять данными веб-сайтов.</li>
-    <li>Microsoft Edge: Параметры → Файлы cookie и разрешения сайтов.</li>
-  </ul>
-  <p>Если вы заблокируете cookie <code>obramap_session</code>, вы не сможете войти в аккаунт и пользоваться чатом.</p>
+  <h2>4. Карта</h2>
+  <p>Изображения карты загружаются с серверов OpenStreetMap: они получают ваш IP-адрес, как при любой загрузке, но не устанавливают cookies.</p>
 
-  <h2>6. Изменения</h2>
-  <p>Если мы добавим cookies настроек, аналитики или маркетинга, мы обновим эту таблицу и версию политики и попросим вашего согласия до их установки. По любым вопросам пишите на <a href="mailto:info@obramap.eu">info@obramap.eu</a>.</p>
+  <h2>5. Как управлять</h2>
+  <p>Свой выбор можно посмотреть в <button type="button" class="link-btn" data-consent="settings">Настройках cookie</button> (они есть и внизу каждой страницы), а удалить cookies и локальное хранилище — в настройках браузера. Если удалить <code>obramap_session</code>, вы выйдете из аккаунта. Если мы когда-нибудь добавим нетехнические cookies, мы сначала спросим разрешения.</p>
 
   <p class="legal-links"><a href="aviso-legal.html">Правовая информация</a> · <a href="privacidad.html">Политика конфиденциальности</a> · <a href="terminos.html">Условия использования</a></p>
 </div>
 
 <div data-legal="ca" lang="ca" hidden>
-  <p class="legal-draft">Versió de demostració. Text pendent de revisió per un advocat abans del llançament.</p>
   <h1>Política de galetes</h1>
-  <p class="legal-updated">Darrera actualització: 29 de novembre de 2026 · versió 2026-11-29</p>
+  <p class="legal-updated">Darrera actualització: 5 de desembre de 2026</p>
 
-  <p>D'acord amb l'article 22.2 de la LSSI-CE, el RGPD i la Guia sobre l'ús de les galetes de l'AEPD, t'informem de les galetes i tecnologies similars que fa servir ObraMap.</p>
+  <h2>1. Resum</h2>
+  <p>ObraMap <strong>només fa servir galetes tècniques</strong>, imprescindibles perquè el lloc funcioni. <strong>No fem servir galetes d'analítica, de publicitat ni de xarxes socials</strong>, i no hi ha scripts de tercers: les fonts i la llibreria del mapa se serveixen des del nostre servidor. Les galetes tècniques no necessiten el teu consentiment (art. 22.2 LSSI-CE).</p>
 
-  <h2>1. Què són</h2>
-  <p>Les galetes (cookies) són petits fitxers que un lloc web desa al teu navegador. També hi ha tecnologies equivalents, com l'emmagatzematge local del navegador (localStorage), que serveixen per mantenir la sessió o recordar preferències.</p>
-
-  <h2>2. La teva elecció</h2>
-  <p>La primera vegada que visites ObraMap et mostrem un avís amb tres opcions del mateix nivell: <strong>«Acceptar-ho tot»</strong>, <strong>«Rebutjar-ho tot»</strong> i <strong>«Configurar»</strong>. Les galetes s'agrupen en quatre categories:</p>
-  <ul>
-    <li><strong>Necessàries</strong> (sempre actives): imprescindibles perquè el lloc funcioni. No requereixen consentiment (art. 22.2 LSSI-CE).</li>
-    <li><strong>Preferències</strong>, <strong>Analítiques</strong> i <strong>Màrqueting</strong>: desactivades per defecte. <strong>Avui ObraMap no fa servir cap galeta d'aquestes categories.</strong> Si en el futur les fem servir, només s'instal·laran després que les acceptis.</li>
-  </ul>
-  <p>Desem la teva elecció durant 12 mesos. Passat aquest termini, o si canviem aquesta política, t'ho tornarem a preguntar. La pots canviar o retirar el consentiment en qualsevol moment des de <button type="button" class="link-btn" data-consent="settings">«Configurar galetes»</button>, al peu de cada pàgina; en retirar-lo, esborrem les galetes de les categories que desactivis. Si tens un compte i has iniciat sessió, registrem la teva elecció com a prova del consentiment (vegeu la <a href="privacidad.html">Política de privacitat</a>).</p>
-
-  <h2>3. Galetes que fa servir ObraMap</h2>
-  <div class="legal-table-wrap">
-  <table class="legal-table">
-    <thead><tr><th>Nom</th><th>Pròpia / de tercers</th><th>Finalitat</th><th>Durada</th><th>Categoria</th></tr></thead>
+  <h2>2. Galetes que fem servir</h2>
+  <div class="legal-table-wrap"><table class="legal-table">
+    <thead><tr><th>Nom</th><th>Per a què</th><th>Durada</th></tr></thead>
     <tbody>
-      <tr><td><code>obramap_session</code></td><td>Pròpia (HttpOnly, no accessible des de JavaScript)</td><td>Mantenir la sessió iniciada i autenticar-te</td><td>Fins que tanquis el navegador; 30 dies si marques «Recorda'm». S'invalida en tancar la sessió</td><td>Necessària</td></tr>
-      <tr><td><code>obramap_oauth</code></td><td>Pròpia</td><td>Protegir l'inici de sessió amb Google davant falsificacions (només durant aquest procés)</td><td>10 minuts</td><td>Necessària</td></tr>
-      <tr><td><code>obramap_consent</code></td><td>Pròpia</td><td>Recordar la teva elecció sobre galetes (versió de la política, data i categories acceptades)</td><td>12 mesos</td><td>Necessària</td></tr>
-      <tr><td>Galetes de Google</td><td>De tercers: Google, a accounts.google.com</td><td>Només si tries «Entrar amb Google», a la finestra de Google</td><td>Segons <a href="https://policies.google.com/technologies/cookies?hl=ca" rel="noopener">la política de Google</a></td><td>Necessària per a aquest inici de sessió</td></tr>
+      <tr><td><code>obramap_session</code></td><td>Mantenir la sessió iniciada (no accessible des de JavaScript).</td><td>Fins que tanquis el navegador; 30 dies si marques «Recorda'm».</td></tr>
+      <tr><td><code>obramap_oauth</code></td><td>Protegir l'inici de sessió amb Google mentre dura.</td><td>10 minuts.</td></tr>
+      <tr><td><code>obramap_consent</code></td><td>Recordar la teva elecció a l'avís de galetes.</td><td>12 mesos.</td></tr>
     </tbody>
-  </table>
-  </div>
-  <p>A l'emmagatzematge local del navegador (localStorage) ObraMap només desa dos ajustos que tries tu: l'idioma de la interfície (<code>obramap_lang</code>) i que ja has vist la guia interactiva (<code>obramap_tour_done:…</code>). És un emmagatzematge tècnic d'una preferència que has demanat: no identifica ningú, no s'envia a tercers i no serveix per fer seguiment ni publicitat. No caduca; el pots esborrar des del navegador. ObraMap no fa servir sessionStorage.</p>
-  <p>Les galetes de Google es desen al seu propi domini: ObraMap no les pot llegir ni esborrar; les pots eliminar des del navegador.</p>
+  </table></div>
+  <p>Totes són pròpies (d'ObraMap). No hi ha galetes de tercers.</p>
 
-  <h2>4. Recursos de tercers sense galetes</h2>
-  <p>Les fonts tipogràfiques i la llibreria del mapa (Leaflet) se serveixen des del nostre propi servidor: no es descarrega res de Google Fonts ni d'altres CDN. L'únic recurs extern que es carrega abans que triïs és:</p>
+  <h2>3. Emmagatzematge local (localStorage)</h2>
   <ul>
-    <li><strong>Tessel·les del mapa</strong> d'OpenStreetMap (tile.openstreetmap.org), a la pàgina principal i als perfils de professionals. El teu navegador envia la teva adreça IP a l'OpenStreetMap Foundation per descarregar les imatges del mapa; aquestes peticions no instal·len galetes. És necessari per mostrar el mapa, la funció principal del servei.</li>
+    <li><code>obramap_lang</code> — l'idioma que has triat. Sense caducitat, fins que l'esborris.</li>
+    <li><code>obramap_tour_done:…</code> — que ja has vist el tour de benvinguda, per no repetir-lo.</li>
   </ul>
-  <p>La cerca d'adreces (Nominatim) la fa el nostre servidor: en aquest cas la teva IP no s'envia a OpenStreetMap.</p>
+  <p>Aquestes dades es queden al teu navegador i no s'envien a ningú.</p>
 
-  <h2>5. Com gestionar-les al navegador</h2>
-  <p>A més del tauler «Configurar galetes», pots bloquejar o esborrar les galetes des del navegador:</p>
-  <ul>
-    <li>Google Chrome: Configuració → Privadesa i seguretat → Galetes i altres dades de llocs.</li>
-    <li>Mozilla Firefox: Paràmetres → Privadesa i seguretat → Galetes i dades dels llocs.</li>
-    <li>Safari: Configuració → Privadesa → Gestiona les dades dels llocs web.</li>
-    <li>Microsoft Edge: Configuració → Galetes i permisos del lloc.</li>
-  </ul>
-  <p>Si bloqueges la galeta <code>obramap_session</code>, no podràs iniciar sessió ni fer servir el xat.</p>
+  <h2>4. Mapa</h2>
+  <p>Les imatges del mapa es descarreguen dels servidors d'OpenStreetMap, que reben la teva adreça IP com en qualsevol descàrrega, però no instal·len galetes.</p>
 
-  <h2>6. Canvis</h2>
-  <p>Si afegim galetes de preferències, d'anàlisi o de màrqueting, actualitzarem aquesta taula i la versió de la política, i et demanarem el consentiment abans d'instal·lar-les. Per a qualsevol dubte, escriu a <a href="mailto:info@obramap.eu">info@obramap.eu</a>.</p>
+  <h2>5. Com gestionar-les</h2>
+  <p>Pots revisar la teva elecció a <button type="button" class="link-btn" data-consent="settings">Configurar galetes</button> (també al peu de cada pàgina) i esborrar les galetes i l'emmagatzematge local des de la configuració del navegador. Si esborres <code>obramap_session</code>, es tancarà la sessió. Si algun dia afegim galetes no tècniques, et demanarem permís abans.</p>
 
-  <p class="legal-links"><a href="aviso-legal.html">Avís legal</a> · <a href="privacidad.html">Política de privacitat</a> · <a href="terminos.html">Termes i condicions</a></p>
+  <p class="legal-links"><a href="aviso-legal.html">Avís legal</a> · <a href="privacidad.html">Política de privacitat</a> · <a href="terminos.html">Termes d'ús</a></p>
 </div>
 </article><footer class="site-foot" data-site-footer></footer></main>
 <script type="module" src="js/ui.js"></script>

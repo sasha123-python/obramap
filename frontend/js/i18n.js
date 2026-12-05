@@ -62,10 +62,11 @@ export function tp(key, n, vars = {}) {
 /** Number in the current language (1.234 / 1,234 / 1 234). */
 export const fmtNum = (n, opts) => new Intl.NumberFormat(getLocale(), opts).format(n);
 
-/** "hace 5 min" / "5 min ago" / "5 мин. назад" via Intl.RelativeTimeFormat; older than a week → date. */
-export function timeAgo(iso) {
+/** "hace 5 min" / "5 min ago" / "5 мин. назад" via Intl.RelativeTimeFormat; older than a week → date.
+ *  style "long" → "hace 2 horas" / "2 hours ago" / "2 часа назад". */
+export function timeAgo(iso, style = "short") {
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: "auto", style: "short" });
+  const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: "auto", style });
   if (s < 60) return t("time.now");
   if (s < 3600) return rtf.format(-Math.floor(s / 60), "minute");
   if (s < 86400) return rtf.format(-Math.floor(s / 3600), "hour");

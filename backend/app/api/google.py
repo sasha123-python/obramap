@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.account import log_consent_from_cookie
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.messages import error_code
+from app.core.messages import ERRORS, error_code
 from app.core.security import set_auth_cookie
 from app.models.user import Role, User
 from app.services import notifications
@@ -73,8 +73,7 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
             if user.deleted_at is None and user.created_at <= now - timedelta(hours=settings.EMAIL_TOKEN_HOURS):
                 # stale unconfirmed squatter (>24 h): discard it and let the real Google-verified owner sign up
                 if not request.session.get("oauth_terms", False):
-                    return _popup_result(False, error="Aún no tienes cuenta. Ve a «Crear cuenta», acepta los Términos "
-                                                      "y la Política de privacidad y vuelve a pulsar Google.")
+                    return _popup_result(False, error=ERRORS["google_no_account"])
                 await db.delete(user)
                 await db.flush()
                 user = None
@@ -86,9 +85,8 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
         if user:
             user.google_sub = sub
         else:
-            if not request.session.pop("oauth_terms", False):
-                return _popup_result(False, error="Aún no tienes cuenta. Ve a «Crear cuenta», acepta los Términos "
-                                                  "y la Política de privacidad y vuelve a pulsar Google.")
+            if not request.session.pop("oauth_terms", False):  # the sign-up checkbox: 18+ and Términos/Privacidad
+                return _popup_result(False, error=ERRORS["google_no_account"])
             role = Role(request.session.pop("oauth_role", Role.client.value))
             user = User(email=email, name=(info.get("name") or email.split("@")[0])[:80],
                         google_sub=sub, role=role, is_active=True, failed_logins=0,

@@ -173,7 +173,7 @@ function editHtml(p) {
   return `<h2 class="h2">${esc(p ? t("pro.edit_profile") : t("pro.create_profile"))}</h2>
   <form class="panel" id="profileForm" novalidate>
     <div class="fg"><label class="fl" for="eHead">${esc(t("pro.headline"))}</label><input class="fi" id="eHead" maxlength="120" value="${esc(p?.headline || "")}" placeholder="${esc(t("pro.headline_ph"))}"></div>
-    <div class="fg"><label class="fl" for="eBio">${esc(t("pro.bio"))}</label><textarea class="fi" id="eBio" rows="4" maxlength="3000">${esc(p?.bio || "")}</textarea></div>
+    <div class="fg"><label class="fl" for="eBio">${esc(t("pro.bio"))}</label><textarea class="fi" id="eBio" rows="4" data-limit="pro_bio">${esc(p?.bio || "")}</textarea></div>
     <div class="fg"><span class="fl">${esc(t("pro.categories"))}</span><div class="chips">${Object.keys(CATEGORIES).map(k =>
       `<label class="chip-check"><input type="checkbox" name="cat" value="${k}"${sel.has(k) ? " checked" : ""}>${catLabel(k)}</label>`).join("")}</div></div>
     <div class="fg"><label class="fl" for="eAddr">${esc(t("pro.base_address"))}</label><input class="fi" id="eAddr" value="${esc(p?.base_address || "")}" placeholder="${esc(t("post.address_ph"))}"><div class="hint" id="eAddrHint">${esc(p ? `✓ ${t("pro.loc_saved")}` : t("pro.address_hint"))}</div></div>

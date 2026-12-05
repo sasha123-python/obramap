@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title data-i18n="meta.privacy_title">Política de privacidad — ObraMap</title>
   <meta name="theme-color" content="#0f0f0f">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ObraMap">
+  <meta property="og:title" content="Política de privacidad — ObraMap">
+  <meta property="og:description" content="Qué datos trata ObraMap, para qué, durante cuánto tiempo y cómo ejercer tus derechos.">
+  <meta property="og:url" content="%ORIGIN%/privacidad.html">
+  <meta property="og:image" content="%ORIGIN%/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="%ORIGIN%/og-image.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
@@ -16,317 +24,292 @@
   <a class="btn btn-ghost btn-sm back-link" href="./" data-i18n="nav.back_map">← Volver al mapa</a>
 </header>
 
+<!-- owner name / contact placeholders are filled in by the server from OWNER_NAME / CONTACT_EMAIL (backend/app/core/config.py).
+     Retention periods match the code: deploy/backup.sh (7 daily backups), docker-compose.prod.yml (log rotation),
+     CONSENT_LOG_RETENTION_DAYS, account deletion in api/account.py. -->
 <main class="page"><article class="wrap legal">
 <div data-legal="es" lang="es">
-  <p class="legal-draft">Versión de demostración. Texto pendiente de revisión por un abogado y de completar los datos del titular antes del lanzamiento.</p>
   <h1>Política de privacidad</h1>
-  <p class="legal-updated">Última actualización: 29 de noviembre de 2026</p>
+  <p class="legal-updated">Última actualización: 5 de diciembre de 2026</p>
+  <p>Información conforme al artículo 13 del Reglamento (UE) 2016/679 (RGPD) y a la Ley Orgánica 3/2018 (LOPDGDD).</p>
 
-  <p>Tratamos tus datos personales conforme al Reglamento (UE) 2016/679 (RGPD) y a la Ley Orgánica 3/2018 de Protección de Datos Personales y garantía de los derechos digitales (LOPDGDD).</p>
-
-  <h2>1. Responsable del tratamiento</h2>
-  <ul>
-    <li>Responsable: <mark class="legal-ph">[NOMBRE Y APELLIDOS O RAZÓN SOCIAL]</mark></li>
-    <li>NIF / CIF: <mark class="legal-ph">[NIF O CIF]</mark></li>
-    <li>Domicilio: <mark class="legal-ph">[DIRECCIÓN COMPLETA EN ESPAÑA]</mark></li>
-    <li>Correo para privacidad: <a href="mailto:info@obramap.eu">info@obramap.eu</a></li>
-    <li>Delegado de Protección de Datos: no designado por el volumen actual de actividad.</li>
-  </ul>
+  <h2>1. Responsable</h2>
+  <p><strong>%OWNER_NAME%</strong>, persona física, titular de ObraMap (proyecto personal sin ánimo de lucro, sin publicidad y sin pagos). Contacto para cualquier cuestión de privacidad: <a href="mailto:%CONTACT_EMAIL%">%CONTACT_EMAIL%</a>.</p>
 
   <h2>2. Qué datos tratamos</h2>
   <ul>
-    <li><strong>Cuenta:</strong> nombre, correo electrónico, contraseña cifrada con argon2 (o el identificador de Google si entras con Google), teléfono si lo indicas y tipo de cuenta (Cliente o Profesional).</li>
-    <li><strong>Perfil profesional:</strong> especialidades, descripción, zona y radio de trabajo, precio orientativo, años de experiencia y fotos de trabajos.</li>
-    <li><strong>Anuncios de obra:</strong> título, descripción, presupuesto, categoría y ubicación. Recomendamos indicar solo el barrio o una dirección aproximada.</li>
-    <li><strong>Geolocalización («Cerca de mí»):</strong> solo si das permiso en el navegador, para centrar el mapa. No guardamos un historial de ubicaciones.</li>
-    <li><strong>Chat interno:</strong> mensajes, presupuestos orientativos, fotos enviadas y metadatos (fecha, hora y participantes). Solo los ven los participantes; ObraMap puede revisarlos en modo lectura para investigar una denuncia o un abuso (cada consulta queda registrada).</li>
-    <li><strong>Valoraciones:</strong> puntuación y comentario, visibles públicamente en el perfil del Profesional.</li>
-    <li><strong>Moderación y denuncias:</strong> denuncias enviadas o recibidas, advertencias emitidas y, en su caso, motivo de suspensión de cuenta. ObraMap es un servicio gratuito y no trata datos de tarjetas ni gestiona pagos.</li>
-    <li><strong>Datos técnicos:</strong> dirección IP, navegador y registros de seguridad del servidor (por ejemplo, intentos de acceso fallidos).</li>
-    <li><strong>Consentimientos:</strong> la fecha y la versión de los Términos y de esta Política que aceptaste al registrarte, si quieres recibir novedades, y, si has iniciado sesión, tu elección sobre cookies (versión de la política, categorías, fecha, navegador y tu dirección IP sin el último bloque, p. ej. 83.45.120.0).</li>
-    <li><strong>Preferencias de correo:</strong> si quieres recibir avisos de nuevos mensajes y recordatorios.</li>
-  </ul>
-  <p>Las fotos que subes se vuelven a guardar en el servidor sin metadatos EXIF, de modo que no conservan la ubicación GPS ni el modelo de la cámara.</p>
-
-  <h2>3. Finalidades y base jurídica (art. 6.1 RGPD)</h2>
-  <ul>
-    <li>Crear y gestionar tu cuenta, publicar obras, buscar profesionales, chat, presupuestos orientativos y valoraciones: ejecución del contrato (art. 6.1.b).</li>
-    <li>Geolocalización «Cerca de mí»: tu consentimiento (art. 6.1.a), que puedes retirar desde el navegador.</li>
-    <li>Seguridad, moderación de denuncias, prevención del fraude y del abuso (incluidas advertencias y bloqueos permanentes): interés legítimo (art. 6.1.f).</li>
-    <li>Avisos por correo sobre tu actividad (mensajes, presupuestos, recordatorios): ejecución del contrato. Los avisos de mensajes nuevos y recordatorios se pueden desactivar en «Mi panel» → «Mi cuenta» o desde el enlace de cada correo; los avisos de seguridad y moderación de la cuenta se envían siempre.</li>
-    <li>Novedades de ObraMap: solo si marcas la casilla al registrarte (consentimiento, art. 6.1.a). Hoy no enviamos ningún boletín.</li>
-    <li>Registro de consentimientos (Términos, cookies): obligación de poder demostrar el consentimiento (art. 7.1 RGPD, art. 6.1.c).</li>
-    <li>Atender requerimientos de autoridades: obligación legal (art. 6.1.c).</li>
+    <li><strong>Cuenta:</strong> email, nombre, contraseña (solo guardamos un hash, nunca la contraseña), rol (cliente o profesional), idioma, teléfono si lo añades, preferencias de avisos, fecha de aceptación de los Términos.</li>
+    <li><strong>Acceso con Google:</strong> si lo usas, Google nos envía tu email, tu nombre y un identificador de cuenta. No recibimos tu contraseña de Google.</li>
+    <li><strong>Obras y perfiles:</strong> lo que publicas (título, descripción, presupuesto, dirección y su posición en el mapa, teléfono opcional), perfil profesional (categorías, zona, experiencia, descripción), favoritos, presupuestos y valoraciones. En el mapa público la posición de una obra se muestra redondeada (~100 m); la dirección exacta y el teléfono solo los ven profesionales registrados.</li>
+    <li><strong>Fotos:</strong> fotos de obras, de trabajos realizados y del chat. Al subirlas eliminamos los metadatos EXIF (incluida la ubicación GPS).</li>
+    <li><strong>Chat:</strong> mensajes, fotos y propuestas que intercambias con otros usuarios.</li>
+    <li><strong>Moderación:</strong> denuncias que envías o recibes, advertencias, suspensiones y el registro de acciones de los administradores.</li>
+    <li><strong>Datos técnicos:</strong> dirección IP y navegador en los registros del servidor; en el registro de consentimientos de cookies, la IP sin su último bloque.</li>
   </ul>
 
-  <h2>4. Conservación</h2>
+  <h2>3. Para qué y con qué base legal</h2>
   <ul>
-    <li>Cuenta, anuncios, chat y valoraciones: mientras la cuenta esté activa.</li>
-    <li>Ubicación «Cerca de mí»: solo durante la sesión, para centrar el mapa.</li>
-    <li>Tras la baja, los datos se bloquean conforme al art. 32 LOPDGDD durante los plazos de prescripción (en general, 3 años en protección de datos y 5 años para acciones civiles según el art. 1964 del Código Civil). En cuentas suspendidas permanentemente por incumplimiento grave, los datos y el historial de denuncias se conservan bloqueados como prueba y para impedir nuevos registros con el mismo correo o cuenta de Google.</li>
-    <li>Registro de consentimientos de cookies: 3 años desde cada elección; después se borra automáticamente. Si eliminas tu cuenta, el registro deja de estar vinculado a ella.</li>
-    <li>Si eliminas tu cuenta desde «Mi cuenta», borramos o anonimizamos al momento tu nombre, correo, teléfono, perfil, fotos, anuncios y el texto de tus mensajes.</li>
-    <li>Las copias de seguridad del servidor se sobrescriben a los 7 días.</li>
+    <li><strong>Prestar el servicio</strong> (crear la cuenta, publicar, mostrar el mapa, el chat, los presupuestos y las valoraciones, y enviarte los emails necesarios: confirmación, recuperación de contraseña, avisos de mensajes): <em>ejecución de los Términos de uso que aceptas</em> (art. 6.1.b RGPD).</li>
+    <li><strong>Seguridad y moderación</strong> (registros del servidor, límites contra abusos, bloqueo tras intentos fallidos de acceso, revisar denuncias, advertencias y suspensiones, impedir que una cuenta suspendida vuelva a registrarse): <em>interés legítimo</em> en mantener la plataforma segura y libre de fraudes (art. 6.1.f).</li>
+    <li><strong>Novedades de ObraMap</strong>, solo si marcas esa casilla: <em>tu consentimiento</em> (art. 6.1.a), que puedes retirar en «Mi cuenta».</li>
+    <li><strong>Registro de tu elección de cookies:</strong> para poder demostrar el consentimiento (art. 7.1 RGPD).</li>
   </ul>
+  <p>No hacemos perfiles comerciales, no vendemos datos y no tomamos decisiones automatizadas con efectos jurídicos.</p>
 
-  <h2>5. Destinatarios y encargados del tratamiento</h2>
-  <p>No vendemos ni cedemos tus datos con fines comerciales. Solo acceden a ellos:</p>
+  <h2>4. Quién recibe los datos</h2>
+  <p>Otros usuarios ven lo que publicas (obras, perfil, fotos, valoraciones) y, en el chat, lo que envías. Además usamos estos proveedores, que tratan los datos solo por cuenta de ObraMap:</p>
   <ul>
-    <li><strong>Otros Usuarios</strong>, en lo necesario para el servicio: tu perfil público, tus valoraciones, la zona de la obra y los mensajes que envíes. Los datos de contacto del Cliente solo se muestran a Profesionales registrados.</li>
-    <li><strong>DigitalOcean, LLC</strong>: alojamiento, centro de datos en Fráncfort (UE).</li>
-    <li><strong>OpenStreetMap Foundation</strong>: mapas y búsqueda de direcciones (Nominatim).</li>
-    <li><strong>Google LLC</strong>: inicio de sesión con Google, solo si lo usas. Las fuentes tipográficas se sirven desde nuestro servidor, sin contactar con Google.</li>
-    <li><strong>Sendinblue SAS (Brevo)</strong>, Francia (UE): envío de los correos de aviso. En el entorno de desarrollo, Google (Gmail).</li>
-    <li>Administraciones, Fuerzas y Cuerpos de Seguridad y Juzgados, cuando exista obligación legal.</li>
+    <li><strong>DigitalOcean, LLC</strong> — alojamiento del servidor y la base de datos, en su centro de datos de Fráncfort (Alemania).</li>
+    <li><strong>Brevo (Sendinblue SAS, Francia)</strong> — envío de los emails (dirección y contenido del email).</li>
+    <li><strong>Google Ireland Ltd.</strong> — solo si eliges «Continuar con Google».</li>
+    <li><strong>OpenStreetMap Foundation</strong> — tu navegador descarga de ella las imágenes del mapa (recibe tu IP, sin cookies).</li>
   </ul>
-  <p><strong>Transferencias internacionales:</strong> priorizamos proveedores del Espacio Económico Europeo. Cuando un proveedor trate datos fuera del EEE (por ejemplo, en EE. UU.), se hará con garantías adecuadas, como el Marco de Privacidad de Datos UE-EE. UU. o cláusulas contractuales tipo de la Comisión Europea.</p>
+  <p><strong>Transferencias a EE. UU.:</strong> DigitalOcean y Google son empresas estadounidenses o de grupos estadounidenses, por lo que no se descarta un acceso desde EE. UU. Ese caso está cubierto por el Marco de Privacidad de Datos UE-EE. UU. y/o por cláusulas contractuales tipo de la Comisión Europea.</p>
+  <p>Solo cedemos datos a autoridades cuando una ley lo exige.</p>
+
+  <h2>5. Cuánto tiempo los guardamos</h2>
+  <ul>
+    <li><strong>Cuenta y contenidos:</strong> mientras tengas la cuenta. Al eliminarla («Mi cuenta» → «Eliminar mi cuenta») se borran al momento tu perfil, tus obras y tus fotos; tus mensajes quedan vacíos («Mensaje eliminado») para que la otra persona conserve la conversación; el texto de tus presupuestos se borra; tu email, nombre, teléfono, contraseña e identificador de Google se sustituyen por datos anónimos.</li>
+    <li><strong>Obras:</strong> se muestran en el mapa 30 días; después caducan y solo las ves tú en tu panel hasta que las borres o borres la cuenta.</li>
+    <li><strong>Copias de seguridad:</strong> una diaria, se guardan las 7 últimas. Lo que borras desaparece de ellas como máximo en 7 días.</li>
+    <li><strong>Registros del servidor:</strong> rotan por tamaño (máx. unos 10 MB por archivo y 3–5 archivos por servicio) y se sobrescriben solos, normalmente en pocas semanas.</li>
+    <li><strong>Enlaces de confirmación y recuperación:</strong> caducan a las 24 h y a 1 h.</li>
+    <li><strong>Registro de consentimientos de cookies:</strong> 3 años; después se borra.</li>
+    <li><strong>Valoraciones:</strong> si eliminas la cuenta, las que escribiste se mantienen firmadas como «Usuario eliminado».</li>
+    <li><strong>Moderación:</strong> las denuncias, advertencias y el registro de acciones de administradores se conservan vinculados a la cuenta (anonimizada si la eliminas) y hoy no tienen un plazo de borrado automático; el registro de acciones no se puede modificar.</li>
+    <li><strong>Cuenta suspendida:</strong> mientras dure la suspensión se conservan sus datos de cuenta, incluido el email, para impedir que se vuelva a registrar; su contenido queda oculto.</li>
+  </ul>
 
   <h2>6. Tus derechos</h2>
-  <p>Desde «Mi panel» → «Mi cuenta» puedes, sin escribirnos: <strong>descargar tus datos</strong> en formato JSON (acceso y portabilidad), <strong>eliminar tu cuenta</strong> (supresión), cambiar tus avisos por correo y cerrar todas tus sesiones. Las cookies se gestionan desde «Configurar cookies».</p>
-  <p>Puedes ejercer gratuitamente los derechos de acceso, rectificación, supresión, limitación, portabilidad y oposición, y retirar tu consentimiento en cualquier momento. Escribe a <a href="mailto:info@obramap.eu">info@obramap.eu</a> con el asunto «Ejercicio de derechos RGPD». Si hay dudas razonables sobre tu identidad, podremos pedirte información adicional. Responderemos en el plazo de un mes.</p>
-  <p>Si crees que no hemos tratado bien tus datos, puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es" rel="noopener">www.aepd.es</a>, C/ Jorge Juan, 6, 28001 Madrid).</p>
+  <p>Puedes ejercer en cualquier momento los derechos de <strong>acceso, rectificación, supresión, oposición, limitación del tratamiento y portabilidad</strong>, y retirar un consentimiento sin que afecte a lo hecho antes:</p>
+  <ul>
+    <li><strong>Acceso y portabilidad:</strong> «Mi panel» → «Mi cuenta» → «Descargar mis datos» (archivo JSON).</li>
+    <li><strong>Rectificación:</strong> edita tu perfil, tus obras o tu email en «Mi cuenta».</li>
+    <li><strong>Supresión:</strong> «Mi cuenta» → «Eliminar mi cuenta».</li>
+    <li><strong>Lo demás</strong> (oposición, limitación, dudas): escribe a <a href="mailto:%CONTACT_EMAIL%">%CONTACT_EMAIL%</a> desde el email de tu cuenta. Respondemos en un plazo máximo de un mes.</li>
+  </ul>
+  <p>Si crees que no hemos tratado bien tus datos, puedes reclamar ante la <strong>Agencia Española de Protección de Datos</strong> (<a href="https://www.aepd.es" rel="noopener" target="_blank">www.aepd.es</a>).</p>
 
-  <h2>7. Menores de edad</h2>
-  <p>ObraMap está dirigida a mayores de 18 años. Si detectamos que un menor se ha registrado, eliminaremos su cuenta y sus datos.</p>
+  <h2>7. Edad mínima</h2>
+  <p>ObraMap es solo para mayores de 18 años. Si detectamos una cuenta de un menor, la eliminaremos.</p>
 
-  <h2>8. Seguridad</h2>
-  <p>Aplicamos medidas técnicas y organizativas apropiadas: HTTPS/TLS, contraseñas con hash argon2, sesión en una cookie HttpOnly, límites de intentos de acceso, control de acceso a chats y fotos privadas y copias de seguridad diarias.</p>
+  <h2>8. Cambios</h2>
+  <p>Si cambiamos esta política de forma importante, lo avisaremos en el sitio o por email.</p>
 
-  <p class="legal-links"><a href="aviso-legal.html">Aviso legal</a> · <a href="cookies.html">Cookies</a> · <a href="terminos.html">Términos y condiciones</a></p>
+  <p class="legal-links"><a href="aviso-legal.html">Aviso legal</a> · <a href="cookies.html">Cookies</a> · <a href="terminos.html">Términos de uso</a></p>
 </div>
 
 <div data-legal="en" lang="en" hidden>
-  <p class="legal-draft">Demo version. This text is pending review by a lawyer and the owner's details must be completed before launch.</p>
   <h1>Privacy policy</h1>
-  <p class="legal-updated">Last updated: 29 November 2026</p>
+  <p class="legal-updated">Last updated: 5 December 2026</p>
+  <p>Information under Article 13 of Regulation (EU) 2016/679 (GDPR) and Spanish Organic Law 3/2018 (LOPDGDD).</p>
 
-  <p>We process your personal data in accordance with Regulation (EU) 2016/679 (GDPR) and Spanish Organic Law 3/2018 on the Protection of Personal Data and Guarantee of Digital Rights (LOPDGDD).</p>
-
-  <h2>1. Data controller</h2>
-  <ul>
-    <li>Controller: <mark class="legal-ph">[FULL NAME OR COMPANY NAME]</mark></li>
-    <li>Tax ID (NIF / CIF): <mark class="legal-ph">[NIF OR CIF]</mark></li>
-    <li>Address: <mark class="legal-ph">[FULL ADDRESS IN SPAIN]</mark></li>
-    <li>Privacy email: <a href="mailto:info@obramap.eu">info@obramap.eu</a></li>
-    <li>Data Protection Officer: not appointed given the current volume of activity.</li>
-  </ul>
+  <h2>1. Controller</h2>
+  <p><strong>%OWNER_NAME%</strong>, private individual, owner of ObraMap (a personal non-profit project with no advertising and no payments). Contact for any privacy matter: <a href="mailto:%CONTACT_EMAIL%">%CONTACT_EMAIL%</a>.</p>
 
   <h2>2. What data we process</h2>
   <ul>
-    <li><strong>Account:</strong> name, email, password hashed with argon2 (or your Google identifier if you sign in with Google), phone number if you provide it, and account type (Client or Professional).</li>
-    <li><strong>Professional profile:</strong> specialities, description, work area and radius, indicative price, years of experience and photos of work.</li>
-    <li><strong>Job listings:</strong> title, description, budget, category and location. We recommend giving only the neighbourhood or an approximate address.</li>
-    <li><strong>Geolocation ("Near me"):</strong> only if you allow it in your browser, to centre the map. We do not keep a location history.</li>
-    <li><strong>Internal chat:</strong> messages, indicative quotes, photos sent and metadata (date, time and participants). Only the participants can see them; ObraMap may review them in read-only mode to investigate a report or abuse (each review is logged).</li>
-    <li><strong>Reviews:</strong> rating and comment, publicly visible on the Professional's profile.</li>
-    <li><strong>Moderation and reports:</strong> reports sent or received, warnings issued and, where applicable, the reason for an account suspension. ObraMap is a free service and does not process card data or handle payments.</li>
-    <li><strong>Technical data:</strong> IP address, browser and server security logs (for example, failed sign-in attempts).</li>
-    <li><strong>Consents:</strong> the date and version of the Terms and of this Policy you accepted when signing up, whether you want to receive news, and, if you are signed in, your cookie choice (policy version, categories, date, browser and your IP address without the last block, e.g. 83.45.120.0).</li>
-    <li><strong>Email preferences:</strong> whether you want to receive new-message notices and reminders.</li>
-  </ul>
-  <p>Photos you upload are re-saved on the server without EXIF metadata, so they keep neither the GPS location nor the camera model.</p>
-
-  <h2>3. Purposes and legal basis (art. 6.1 GDPR)</h2>
-  <ul>
-    <li>Creating and managing your account, posting jobs, finding professionals, chat, indicative quotes and reviews: performance of the contract (art. 6.1.b).</li>
-    <li>"Near me" geolocation: your consent (art. 6.1.a), which you can withdraw in your browser.</li>
-    <li>Security, moderation of reports, prevention of fraud and abuse (including warnings and permanent bans): legitimate interest (art. 6.1.f).</li>
-    <li>Email notices about your activity (messages, quotes, reminders): performance of the contract. New-message notices and reminders can be switched off in "My dashboard" → "My account" or via the link in each email; account security and moderation notices are always sent.</li>
-    <li>ObraMap news: only if you tick the box when signing up (consent, art. 6.1.a). We currently send no newsletter.</li>
-    <li>Record of consents (Terms, cookies): obligation to be able to demonstrate consent (art. 7.1 GDPR, art. 6.1.c).</li>
-    <li>Responding to requests from authorities: legal obligation (art. 6.1.c).</li>
+    <li><strong>Account:</strong> email, name, password (we only store a hash, never the password), role (client or professional), language, phone if you add it, notification preferences, date you accepted the Terms.</li>
+    <li><strong>Sign-in with Google:</strong> if you use it, Google sends us your email, name and an account identifier. We never receive your Google password.</li>
+    <li><strong>Jobs and profiles:</strong> what you post (title, description, budget, address and its position on the map, optional phone), professional profile (categories, area, experience, description), favourites, quotes and reviews. On the public map a job's position is rounded (~100 m); the exact address and phone are only shown to registered professionals.</li>
+    <li><strong>Photos:</strong> job photos, photos of completed work and chat photos. EXIF metadata (including GPS location) is removed on upload.</li>
+    <li><strong>Chat:</strong> messages, photos and offers you exchange with other users.</li>
+    <li><strong>Moderation:</strong> reports you send or receive, warnings, suspensions and the log of administrator actions.</li>
+    <li><strong>Technical data:</strong> IP address and browser in the server logs; in the cookie-consent log, the IP without its last block.</li>
   </ul>
 
-  <h2>4. Retention</h2>
+  <h2>3. Purposes and legal basis</h2>
   <ul>
-    <li>Account, listings, chat and reviews: while the account is active.</li>
-    <li>"Near me" location: only during the session, to centre the map.</li>
-    <li>After you leave, data is blocked under art. 32 LOPDGDD for the limitation periods (generally 3 years for data protection and 5 years for civil actions under art. 1964 of the Spanish Civil Code). For accounts permanently suspended for a serious breach, the data and report history are kept blocked as evidence and to prevent new sign-ups with the same email or Google account.</li>
-    <li>Record of cookie consents: 3 years from each choice; then it is deleted automatically. If you delete your account, the record is no longer linked to it.</li>
-    <li>If you delete your account from "My account", we immediately delete or anonymise your name, email, phone, profile, photos, listings and the text of your messages.</li>
-    <li>Server backups are overwritten after 7 days.</li>
+    <li><strong>Providing the service</strong> (account, posting, the map, chat, quotes and reviews, and the necessary emails: confirmation, password reset, message alerts): <em>performance of the Terms of use you accept</em> (Art. 6(1)(b) GDPR).</li>
+    <li><strong>Security and moderation</strong> (server logs, abuse limits, lock after failed sign-ins, reviewing reports, warnings and suspensions, preventing a suspended account from signing up again): <em>legitimate interest</em> in keeping the platform safe and free of fraud (Art. 6(1)(f)).</li>
+    <li><strong>ObraMap news</strong>, only if you tick that box: <em>your consent</em> (Art. 6(1)(a)), which you can withdraw in "My account".</li>
+    <li><strong>Recording your cookie choice:</strong> to be able to prove consent (Art. 7(1) GDPR).</li>
   </ul>
+  <p>We do not build marketing profiles, sell data or make automated decisions with legal effects.</p>
 
-  <h2>5. Recipients and processors</h2>
-  <p>We do not sell or share your data for commercial purposes. Only the following have access to it:</p>
+  <h2>4. Who receives the data</h2>
+  <p>Other users see what you post (jobs, profile, photos, reviews) and, in the chat, what you send. We also use these providers, which process data only on ObraMap's behalf:</p>
   <ul>
-    <li><strong>Other Users</strong>, as far as necessary for the service: your public profile, your reviews, the area of the job and the messages you send. A Client's contact details are only shown to registered Professionals.</li>
-    <li><strong>DigitalOcean, LLC</strong>: hosting, data centre in Frankfurt (EU).</li>
-    <li><strong>OpenStreetMap Foundation</strong>: maps and address search (Nominatim).</li>
-    <li><strong>Google LLC</strong>: sign-in with Google, only if you use it. Fonts are served from our own server, without contacting Google.</li>
-    <li><strong>Sendinblue SAS (Brevo)</strong>, France (EU): sending notification emails. In the development environment, Google (Gmail).</li>
-    <li>Public administrations, law enforcement and courts, where there is a legal obligation.</li>
+    <li><strong>DigitalOcean, LLC</strong> — hosting of the server and database in its Frankfurt (Germany) data centre.</li>
+    <li><strong>Brevo (Sendinblue SAS, France)</strong> — sending emails (address and email content).</li>
+    <li><strong>Google Ireland Ltd.</strong> — only if you choose "Continue with Google".</li>
+    <li><strong>OpenStreetMap Foundation</strong> — your browser downloads the map images from it (it receives your IP, no cookies).</li>
   </ul>
-  <p><strong>International transfers:</strong> we prioritise providers in the European Economic Area. Where a provider processes data outside the EEA (for example, in the USA), this is done with appropriate safeguards, such as the EU-US Data Privacy Framework or the European Commission's standard contractual clauses.</p>
+  <p><strong>Transfers to the USA:</strong> DigitalOcean and Google are US companies or part of US groups, so access from the USA cannot be ruled out. This is covered by the EU-US Data Privacy Framework and/or the European Commission's standard contractual clauses.</p>
+  <p>We only disclose data to authorities when the law requires it.</p>
+
+  <h2>5. How long we keep it</h2>
+  <ul>
+    <li><strong>Account and content:</strong> while you have the account. When you delete it ("My account" → "Delete my account") your profile, jobs and photos are erased immediately; your messages are emptied ("Message deleted") so the other person keeps the conversation; the text of your quotes is erased; your email, name, phone, password and Google identifier are replaced with anonymous data.</li>
+    <li><strong>Jobs:</strong> shown on the map for 30 days; then they expire and only you see them in your dashboard until you delete them or the account.</li>
+    <li><strong>Backups:</strong> one a day, the last 7 are kept. Anything you delete disappears from them within 7 days at most.</li>
+    <li><strong>Server logs:</strong> rotated by size (about 10 MB per file, 3–5 files per service) and overwritten automatically, usually within a few weeks.</li>
+    <li><strong>Confirmation and reset links:</strong> expire after 24 h and 1 h.</li>
+    <li><strong>Cookie-consent log:</strong> 3 years, then deleted.</li>
+    <li><strong>Reviews:</strong> if you delete your account, the reviews you wrote remain, signed "Usuario eliminado" (deleted user).</li>
+    <li><strong>Moderation:</strong> reports, warnings and the administrator action log are kept linked to the account (anonymised if you delete it) and currently have no automatic deletion period; the action log cannot be modified.</li>
+    <li><strong>Suspended account:</strong> while the suspension lasts its account data, including the email, is kept so it cannot sign up again; its content stays hidden.</li>
+  </ul>
 
   <h2>6. Your rights</h2>
-  <p>From "My dashboard" → "My account" you can, without writing to us: <strong>download your data</strong> in JSON format (access and portability), <strong>delete your account</strong> (erasure), change your email notices and sign out of all your sessions. Cookies are managed from "Cookie settings".</p>
-  <p>You can exercise free of charge your rights of access, rectification, erasure, restriction, portability and objection, and withdraw your consent at any time. Write to <a href="mailto:info@obramap.eu">info@obramap.eu</a> with the subject "Exercise of GDPR rights". If there are reasonable doubts about your identity, we may ask you for additional information. We will reply within one month.</p>
-  <p>If you believe we have not handled your data properly, you can lodge a complaint with the Spanish Data Protection Agency (<a href="https://www.aepd.es" rel="noopener">www.aepd.es</a>, C/ Jorge Juan, 6, 28001 Madrid).</p>
+  <p>You can exercise at any time the rights of <strong>access, rectification, erasure, objection, restriction of processing and portability</strong>, and withdraw any consent without affecting what was done before:</p>
+  <ul>
+    <li><strong>Access and portability:</strong> "My dashboard" → "My account" → "Download my data" (JSON file).</li>
+    <li><strong>Rectification:</strong> edit your profile, jobs or email in "My account".</li>
+    <li><strong>Erasure:</strong> "My account" → "Delete my account".</li>
+    <li><strong>Anything else</strong> (objection, restriction, questions): write to <a href="mailto:%CONTACT_EMAIL%">%CONTACT_EMAIL%</a> from your account's email. We reply within one month at most.</li>
+  </ul>
+  <p>If you believe your data has not been handled properly, you can complain to the <strong>Spanish Data Protection Agency</strong> (<a href="https://www.aepd.es" rel="noopener" target="_blank">www.aepd.es</a>).</p>
 
-  <h2>7. Minors</h2>
-  <p>ObraMap is intended for people over 18. If we detect that a minor has signed up, we will delete their account and data.</p>
+  <h2>7. Minimum age</h2>
+  <p>ObraMap is only for people over 18. If we find an account belonging to a minor, we will delete it.</p>
 
-  <h2>8. Security</h2>
-  <p>We apply appropriate technical and organisational measures: HTTPS/TLS, passwords hashed with argon2, session in an HttpOnly cookie, limits on sign-in attempts, access control for private chats and photos, and daily backups.</p>
+  <h2>8. Changes</h2>
+  <p>If we change this policy in an important way, we will announce it on the site or by email.</p>
 
-  <p class="legal-links"><a href="aviso-legal.html">Legal notice</a> · <a href="cookies.html">Cookies</a> · <a href="terminos.html">Terms and conditions</a></p>
+  <p class="legal-links"><a href="aviso-legal.html">Legal notice</a> · <a href="cookies.html">Cookies</a> · <a href="terminos.html">Terms of use</a></p>
 </div>
 
 <div data-legal="ru" lang="ru" hidden>
-  <p class="legal-draft">Демонстрационная версия. Текст ожидает проверки юристом; данные владельца нужно заполнить до запуска.</p>
   <h1>Политика конфиденциальности</h1>
-  <p class="legal-updated">Последнее обновление: 29 ноября 2026 г.</p>
+  <p class="legal-updated">Последнее обновление: 5 декабря 2026 г.</p>
+  <p>Информация по статье 13 Регламента (ЕС) 2016/679 (GDPR) и Органического закона Испании 3/2018 (LOPDGDD).</p>
 
-  <p>Мы обрабатываем ваши персональные данные в соответствии с Регламентом (ЕС) 2016/679 (GDPR) и испанским Органическим законом 3/2018 о защите персональных данных и гарантии цифровых прав (LOPDGDD).</p>
-
-  <h2>1. Оператор данных</h2>
-  <ul>
-    <li>Оператор: <mark class="legal-ph">[ИМЯ И ФАМИЛИЯ ИЛИ НАИМЕНОВАНИЕ КОМПАНИИ]</mark></li>
-    <li>Налоговый номер (NIF / CIF): <mark class="legal-ph">[NIF ИЛИ CIF]</mark></li>
-    <li>Адрес: <mark class="legal-ph">[ПОЛНЫЙ АДРЕС В ИСПАНИИ]</mark></li>
-    <li>Почта по вопросам конфиденциальности: <a href="mailto:info@obramap.eu">info@obramap.eu</a></li>
-    <li>Инспектор по защите данных: не назначен ввиду текущего объёма деятельности.</li>
-  </ul>
+  <h2>1. Ответственное лицо</h2>
+  <p><strong>%OWNER_NAME%</strong>, частное лицо, владелец ObraMap (личный некоммерческий проект без рекламы и без платежей). Контакт по любым вопросам конфиденциальности: <a href="mailto:%CONTACT_EMAIL%">%CONTACT_EMAIL%</a>.</p>
 
   <h2>2. Какие данные мы обрабатываем</h2>
   <ul>
-    <li><strong>Аккаунт:</strong> имя, электронная почта, пароль в виде хеша argon2 (или идентификатор Google, если вы входите через Google), телефон, если вы его укажете, и тип аккаунта (Клиент или Мастер).</li>
-    <li><strong>Профиль мастера:</strong> специализации, описание, зона и радиус работы, ориентировочная цена, стаж и фото работ.</li>
-    <li><strong>Объявления о работах:</strong> название, описание, бюджет, категория и местоположение. Рекомендуем указывать только район или примерный адрес.</li>
-    <li><strong>Геолокация («Рядом со мной»):</strong> только если вы разрешите её в браузере, чтобы центрировать карту. Историю местоположений мы не храним.</li>
-    <li><strong>Внутренний чат:</strong> сообщения, ориентировочные сметы, отправленные фото и метаданные (дата, время и участники). Их видят только участники; ObraMap может просматривать их в режиме чтения, чтобы расследовать жалобу или злоупотребление (каждый просмотр записывается в журнал).</li>
-    <li><strong>Отзывы:</strong> оценка и комментарий, публично видимые в профиле Мастера.</li>
-    <li><strong>Модерация и жалобы:</strong> отправленные или полученные жалобы, вынесенные предупреждения и, при необходимости, причина блокировки аккаунта. ObraMap — бесплатный сервис: мы не обрабатываем данные карт и не проводим платежи.</li>
-    <li><strong>Технические данные:</strong> IP-адрес, браузер и журналы безопасности сервера (например, неудачные попытки входа).</li>
-    <li><strong>Согласия:</strong> дата и версия Условий и этой Политики, которые вы приняли при регистрации; хотите ли вы получать новости; а если вы вошли в аккаунт — ваш выбор по cookies (версия политики, категории, дата, браузер и ваш IP-адрес без последнего блока, например 83.45.120.0).</li>
-    <li><strong>Настройки почты:</strong> хотите ли вы получать уведомления о новых сообщениях и напоминания.</li>
-  </ul>
-  <p>Загруженные вами фото пересохраняются на сервере без метаданных EXIF, поэтому в них не остаются ни GPS-координаты, ни модель камеры.</p>
-
-  <h2>3. Цели и правовые основания (ст. 6.1 GDPR)</h2>
-  <ul>
-    <li>Создание и ведение аккаунта, публикация работ, поиск мастеров, чат, ориентировочные сметы и отзывы: исполнение договора (ст. 6.1.b).</li>
-    <li>Геолокация «Рядом со мной»: ваше согласие (ст. 6.1.a), которое можно отозвать в браузере.</li>
-    <li>Безопасность, модерация жалоб, предотвращение мошенничества и злоупотреблений (включая предупреждения и постоянные блокировки): законный интерес (ст. 6.1.f).</li>
-    <li>Уведомления по почте о вашей активности (сообщения, сметы, напоминания): исполнение договора. Уведомления о новых сообщениях и напоминания можно отключить в «Мой кабинет» → «Мой аккаунт» или по ссылке в каждом письме; уведомления о безопасности и модерации аккаунта отправляются всегда.</li>
-    <li>Новости ObraMap: только если вы отметите галочку при регистрации (согласие, ст. 6.1.a). Сейчас мы не рассылаем никаких новостей.</li>
-    <li>Журнал согласий (Условия, cookies): обязанность иметь возможность подтвердить согласие (ст. 7.1 GDPR, ст. 6.1.c).</li>
-    <li>Ответы на запросы органов власти: юридическая обязанность (ст. 6.1.c).</li>
+    <li><strong>Аккаунт:</strong> email, имя, пароль (храним только хеш, никогда сам пароль), роль (клиент или мастер), язык, телефон, если вы его добавили, настройки уведомлений, дата принятия Условий.</li>
+    <li><strong>Вход через Google:</strong> если вы его используете, Google передаёт нам ваш email, имя и идентификатор аккаунта. Пароль от Google мы не получаем.</li>
+    <li><strong>Заказы и профили:</strong> то, что вы публикуете (название, описание, бюджет, адрес и точка на карте, необязательный телефон), профиль мастера (категории, район, опыт, описание), избранное, предложения и отзывы. На публичной карте точка заказа округлена (~100 м); точный адрес и телефон видят только зарегистрированные мастера.</li>
+    <li><strong>Фото:</strong> фото заказов, выполненных работ и из чата. При загрузке мы удаляем метаданные EXIF (включая GPS-координаты).</li>
+    <li><strong>Чат:</strong> сообщения, фото и предложения, которыми вы обмениваетесь с другими пользователями.</li>
+    <li><strong>Модерация:</strong> жалобы, которые вы отправили или получили, предупреждения, блокировки и журнал действий администраторов.</li>
+    <li><strong>Технические данные:</strong> IP-адрес и браузер в журналах сервера; в журнале согласий на cookies — IP без последнего блока.</li>
   </ul>
 
-  <h2>4. Сроки хранения</h2>
+  <h2>3. Цели и правовые основания</h2>
   <ul>
-    <li>Аккаунт, объявления, чат и отзывы: пока аккаунт активен.</li>
-    <li>Местоположение «Рядом со мной»: только во время сеанса, чтобы центрировать карту.</li>
-    <li>После удаления аккаунта данные блокируются согласно ст. 32 LOPDGDD на сроки исковой давности (как правило, 3 года по защите данных и 5 лет по гражданским искам согласно ст. 1964 Гражданского кодекса Испании). Для аккаунтов, навсегда заблокированных за серьёзное нарушение, данные и история жалоб хранятся в заблокированном виде как доказательство и чтобы не допустить повторной регистрации с той же почтой или аккаунтом Google.</li>
-    <li>Журнал согласий на cookies: 3 года с момента каждого выбора, затем удаляется автоматически. Если вы удалите аккаунт, запись перестаёт быть с ним связана.</li>
-    <li>Если вы удалите аккаунт в разделе «Мой аккаунт», мы сразу удалим или обезличим ваше имя, почту, телефон, профиль, фото, объявления и текст ваших сообщений.</li>
-    <li>Резервные копии сервера перезаписываются через 7 дней.</li>
+    <li><strong>Работа сервиса</strong> (аккаунт, публикации, карта, чат, предложения и отзывы, нужные письма: подтверждение, восстановление пароля, уведомления о сообщениях): <em>исполнение Условий использования, которые вы принимаете</em> (ст. 6.1.b GDPR).</li>
+    <li><strong>Безопасность и модерация</strong> (журналы сервера, ограничения против злоупотреблений, блокировка после неудачных входов, рассмотрение жалоб, предупреждения и блокировки, запрет повторной регистрации заблокированного аккаунта): <em>законный интерес</em> в безопасной платформе без мошенничества (ст. 6.1.f).</li>
+    <li><strong>Новости ObraMap</strong> — только если вы отметили эту галочку: <em>ваше согласие</em> (ст. 6.1.a), его можно отозвать в «Моём аккаунте».</li>
+    <li><strong>Запись вашего выбора cookies</strong> — чтобы можно было подтвердить согласие (ст. 7.1 GDPR).</li>
   </ul>
+  <p>Мы не составляем маркетинговые профили, не продаём данные и не принимаем автоматических решений с юридическими последствиями.</p>
 
-  <h2>5. Получатели и обработчики данных</h2>
-  <p>Мы не продаём и не передаём ваши данные в коммерческих целях. Доступ к ним есть только у:</p>
+  <h2>4. Кто получает данные</h2>
+  <p>Другие пользователи видят то, что вы публикуете (заказы, профиль, фото, отзывы), а в чате — то, что вы отправляете. Кроме того, мы используем этих поставщиков, которые обрабатывают данные только по поручению ObraMap:</p>
   <ul>
-    <li><strong>Других Пользователей</strong> — в объёме, необходимом для сервиса: ваш публичный профиль, ваши отзывы, район работы и отправленные вами сообщения. Контакты Клиента видны только зарегистрированным Мастерам.</li>
-    <li><strong>DigitalOcean, LLC</strong>: хостинг, дата-центр во Франкфурте (ЕС).</li>
-    <li><strong>OpenStreetMap Foundation</strong>: карты и поиск адресов (Nominatim).</li>
-    <li><strong>Google LLC</strong>: вход через Google, только если вы им пользуетесь. Шрифты загружаются с нашего сервера, без обращения к Google.</li>
-    <li><strong>Sendinblue SAS (Brevo)</strong>, Франция (ЕС): отправка писем-уведомлений. В среде разработки — Google (Gmail).</li>
-    <li>Органов власти, правоохранительных органов и судов — при наличии юридической обязанности.</li>
+    <li><strong>DigitalOcean, LLC</strong> — хостинг сервера и базы данных в дата-центре во Франкфурте (Германия).</li>
+    <li><strong>Brevo (Sendinblue SAS, Франция)</strong> — отправка писем (адрес и содержание письма).</li>
+    <li><strong>Google Ireland Ltd.</strong> — только если вы выбрали «Продолжить с Google».</li>
+    <li><strong>OpenStreetMap Foundation</strong> — ваш браузер загружает у неё изображения карты (она получает ваш IP, без cookies).</li>
   </ul>
-  <p><strong>Международная передача данных:</strong> мы отдаём предпочтение поставщикам из Европейской экономической зоны. Если поставщик обрабатывает данные за пределами ЕЭЗ (например, в США), это делается с надлежащими гарантиями, такими как Рамочная программа защиты данных ЕС–США или стандартные договорные положения Европейской комиссии.</p>
+  <p><strong>Передача в США:</strong> DigitalOcean и Google — американские компании или входят в американские группы, поэтому доступ из США нельзя исключить. Это покрывается Рамочной программой конфиденциальности данных ЕС–США и/или стандартными договорными положениями Европейской комиссии.</p>
+  <p>Мы передаём данные властям, только если этого требует закон.</p>
+
+  <h2>5. Сколько мы храним данные</h2>
+  <ul>
+    <li><strong>Аккаунт и контент:</strong> пока у вас есть аккаунт. При удалении («Мой аккаунт» → «Удалить аккаунт») профиль, заказы и фото удаляются сразу; ваши сообщения становятся пустыми («Сообщение удалено»), чтобы у собеседника сохранилась переписка; текст ваших предложений удаляется; email, имя, телефон, пароль и идентификатор Google заменяются анонимными данными.</li>
+    <li><strong>Заказы:</strong> показываются на карте 30 дней; потом истекают и видны только вам в панели, пока вы не удалите их или аккаунт.</li>
+    <li><strong>Резервные копии:</strong> одна в день, хранятся 7 последних. Удалённое вами исчезает из них максимум через 7 дней.</li>
+    <li><strong>Журналы сервера:</strong> ротируются по размеру (около 10 МБ на файл, 3–5 файлов на сервис) и перезаписываются автоматически, обычно за несколько недель.</li>
+    <li><strong>Ссылки подтверждения и восстановления:</strong> действуют 24 ч и 1 ч.</li>
+    <li><strong>Журнал согласий на cookies:</strong> 3 года, затем удаляется.</li>
+    <li><strong>Отзывы:</strong> если вы удалите аккаунт, написанные вами отзывы остаются с подписью «Usuario eliminado» («удалённый пользователь»).</li>
+    <li><strong>Модерация:</strong> жалобы, предупреждения и журнал действий администраторов хранятся привязанными к аккаунту (анонимизированному, если вы его удалите); срока автоматического удаления у них сейчас нет; журнал действий нельзя изменить.</li>
+    <li><strong>Заблокированный аккаунт:</strong> пока действует блокировка, его данные, включая email, сохраняются, чтобы не допустить повторной регистрации; его контент скрыт.</li>
+  </ul>
 
   <h2>6. Ваши права</h2>
-  <p>В разделе «Мой кабинет» → «Мой аккаунт» вы можете, не обращаясь к нам: <strong>скачать свои данные</strong> в формате JSON (доступ и переносимость), <strong>удалить аккаунт</strong> (удаление), изменить уведомления по почте и выйти из всех сеансов. Cookies настраиваются в «Настройках cookies».</p>
-  <p>Вы можете бесплатно воспользоваться правами на доступ, исправление, удаление, ограничение обработки, переносимость и возражение, а также в любой момент отозвать согласие. Напишите на <a href="mailto:info@obramap.eu">info@obramap.eu</a> с темой «Реализация прав по GDPR». При обоснованных сомнениях в вашей личности мы можем запросить дополнительную информацию. Мы ответим в течение одного месяца.</p>
-  <p>Если вы считаете, что мы неправильно обработали ваши данные, вы можете подать жалобу в Испанское агентство по защите данных (<a href="https://www.aepd.es" rel="noopener">www.aepd.es</a>, C/ Jorge Juan, 6, 28001 Madrid).</p>
+  <p>Вы в любой момент можете воспользоваться правами на <strong>доступ, исправление, удаление, возражение, ограничение обработки и переносимость</strong> данных, а также отозвать согласие (это не влияет на то, что было сделано раньше):</p>
+  <ul>
+    <li><strong>Доступ и переносимость:</strong> «Моя панель» → «Мой аккаунт» → «Скачать мои данные» (файл JSON).</li>
+    <li><strong>Исправление:</strong> измените профиль, заказы или email в «Моём аккаунте».</li>
+    <li><strong>Удаление:</strong> «Мой аккаунт» → «Удалить аккаунт».</li>
+    <li><strong>Остальное</strong> (возражение, ограничение, вопросы): напишите на <a href="mailto:%CONTACT_EMAIL%">%CONTACT_EMAIL%</a> с email вашего аккаунта. Мы отвечаем не позже чем через месяц.</li>
+  </ul>
+  <p>Если вы считаете, что ваши данные обработаны неправильно, вы можете подать жалобу в <strong>Испанское агентство по защите данных</strong> (AEPD, <a href="https://www.aepd.es" rel="noopener" target="_blank">www.aepd.es</a>).</p>
 
-  <h2>7. Несовершеннолетние</h2>
-  <p>ObraMap предназначен для лиц старше 18 лет. Если мы обнаружим, что зарегистрировался несовершеннолетний, мы удалим его аккаунт и данные.</p>
+  <h2>7. Минимальный возраст</h2>
+  <p>ObraMap — только для лиц старше 18 лет. Если мы обнаружим аккаунт несовершеннолетнего, мы его удалим.</p>
 
-  <h2>8. Безопасность</h2>
-  <p>Мы применяем надлежащие технические и организационные меры: HTTPS/TLS, пароли с хешем argon2, сеанс в cookie HttpOnly, ограничение попыток входа, контроль доступа к чатам и личным фото и ежедневное резервное копирование.</p>
+  <h2>8. Изменения</h2>
+  <p>Если мы существенно изменим эту политику, мы сообщим об этом на сайте или по email.</p>
 
   <p class="legal-links"><a href="aviso-legal.html">Правовая информация</a> · <a href="cookies.html">Cookies</a> · <a href="terminos.html">Условия использования</a></p>
 </div>
 
 <div data-legal="ca" lang="ca" hidden>
-  <p class="legal-draft">Versió de demostració. Text pendent de revisió per un advocat i de completar les dades del titular abans del llançament.</p>
   <h1>Política de privacitat</h1>
-  <p class="legal-updated">Darrera actualització: 29 de novembre de 2026</p>
+  <p class="legal-updated">Darrera actualització: 5 de desembre de 2026</p>
+  <p>Informació d'acord amb l'article 13 del Reglament (UE) 2016/679 (RGPD) i la Llei orgànica 3/2018 (LOPDGDD).</p>
 
-  <p>Tractem les teves dades personals d'acord amb el Reglament (UE) 2016/679 (RGPD) i la Llei orgànica 3/2018 de protecció de dades personals i garantia dels drets digitals (LOPDGDD).</p>
-
-  <h2>1. Responsable del tractament</h2>
-  <ul>
-    <li>Responsable: <mark class="legal-ph">[NOM I COGNOMS O RAÓ SOCIAL]</mark></li>
-    <li>NIF / CIF: <mark class="legal-ph">[NIF O CIF]</mark></li>
-    <li>Domicili: <mark class="legal-ph">[ADREÇA COMPLETA A ESPANYA]</mark></li>
-    <li>Correu per a privacitat: <a href="mailto:info@obramap.eu">info@obramap.eu</a></li>
-    <li>Delegat de Protecció de Dades: no designat pel volum actual d'activitat.</li>
-  </ul>
+  <h2>1. Responsable</h2>
+  <p><strong>%OWNER_NAME%</strong>, persona física, titular d'ObraMap (projecte personal sense ànim de lucre, sense publicitat i sense pagaments). Contacte per a qualsevol qüestió de privacitat: <a href="mailto:%CONTACT_EMAIL%">%CONTACT_EMAIL%</a>.</p>
 
   <h2>2. Quines dades tractem</h2>
   <ul>
-    <li><strong>Compte:</strong> nom, correu electrònic, contrasenya xifrada amb argon2 (o l'identificador de Google si entres amb Google), telèfon si l'indiques i tipus de compte (Client o Professional).</li>
-    <li><strong>Perfil professional:</strong> especialitats, descripció, zona i radi de treball, preu orientatiu, anys d'experiència i fotos de treballs.</li>
-    <li><strong>Anuncis d'obra:</strong> títol, descripció, pressupost, categoria i ubicació. Recomanem indicar només el barri o una adreça aproximada.</li>
-    <li><strong>Geolocalització («A prop meu»):</strong> només si dones permís al navegador, per centrar el mapa. No desem cap historial d'ubicacions.</li>
-    <li><strong>Xat intern:</strong> missatges, pressupostos orientatius, fotos enviades i metadades (data, hora i participants). Només els veuen els participants; ObraMap els pot revisar en mode lectura per investigar una denúncia o un abús (cada consulta queda registrada).</li>
-    <li><strong>Valoracions:</strong> puntuació i comentari, visibles públicament al perfil del Professional.</li>
-    <li><strong>Moderació i denúncies:</strong> denúncies enviades o rebudes, advertiments emesos i, si escau, motiu de suspensió del compte. ObraMap és un servei gratuït i no tracta dades de targetes ni gestiona pagaments.</li>
-    <li><strong>Dades tècniques:</strong> adreça IP, navegador i registres de seguretat del servidor (per exemple, intents d'accés fallits).</li>
-    <li><strong>Consentiments:</strong> la data i la versió dels Termes i d'aquesta Política que vas acceptar en registrar-te, si vols rebre novetats i, si has iniciat sessió, la teva elecció sobre galetes (versió de la política, categories, data, navegador i la teva adreça IP sense l'últim bloc, p. ex. 83.45.120.0).</li>
-    <li><strong>Preferències de correu:</strong> si vols rebre avisos de missatges nous i recordatoris.</li>
-  </ul>
-  <p>Les fotos que puges es tornen a desar al servidor sense metadades EXIF, de manera que no conserven la ubicació GPS ni el model de la càmera.</p>
-
-  <h2>3. Finalitats i base jurídica (art. 6.1 RGPD)</h2>
-  <ul>
-    <li>Crear i gestionar el teu compte, publicar obres, cercar professionals, xat, pressupostos orientatius i valoracions: execució del contracte (art. 6.1.b).</li>
-    <li>Geolocalització «A prop meu»: el teu consentiment (art. 6.1.a), que pots retirar des del navegador.</li>
-    <li>Seguretat, moderació de denúncies, prevenció del frau i de l'abús (inclosos advertiments i bloquejos permanents): interès legítim (art. 6.1.f).</li>
-    <li>Avisos per correu sobre la teva activitat (missatges, pressupostos, recordatoris): execució del contracte. Els avisos de missatges nous i els recordatoris es poden desactivar a «El meu tauler» → «El meu compte» o des de l'enllaç de cada correu; els avisos de seguretat i de moderació del compte s'envien sempre.</li>
-    <li>Novetats d'ObraMap: només si marques la casella en registrar-te (consentiment, art. 6.1.a). Avui no enviem cap butlletí.</li>
-    <li>Registre de consentiments (Termes, galetes): obligació de poder demostrar el consentiment (art. 7.1 RGPD, art. 6.1.c).</li>
-    <li>Atendre requeriments d'autoritats: obligació legal (art. 6.1.c).</li>
+    <li><strong>Compte:</strong> email, nom, contrasenya (només en desem un hash, mai la contrasenya), rol (client o professional), idioma, telèfon si l'afegeixes, preferències d'avisos, data d'acceptació dels Termes.</li>
+    <li><strong>Accés amb Google:</strong> si el fas servir, Google ens envia el teu email, el teu nom i un identificador de compte. No rebem la teva contrasenya de Google.</li>
+    <li><strong>Obres i perfils:</strong> el que publiques (títol, descripció, pressupost, adreça i la seva posició al mapa, telèfon opcional), perfil professional (categories, zona, experiència, descripció), preferits, pressupostos i valoracions. Al mapa públic la posició d'una obra es mostra arrodonida (~100 m); l'adreça exacta i el telèfon només els veuen professionals registrats.</li>
+    <li><strong>Fotos:</strong> fotos d'obres, de feines fetes i del xat. En pujar-les n'eliminem les metadades EXIF (inclosa la ubicació GPS).</li>
+    <li><strong>Xat:</strong> missatges, fotos i propostes que intercanvies amb altres usuaris.</li>
+    <li><strong>Moderació:</strong> denúncies que envies o reps, advertiments, suspensions i el registre d'accions dels administradors.</li>
+    <li><strong>Dades tècniques:</strong> adreça IP i navegador als registres del servidor; al registre de consentiments de galetes, la IP sense el darrer bloc.</li>
   </ul>
 
-  <h2>4. Conservació</h2>
+  <h2>3. Per a què i amb quina base legal</h2>
   <ul>
-    <li>Compte, anuncis, xat i valoracions: mentre el compte estigui actiu.</li>
-    <li>Ubicació «A prop meu»: només durant la sessió, per centrar el mapa.</li>
-    <li>Després de la baixa, les dades es bloquegen d'acord amb l'art. 32 LOPDGDD durant els terminis de prescripció (en general, 3 anys en protecció de dades i 5 anys per a accions civils segons l'art. 1964 del Codi civil espanyol). En comptes suspesos permanentment per un incompliment greu, les dades i l'historial de denúncies es conserven bloquejats com a prova i per impedir nous registres amb el mateix correu o compte de Google.</li>
-    <li>Registre de consentiments de galetes: 3 anys des de cada elecció; després s'esborra automàticament. Si elimines el compte, el registre deixa d'estar-hi vinculat.</li>
-    <li>Si elimines el compte des d'«El meu compte», esborrem o anonimitzem a l'instant el teu nom, correu, telèfon, perfil, fotos, anuncis i el text dels teus missatges.</li>
-    <li>Les còpies de seguretat del servidor se sobreescriuen al cap de 7 dies.</li>
+    <li><strong>Prestar el servei</strong> (compte, publicacions, mapa, xat, pressupostos i valoracions, i els emails necessaris: confirmació, recuperació de contrasenya, avisos de missatges): <em>execució dels Termes d'ús que acceptes</em> (art. 6.1.b RGPD).</li>
+    <li><strong>Seguretat i moderació</strong> (registres del servidor, límits contra abusos, bloqueig després d'intents d'accés fallits, revisar denúncies, advertiments i suspensions, impedir que un compte suspès es torni a registrar): <em>interès legítim</em> a mantenir la plataforma segura i lliure de fraus (art. 6.1.f).</li>
+    <li><strong>Novetats d'ObraMap</strong>, només si marques aquesta casella: <em>el teu consentiment</em> (art. 6.1.a), que pots retirar a «El meu compte».</li>
+    <li><strong>Registre de la teva elecció de galetes:</strong> per poder demostrar el consentiment (art. 7.1 RGPD).</li>
   </ul>
+  <p>No fem perfils comercials, no venem dades i no prenem decisions automatitzades amb efectes jurídics.</p>
 
-  <h2>5. Destinataris i encarregats del tractament</h2>
-  <p>No venem ni cedim les teves dades amb finalitats comercials. Només hi accedeixen:</p>
+  <h2>4. Qui rep les dades</h2>
+  <p>Altres usuaris veuen el que publiques (obres, perfil, fotos, valoracions) i, al xat, el que envies. A més fem servir aquests proveïdors, que tracten les dades només per compte d'ObraMap:</p>
   <ul>
-    <li><strong>Altres Usuaris</strong>, en allò necessari per al servei: el teu perfil públic, les teves valoracions, la zona de l'obra i els missatges que enviïs. Les dades de contacte del Client només es mostren a Professionals registrats.</li>
-    <li><strong>DigitalOcean, LLC</strong>: allotjament, centre de dades a Frankfurt (UE).</li>
-    <li><strong>OpenStreetMap Foundation</strong>: mapes i cerca d'adreces (Nominatim).</li>
-    <li><strong>Google LLC</strong>: inici de sessió amb Google, només si el fas servir. Les fonts tipogràfiques se serveixen des del nostre servidor, sense contactar amb Google.</li>
-    <li><strong>Sendinblue SAS (Brevo)</strong>, França (UE): enviament dels correus d'avís. A l'entorn de desenvolupament, Google (Gmail).</li>
-    <li>Administracions, forces i cossos de seguretat i jutjats, quan hi hagi obligació legal.</li>
+    <li><strong>DigitalOcean, LLC</strong> — allotjament del servidor i la base de dades, al seu centre de dades de Frankfurt (Alemanya).</li>
+    <li><strong>Brevo (Sendinblue SAS, França)</strong> — enviament dels emails (adreça i contingut de l'email).</li>
+    <li><strong>Google Ireland Ltd.</strong> — només si tries «Continuar amb Google».</li>
+    <li><strong>OpenStreetMap Foundation</strong> — el teu navegador hi descarrega les imatges del mapa (rep la teva IP, sense galetes).</li>
   </ul>
-  <p><strong>Transferències internacionals:</strong> prioritzem proveïdors de l'Espai Econòmic Europeu. Quan un proveïdor tracti dades fora de l'EEE (per exemple, als EUA), es farà amb garanties adequades, com el Marc de Privacitat de Dades UE-EUA o clàusules contractuals tipus de la Comissió Europea.</p>
+  <p><strong>Transferències als EUA:</strong> DigitalOcean i Google són empreses dels EUA o de grups dels EUA, per la qual cosa no es pot descartar un accés des dels EUA. Aquest cas està cobert pel Marc de Privacitat de Dades UE-EUA i/o per clàusules contractuals tipus de la Comissió Europea.</p>
+  <p>Només cedim dades a les autoritats quan una llei ho exigeix.</p>
+
+  <h2>5. Quant de temps les guardem</h2>
+  <ul>
+    <li><strong>Compte i continguts:</strong> mentre tinguis el compte. En eliminar-lo («El meu compte» → «Eliminar el meu compte») s'esborren a l'instant el perfil, les obres i les fotos; els teus missatges queden buits («Missatge eliminat») perquè l'altra persona conservi la conversa; s'esborra el text dels teus pressupostos; l'email, el nom, el telèfon, la contrasenya i l'identificador de Google se substitueixen per dades anònimes.</li>
+    <li><strong>Obres:</strong> es mostren al mapa 30 dies; després caduquen i només les veus tu al teu tauler fins que les esborris o esborris el compte.</li>
+    <li><strong>Còpies de seguretat:</strong> una al dia, es guarden les 7 darreres. El que esborres hi desapareix com a màxim en 7 dies.</li>
+    <li><strong>Registres del servidor:</strong> roten per mida (uns 10 MB per fitxer, 3–5 fitxers per servei) i se sobreescriuen sols, normalment en poques setmanes.</li>
+    <li><strong>Enllaços de confirmació i recuperació:</strong> caduquen a les 24 h i a l'1 h.</li>
+    <li><strong>Registre de consentiments de galetes:</strong> 3 anys; després s'esborra.</li>
+    <li><strong>Valoracions:</strong> si elimines el compte, les que vas escriure es mantenen signades com a «Usuario eliminado» (usuari eliminat).</li>
+    <li><strong>Moderació:</strong> les denúncies, els advertiments i el registre d'accions d'administradors es conserven vinculats al compte (anonimitzat si l'elimines) i ara mateix no tenen cap termini d'esborrat automàtic; el registre d'accions no es pot modificar.</li>
+    <li><strong>Compte suspès:</strong> mentre duri la suspensió se'n conserven les dades del compte, inclòs l'email, per impedir que es torni a registrar; el seu contingut queda ocult.</li>
+  </ul>
 
   <h2>6. Els teus drets</h2>
-  <p>Des d'«El meu tauler» → «El meu compte» pots, sense escriure'ns: <strong>descarregar les teves dades</strong> en format JSON (accés i portabilitat), <strong>eliminar el compte</strong> (supressió), canviar els avisos per correu i tancar totes les sessions. Les galetes es gestionen des de «Configurar galetes».</p>
-  <p>Pots exercir gratuïtament els drets d'accés, rectificació, supressió, limitació, portabilitat i oposició, i retirar el consentiment en qualsevol moment. Escriu a <a href="mailto:info@obramap.eu">info@obramap.eu</a> amb l'assumpte «Exercici de drets RGPD». Si hi ha dubtes raonables sobre la teva identitat, et podrem demanar informació addicional. Respondrem en el termini d'un mes.</p>
-  <p>Si creus que no hem tractat bé les teves dades, pots reclamar davant l'Agència Espanyola de Protecció de Dades (<a href="https://www.aepd.es" rel="noopener">www.aepd.es</a>, C/ Jorge Juan, 6, 28001 Madrid).</p>
+  <p>Pots exercir en qualsevol moment els drets d'<strong>accés, rectificació, supressió, oposició, limitació del tractament i portabilitat</strong>, i retirar un consentiment sense que afecti el que s'ha fet abans:</p>
+  <ul>
+    <li><strong>Accés i portabilitat:</strong> «El meu tauler» → «El meu compte» → «Descarregar les meves dades» (fitxer JSON).</li>
+    <li><strong>Rectificació:</strong> edita el perfil, les obres o l'email a «El meu compte».</li>
+    <li><strong>Supressió:</strong> «El meu compte» → «Eliminar el meu compte».</li>
+    <li><strong>La resta</strong> (oposició, limitació, dubtes): escriu a <a href="mailto:%CONTACT_EMAIL%">%CONTACT_EMAIL%</a> des de l'email del teu compte. Responem en un termini màxim d'un mes.</li>
+  </ul>
+  <p>Si creus que no hem tractat bé les teves dades, pots reclamar davant l'<strong>Agència Espanyola de Protecció de Dades</strong> (<a href="https://www.aepd.es" rel="noopener" target="_blank">www.aepd.es</a>).</p>
 
-  <h2>7. Menors d'edat</h2>
-  <p>ObraMap està adreçada a majors de 18 anys. Si detectem que un menor s'ha registrat, n'eliminarem el compte i les dades.</p>
+  <h2>7. Edat mínima</h2>
+  <p>ObraMap és només per a majors de 18 anys. Si detectem un compte d'un menor, l'eliminarem.</p>
 
-  <h2>8. Seguretat</h2>
-  <p>Apliquem mesures tècniques i organitzatives apropiades: HTTPS/TLS, contrasenyes amb hash argon2, sessió en una galeta HttpOnly, límits d'intents d'accés, control d'accés a xats i fotos privades i còpies de seguretat diàries.</p>
+  <h2>8. Canvis</h2>
+  <p>Si canviem aquesta política de manera important, ho avisarem al lloc o per email.</p>
 
-  <p class="legal-links"><a href="aviso-legal.html">Avís legal</a> · <a href="cookies.html">Galetes</a> · <a href="terminos.html">Termes i condicions</a></p>
+  <p class="legal-links"><a href="aviso-legal.html">Avís legal</a> · <a href="cookies.html">Galetes</a> · <a href="terminos.html">Termes d'ús</a></p>
 </div>
 </article><footer class="site-foot" data-site-footer></footer></main>
 <script type="module" src="js/ui.js"></script>
