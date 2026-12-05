@@ -222,3 +222,52 @@ def test_verify_email_link_signs_in_automatically(browser):
     assert pg.locator('[data-act="login"]').count() == 0
     assert pg.evaluate("window.__csp") == [] and errors == []
     ctx.close()
+
+
+def test_cross_device_phone_confirm_signs_in_pc_tab(browser):
+    """Register on PC tab → confirm email on separate Phone tab → PC tab auto-logs in without typing credentials."""
+    import hashlib
+    import secrets
+    import time
+    from tests.e2e.conftest import _dev_sql
+
+    email = f"pc-phone-{int(time.time() * 1000)}@test.es"
+    pc_ctx = browser.new_context(locale="es-ES", viewport={"width": 1280, "height": 900})
+    pc_ctx.add_init_script(CSP_PROBE)
+    pc_ctx.add_cookies([consent_cookie()])
+    errors = []
+    pc_ctx.on("page", lambda p: p.on("pageerror", lambda e: errors.append(str(e))))
+    pc = pc_ctx.new_page()
+    pc.goto(BASE + "/")
+    pc.locator('[data-act="login"]').click()
+    pc.locator("#authOverlay.open").wait_for()
+    pc.locator('#authOverlay [data-tab="register"]').click()
+    pc.fill("#rName", "PC Phone User")
+    pc.fill("#rEmail", email)
+    pc.fill("#rPass", PWD)
+    pc.locator("#rTerms").check()
+    pc.locator('#tReg button[type="submit"]').click()
+    pc.locator("#tVerifyWait.active").wait_for()
+
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    _dev_sql(
+        "UPDATE email_tokens SET token_hash = :h WHERE user_id = (SELECT id FROM users WHERE email = :e) AND purpose = 'verify'",
+        h=token_hash, e=email,
+    )
+
+    # Separate phone browser confirms the emailed link
+    phone_ctx = browser.new_context(locale="es-ES", viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
+    phone_ctx.add_cookies([consent_cookie()])
+    phone = phone_ctx.new_page()
+    phone.goto(f"{BASE}/verificar.html?token={raw_token}")
+    phone.locator("#verifyBox h1").wait_for()
+    phone.locator('[data-act="logout"]').wait_for()
+
+    # PC tab automatically closes the modal and signs in within a few seconds
+    pc.locator('[data-act="logout"]').wait_for(timeout=10000)
+    assert "PC Phone User" in pc.locator("#topbarActions .uname").inner_text()
+    assert pc.locator("#authOverlay.open").count() == 0
+    assert pc.evaluate("window.__csp") == [] and errors == []
+    phone_ctx.close()
+    pc_ctx.close()

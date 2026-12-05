@@ -4,13 +4,55 @@ import { bindLangSwitcher, getLang, langSwitcherHtml, setLang, t, tOk } from "./
 import { $, $$, busy, closeModal, esc, icon, initials, openModal, reasonLabel, toast, toastError } from "./ui.js";
 
 let user = null;
+let pollTimer = null;
+let pollStopAt = 0;
+let pollState = null;
 const listeners = new Set();
 
 export const getUser = () => user;
 export const onAuthChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 
+function stopVerifyPoll() {
+  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  pollState = null;
+}
+
+async function runVerifyPoll() {
+  if (!pollState || user || Date.now() > pollStopAt) return stopVerifyPoll();
+  const { pendingToken, remember } = pollState;
+  try {
+    const r = await api.post("/auth/register/poll", { pending_token: pendingToken, remember });
+    if (r?.status === "authenticated" && r.user) {
+      stopVerifyPoll();
+      finish(r.user, t("auth.welcome", { name: r.user.name }));
+      return;
+    }
+  } catch { /* ignore transient network errors and keep polling */ }
+  if (pollState && !user && Date.now() <= pollStopAt) {
+    pollTimer = setTimeout(runVerifyPoll, 2500);
+  } else {
+    stopVerifyPoll();
+  }
+}
+
+function startVerifyPoll(pendingToken, remember) {
+  stopVerifyPoll();
+  if (!pendingToken) return;
+  pollState = { pendingToken, remember };
+  pollStopAt = Date.now() + 10 * 60 * 1000;
+  pollTimer = setTimeout(runVerifyPoll, 2500);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && pollState && !user) {
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    runVerifyPoll();
+  }
+});
+
 function setUser(u) {
   user = u;
+  if (u) stopVerifyPoll();
   renderTopbar();
   renderVerifyBanner();
   renderWarningBanner();
@@ -185,6 +227,18 @@ function ensureModal() {
         <button type="button" class="google-btn" data-google>${GOOGLE_SVG} ${esc(t("auth.google_reg"))}</button>
         <p class="hint google-off" hidden>${esc(t("auth.google_off_reg"))}</p>
       </form>
+      <div class="tab-pane" id="tVerifyWait" aria-live="polite">
+        <div class="verify-box">
+          <div class="spin"></div>
+          <h3 class="h3">${esc(t("auth.verify_wait_title"))}</h3>
+          <p class="muted" id="verifyWaitText"></p>
+          <p class="hint">${esc(t("verify.check_spam"))}</p>
+        </div>
+        <div class="mf">
+          <button type="button" class="btn btn-ghost" data-close>${esc(t("common.close"))}</button>
+          <button type="button" class="btn btn-primary" data-tab="login">${esc(t("auth.submit_login"))}</button>
+        </div>
+      </div>
     </div>
   </div>`);
 
@@ -226,15 +280,19 @@ function ensureModal() {
     }
     busy(e.submitter, async () => {
       try {
+        const email = $("#rEmail").value.trim();
+        const remember = $("#rRemember").checked;
         const r = await api.post("/auth/register", {
-          name: $("#rName").value, email: $("#rEmail").value,
+          name: $("#rName").value, email,
           password: $("#rPass").value, role: $("#rRole").value,
-          accept_terms: $("#rTerms").checked, newsletter: $("#rNews").checked, remember: $("#rRemember").checked,
+          accept_terms: $("#rTerms").checked, newsletter: $("#rNews").checked, remember,
           lang: getLang(),
         });
         $("#rPass").value = "";
-        toast(`${tOk(r) || t("ok.register_sent")} ${t("verify.check_spam")}`, "success");
-        switchTab("login");
+        $("#verifyWaitText").innerHTML = esc(t("auth.verify_wait_text", { email: "%E%" }))
+          .replace("%E%", `<b>${esc(email)}</b>`);
+        switchTab("verifyWait");
+        startVerifyPoll(r?.pending_token, remember);
       } catch (err) { toastError(err); }
     });
   });
@@ -246,8 +304,11 @@ function switchTab(tab) {
   $("#tLogin").classList.toggle("active", tab === "login");
   $("#tReg").classList.toggle("active", tab === "register");
   $("#tForgot").classList.toggle("active", tab === "forgot");
+  $("#tVerifyWait").classList.toggle("active", tab === "verifyWait");
   if (tab === "forgot" && !$("#fEmail").value && $("#lEmail").value) $("#fEmail").value = $("#lEmail").value;
-  (tab === "login" ? $("#lEmail") : tab === "forgot" ? $("#fEmail") : $("#rName")).focus();
+  if (tab === "login") $("#lEmail").focus();
+  else if (tab === "forgot") $("#fEmail").focus();
+  else if (tab === "register") $("#rName").focus();
 }
 
 // ── Topbar ──

@@ -294,6 +294,8 @@
     "verify_title": "Confirma el teu correu.",
     "verify_new": "T'hem enviat un enllaç a {email}. Mentrestant pots veure el mapa i els perfils, però no publicar, escriure ni enviar pressupostos.",
     "verify_change": "T'hem enviat un enllaç a {email} per canviar el teu correu.",
+    "verify_wait_title": "Confirma el teu correu",
+    "verify_wait_text": "T'hem enviat un enllaç a {email}. Quan premis «Confirmar el meu email» (fins i tot des del mòbil), entraràs automàticament aquí.",
     "resend": "Tornar a enviar",
     "warning_title": "Advertència {n} de 3 ({reason}):",
     "warning_hint": "En arribar a 3 advertències el compte se suspèn permanentment."

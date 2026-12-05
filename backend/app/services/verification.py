@@ -37,14 +37,16 @@ async def check_resend_limit(db: AsyncSession, user_id: int) -> None:
                             "Has pedido demasiados enlaces hoy. Inténtalo mañana.", headers={"Retry-After": "3600"})
 
 
-async def issue(db: AsyncSession, bg: BackgroundTasks, user: User, purpose: str) -> None:
+async def issue(db: AsyncSession, bg: BackgroundTasks, user: User, purpose: str, *,
+                claim_hash: str | None = None) -> None:
     """New link for `user` (VERIFY/RESET → user.email, CHANGE → user.pending_email) + the mail in the background.
     The caller commits; a rolled-back request sends a mail whose link simply does not work."""
     to = user.pending_email if purpose == CHANGE else user.email
     hours = settings.PASSWORD_RESET_HOURS if purpose == RESET else settings.EMAIL_TOKEN_HOURS
     token = secrets.token_urlsafe(32)
     db.add(EmailToken(user_id=user.id, token_hash=hash_token(token), purpose=purpose, email=to,
-                      expires_at=datetime.now(timezone.utc) + timedelta(hours=hours)))
+                      expires_at=datetime.now(timezone.utc) + timedelta(hours=hours),
+                      claim_hash=claim_hash))
     await db.flush()
     path = RESET_PATH if purpose == RESET else VERIFY_PATH
     link = f"{path}?token={token}"
@@ -60,6 +62,13 @@ async def find(db: AsyncSession, token: str, *, lock: bool = False) -> EmailToke
     if not token or len(token) > 100:
         return None
     q = select(EmailToken).where(EmailToken.token_hash == hash_token(token))
+    return await db.scalar(q.with_for_update() if lock else q)
+
+
+async def find_by_claim(db: AsyncSession, token: str, *, lock: bool = False) -> EmailToken | None:
+    if not token or len(token) > 100:
+        return None
+    q = select(EmailToken).where(EmailToken.claim_hash == hash_token(token))
     return await db.scalar(q.with_for_update() if lock else q)
 
 

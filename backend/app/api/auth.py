@@ -1,5 +1,6 @@
 """Email + password auth: register, login (lockout after N fails), logout (this session / all), password, me."""
 import asyncio
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
@@ -58,6 +59,7 @@ async def register(data: RegisterIn, request: Request, bg: BackgroundTasks,
     """Always returns the same 202 body without setting a session cookie, so sign-up never reveals whether an
     email is already registered. New address → confirmation link; existing address → security notice to owner."""
     now = datetime.now(timezone.utc)
+    pending_token = secrets.token_urlsafe(32)
     if await is_banned_email(db, data.email):  # a banned account keeps only the HMAC of its address
         await asyncio.to_thread(verify_password, data.password, None)
         raise HTTPException(status.HTTP_403_FORBIDDEN,
@@ -74,7 +76,7 @@ async def register(data: RegisterIn, request: Request, bg: BackgroundTasks,
             if existing.is_active and existing.deleted_at is None:
                 bg.add_task(notifications.register_attempt, existing.email, existing.name,
                             verified=existing.email_verified, lang=existing.lang)
-            return _REG_OK
+            return {**_REG_OK, "pending_token": pending_token}
     user = User(email=data.email, name=data.name, role=Role(data.role),
                 password_hash=await asyncio.to_thread(hash_password, data.password),
                 terms_version=settings.TERMS_VERSION, terms_accepted_at=now,
@@ -82,9 +84,38 @@ async def register(data: RegisterIn, request: Request, bg: BackgroundTasks,
     db.add(user)
     await db.flush()
     await log_consent_from_cookie(db, request, user.id)
-    await verification.issue(db, bg, user, verification.VERIFY)  # welcome + «Confirmar mi email»
+    await verification.issue(db, bg, user, verification.VERIFY,
+                             claim_hash=verification.hash_token(pending_token))  # welcome + «Confirmar mi email»
     await db.commit()
-    return _REG_OK
+    return {**_REG_OK, "pending_token": pending_token}
+
+
+class PollIn(BaseModel):
+    pending_token: str = Field(min_length=10, max_length=100)
+    remember: bool = False
+
+
+@router.post("/register/poll")
+async def poll_registration(data: PollIn, request: Request, response: Response,
+                            db: AsyncSession = Depends(get_db)):
+    """Cross-device auto-login: the registering tab polls with its one-time pending_token. Always returns
+    {status: 'pending'} until the email owner clicks the confirmation link (even on another device), then sets
+    the httpOnly session cookie once and burns the claim token."""
+    t = await verification.find_by_claim(db, data.pending_token, lock=True)
+    now = datetime.now(timezone.utc)
+    if (not t or t.purpose != verification.VERIFY or t.used_at is None
+            or t.claimed_at is not None or verification.expired(t)
+            or t.used_at < now - timedelta(minutes=15)):
+        return {"status": "pending"}
+    user = await db.scalar(select(User).where(User.id == t.user_id).with_for_update())
+    if (not user or user.deleted_at is not None or not user.is_active
+            or user.banned_at is not None or user.email_verified_at is None):
+        return {"status": "pending"}
+    t.claimed_at = now
+    await log_consent_from_cookie(db, request, user.id)
+    await db.commit()
+    set_auth_cookie(response, user, data.remember)
+    return {"status": "authenticated", "user": await _user_out(db, user)}
 
 
 # ── email confirmation (link from the mail → verificar.html → POST here; a GET would be "clicked" by mail
