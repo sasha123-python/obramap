@@ -6,18 +6,20 @@
 - warnings 1 & 2 → email + active_warnings banner in /auth/me; 3rd → automatic permanent ban
 - revoke warning decrements count & removes banner
 - direct ban / unban require re-auth (password or CONFIRMAR for Google-only admin)
-- ban enforcement: HTTP + WS sessions revoked immediately, login blocked (403), re-register blocked (email & Google),
-  jobs & contractor profile hidden (404 + absent from lists), data retained in DB as evidence
+- ban enforcement: HTTP + WS sessions revoked immediately, account anonymised (only an HMAC of the e-mail kept),
+  re-register / Google / e-mail change blocked, jobs hidden (404 + absent from lists) but kept in DB
+- worker purge: warnings & reports older than 2 years deleted, ban and admin journal stay
 - user search by name/email & filters (all / warned / banned)
 """
 import pytest
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import DBAPIError
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.api import google as google_api
 from app.core.config import settings
+from app.core.security import ban_email_hash
 from app.main import app
 from app.models.job import Job
 from app.models.moderation import AdminAction, Report
@@ -187,21 +189,24 @@ async def test_warnings_banner_revoke_and_autoban_on_third(client, db):
     assert r3.status_code == 200 and r3.json()["user"]["warnings_count"] == 3 and r3.json()["user"]["banned_at"] is not None
     assert any("suspendida" in m["Subject"].lower() and m["To"] == "badpro@test.es" for m in OUTBOX)
 
-    # HTTP session revoked immediately, login blocked, profile hidden, re-register blocked
+    # HTTP session revoked immediately; the address is gone, so login gives the generic 401 either way
     assert (await pro.get("/api/auth/me")).status_code == 401
-    login_r = await pro.post("/api/auth/login", json={"email": "badpro@test.es", "password": "Secret123"})
-    assert login_r.status_code == 403 and "suspendida" in login_r.text.lower()
-    # wrong password still returns 401 (no enumeration)
-    assert (await pro.post("/api/auth/login", json={"email": "badpro@test.es", "password": "wrong"})).status_code == 401
-    # re-registration blocked
-    reg_r = await pro.post("/api/auth/register", json={
-        "email": "badpro@test.es", "password": "NewPassword123", "name": "Clone", "accept_terms": True,
-    })
-    assert reg_r.status_code == 403
-    # contractor profile hidden from public & search, yet user row stays in DB as evidence
+    for pw in ("Secret123", "wrong"):
+        assert (await pro.post("/api/auth/login", json={"email": "badpro@test.es", "password": pw})).status_code == 401
+    # re-registration blocked, also with other case / spaces
+    for addr in ("badpro@test.es", "  BadPro@TEST.es "):
+        reg_r = await pro.post("/api/auth/register", json={
+            "email": addr, "password": "NewPassword123", "name": "Clone", "accept_terms": True,
+        })
+        assert reg_r.status_code == 403 and "suspendida" in reg_r.text.lower()
+    # contractor profile removed; the user row keeps only the ban and the e-mail HMAC
     assert (await client.get(f"/api/contractors/{pro_me['id']}")).status_code == 404
     assert (await client.get("/api/contractors")).json() == []
-    assert await db.get(User, pro_me["id"]) is not None
+    db.expire_all()
+    u = await db.get(User, pro_me["id"])
+    assert u.banned_at is not None and u.name == "Usuario suspendido" and u.email.endswith("@deleted.invalid")
+    assert u.password_hash is None and u.phone is None and u.google_sub is None and not u.is_active
+    assert u.banned_email_hash == ban_email_hash("badpro@test.es") and "badpro" not in u.banned_email_hash
 
     # append-only journal trigger refuses UPDATE and DELETE
     with pytest.raises(DBAPIError):
@@ -237,12 +242,10 @@ async def test_direct_ban_unban_hides_jobs_blocks_google_and_search_filters(clie
     assert (await client.get(f"/api/jobs/{job['id']}")).status_code == 404
     assert await db.get(Job, job["id"]) is not None
 
-    # Google OAuth with the same google_sub OR same email is blocked (403)
-    async def fake_token(_req):
-        return {"userinfo": {"sub": "gsub-banned-1", "email": "other-email@gmail.com", "email_verified": True, "name": "Clone"}}
-    monkeypatch.setattr(google_api.oauth.google, "authorize_access_token", fake_token)
-    g1 = await client.get("/api/auth/google/callback")
-    assert g1.status_code == 403 and "suspendida" in g1.text.lower()
+    # personal data anonymised, Google link dropped; Google sign-in with the same e-mail is blocked (403)
+    db.expire_all()
+    u = await db.get(User, bad_me["id"])
+    assert u.google_sub is None and u.email == f"banned-{u.id}@deleted.invalid" and u.name == "Usuario suspendido"
 
     async def fake_token_email(_req):
         return {"userinfo": {"sub": "brand-new-sub", "email": "badclient@test.es", "email_verified": True, "name": "Clone"}}
@@ -251,11 +254,14 @@ async def test_direct_ban_unban_hides_jobs_blocks_google_and_search_filters(clie
     assert g2.status_code == 403 and "suspendida" in g2.text.lower()
 
     # admin search & filters (warned / banned)
-    banned_list = (await adm.get("/api/admin/users", params={"filter": "banned", "q": "carlos"})).json()
-    assert [u["id"] for u in banned_list] == [bad_me["id"]]
+    for q in ("BadClient@test.es", "suspendido"):  # exact address via the HMAC, or the anonymised name
+        banned_list = (await adm.get("/api/admin/users", params={"filter": "banned", "q": q})).json()
+        assert [u["id"] for u in banned_list] == [bad_me["id"]]
+    assert (await adm.get("/api/admin/users", params={"filter": "banned", "q": "carlos"})).json() == []
     assert (await adm.get("/api/admin/users", params={"filter": "warned"})).json() == []
 
-    # unban requires confirmation too; after unban user can log in and job is visible again
+    # unban requires confirmation too; it drops the hash, so the person may sign up again,
+    # but the anonymised account (and its hidden jobs) does not come back
     assert (await adm.post(f"/api/admin/users/{bad_me['id']}/unban", json={
         "comment": "Revisado y aceptado", "password": "wrong",
     })).status_code == 403
@@ -263,8 +269,15 @@ async def test_direct_ban_unban_hides_jobs_blocks_google_and_search_filters(clie
         "comment": "Revisado y aceptado", "password": "Secret123",
     })
     assert unban_r.status_code == 200 and unban_r.json()["user"]["banned_at"] is None
-    assert (await bad.post("/api/auth/login", json={"email": "badclient@test.es", "password": "Secret123"})).status_code == 200
-    assert (await client.get(f"/api/jobs/{job['id']}")).status_code == 200
+    db.expire_all()
+    assert (await db.get(User, bad_me["id"])).banned_email_hash is None
+    assert (await bad.post("/api/auth/login", json={"email": "badclient@test.es", "password": "Secret123"})).status_code == 401
+    assert (await client.get(f"/api/jobs/{job['id']}")).status_code == 404
+    assert (await bad.post("/api/auth/register", json={
+        "email": "badclient@test.es", "password": "NewPassword123", "name": "Carlos", "accept_terms": True,
+    })).status_code == 202
+    new_id = await db.scalar(select(User.id).where(User.email == "badclient@test.es"))
+    assert new_id and new_id != bad_me["id"]
 
     await bad.aclose()
     await adm.aclose()
@@ -283,3 +296,85 @@ def test_ws_closed_immediately_on_ban():
         with pytest.raises(WebSocketDisconnect) as e:
             ws.receive_json()
         assert e.value.code == 4401
+
+
+# ── ban privacy: HMAC of the e-mail only, e-mail change blocked, messages & jobs ──
+def test_ban_email_hash_is_normalised_keyed_hmac(monkeypatch):
+    import hashlib
+    h = ban_email_hash("  Mal@Test.ES ")
+    assert h == ban_email_hash("mal@test.es") and len(h) == 64
+    assert h != hashlib.sha256(b"mal@test.es").hexdigest()  # not a plain hash: needs the secret
+    monkeypatch.setattr(settings, "BAN_HASH_SECRET", "x" * 40)
+    assert ban_email_hash("mal@test.es") != h
+
+
+async def test_ban_anonymises_messages_keeps_job_and_blocks_email_change(client, db):
+    from app.models.conversation import Message
+    await make_user(client, name="Ana Cliente")
+    job = await make_job(client)
+    pro = new_client()
+    pro_me = await make_pro(pro, email="spam@test.es", name="Spam Pro", phone="+34600111222")
+    conv = await start(client, contractor_id=pro_me["id"], job_id=job["id"], text="Hola")
+    await pro.post(f"/api/conversations/{conv['id']}/messages", json={"text": "Págame por adelantado"})
+    adm, _ = await make_admin()
+    OUTBOX.clear()
+    assert (await adm.post(f"/api/admin/users/{pro_me['id']}/ban", json={
+        "reason": "spam_scam", "comment": "Estafa confirmada", "password": "Secret123",
+    })).status_code == 200
+    # the ban notice still reaches the real address, though the row no longer holds it
+    assert any(m["To"] == "spam@test.es" for m in OUTBOX)
+    bodies = (await db.scalars(select(Message.body).where(Message.sender_id == pro_me["id"]))).all()
+    assert bodies and all("adelantado" not in b for b in bodies)
+    # the client's own job is untouched
+    assert (await client.get(f"/api/jobs/{job['id']}")).status_code == 200
+    # nobody can move an account onto the banned address
+    r = await client.post("/api/account/email", json={"email": "Spam@Test.es", "password": "Secret123"})
+    assert r.status_code == 409
+    for c in (pro, adm):
+        await c.aclose()
+
+
+async def test_worker_purges_moderation_older_than_two_years_keeps_ban_and_journal(client, db):
+    from datetime import datetime, timedelta, timezone
+    from app.models.moderation import UserWarning
+    from app.services.chat import purge_old_moderation
+    await make_user(client, name="Ana Cliente")
+    job = await make_job(client)
+    pro = new_client()
+    pro_me = await make_pro(pro, email="old@test.es", name="Viejo Pro")
+    reps = []
+    for txt in ("Denuncia antigua", "Denuncia reciente"):
+        reps.append((await client.post("/api/reports", json={
+            "target_type": "profile", "target_id": pro_me["id"], "reason": "other", "comment": txt,
+        })).json()["id"])
+    adm, _ = await make_admin()
+    for i, rep in enumerate(reps):
+        assert (await adm.post(f"/api/admin/users/{pro_me['id']}/warn", json={
+            "reason": "other", "comment": f"Aviso {i}", "report_id": rep,
+        })).status_code == 200
+    old = datetime.now(timezone.utc) - timedelta(days=2 * 365 + 1)
+    await db.execute(update(Report).where(Report.id == reps[0]).values(created_at=old))
+    first_w = await db.scalar(select(func.min(UserWarning.id)).where(UserWarning.user_id == pro_me["id"]))
+    await db.execute(update(UserWarning).where(UserWarning.id == first_w).values(created_at=old))
+    await db.commit()
+    journal_before = await db.scalar(select(func.count(AdminAction.id)))
+
+    assert await purge_old_moderation() == (1, 1)
+    db.expire_all()
+    assert await db.get(Report, reps[0]) is None and await db.get(Report, reps[1]) is not None
+    assert (await db.get(User, pro_me["id"])).warnings_count == 1
+    assert await db.scalar(select(func.count(AdminAction.id))) == journal_before
+    assert await db.scalar(select(func.count(AdminAction.id)).where(AdminAction.report_id == reps[0])) >= 1
+
+    # a ban is its own flag: old warnings disappearing does not lift it
+    assert (await adm.post(f"/api/admin/users/{pro_me['id']}/ban", json={
+        "reason": "other", "comment": "Baneo definitivo", "password": "Secret123",
+    })).status_code == 200
+    await db.execute(update(UserWarning).values(created_at=old))
+    await db.commit()
+    assert (await purge_old_moderation())[0] == 1
+    db.expire_all()
+    u = await db.get(User, pro_me["id"])
+    assert u.banned_at is not None and u.warnings_count == 0 and u.banned_email_hash
+    for c in (pro, adm):
+        await c.aclose()

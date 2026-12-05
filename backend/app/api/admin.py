@@ -10,13 +10,13 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.auth import revoke_all
+from app.api.account import anonymize_account, unlink_account_files
 from app.api.conversations import _MEDIA
 from app.api.jobs import _photo_out, remove_photo_files
 from app.core.config import CHAT_UPLOAD_DIR
 from app.core.db import get_db
 from app.core.deps import check_reauth, require_admin
-from app.core.security import admin_limiter
+from app.core.security import admin_limiter, ban_email_hash
 from app.models.conversation import Conversation, Message, MessageKind
 from app.models.job import Job, JobPhoto
 from app.models.moderation import REPORT_REASONS, AdminAction, Report, UserWarning
@@ -74,6 +74,15 @@ async def _stats(db: AsyncSession) -> AdminStats:
     banned = await db.scalar(select(func.count(User.id)).where(
         User.banned_at.is_not(None), User.deleted_at.is_(None))) or 0
     return AdminStats(open_reports=open_r, warned_users=warned, banned_users=banned)
+
+
+async def _ban(db: AsyncSession, u: User, now: datetime, reason: str) -> tuple[list, list]:
+    """Permanent ban: flag + reason, every session revoked, personal data anonymised like «Eliminar mi cuenta»
+    (jobs kept hidden); only the e-mail's HMAC stays, to refuse the same address again. Caller commits, then
+    unlink_account_files(result)."""
+    u.banned_at, u.ban_reason = now, reason
+    u.banned_email_hash = ban_email_hash(u.email)
+    return await anonymize_account(db, u, banned=True)  # also bumps token_version: every session dies
 
 
 async def _recount_warnings(db: AsyncSession, user: User) -> int:
@@ -251,7 +260,10 @@ async def list_users(filter: str = Query("all", pattern="^(all|warned|banned)$")
     if needle := q.strip():
         term = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         like = f"%{term}%"
-        stmt = stmt.where(User.name.ilike(like, escape="\\") | User.email.ilike(like, escape="\\"))
+        cond = User.name.ilike(like, escape="\\") | User.email.ilike(like, escape="\\")
+        if "@" in needle:  # a banned account keeps only the HMAC: an exact address still finds it
+            cond = cond | (User.banned_email_hash == ban_email_hash(needle))
+        stmt = stmt.where(cond)
     users = (await db.scalars(stmt)).all()
     if not users:
         return []
@@ -304,18 +316,16 @@ async def warn_user(user_id: int, data: WarnIn, bg: BackgroundTasks, admin: User
 
     auto_banned = cnt >= MAX_WARNINGS
     if auto_banned:
-        ban_reason = f"3 advertencias acumuladas ({reason_label}: {data.comment})"
-        u.banned_at = now
-        u.ban_reason = ban_reason
-        u.is_active = False
-        await revoke_all(db, u)
+        mail = (u.email, u.name, u.lang)  # the last mail goes to the real address, before it is anonymised
+        files = await _ban(db, u, now, f"3 advertencias acumuladas ({reason_label}: {data.comment})")
         db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="ban",
                            target_user_id=u.id, report_id=data.report_id, reason=data.reason,
                            comment=f"Baneo automático tras 3 advertencias. {data.comment}"))
     await db.commit()
     if auto_banned:
+        unlink_account_files(files)
         await chat.hub.close_user(u.id)
-        bg.add_task(notifications.user_banned, u.email, u.name, data.reason, data.comment, lang=u.lang)
+        bg.add_task(notifications.user_banned, mail[0], mail[1], data.reason, data.comment, lang=mail[2])
     else:
         bg.add_task(notifications.user_warning, u.email, u.name, cnt, data.reason, data.comment, lang=u.lang)
     await db.refresh(u)
@@ -359,10 +369,8 @@ async def ban_user(user_id: int, data: BanIn, bg: BackgroundTasks, admin: User =
 
     now = datetime.now(timezone.utc)
     reason_label = REPORT_REASONS.get(data.reason, data.reason)
-    u.banned_at = now
-    u.ban_reason = f"{reason_label}: {data.comment}"
-    u.is_active = False
-    await revoke_all(db, u)
+    mail = (u.email, u.name, u.lang)  # the ban mail goes to the real address, before it is anonymised
+    files = await _ban(db, u, now, f"{reason_label}: {data.comment}")
     db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="ban",
                        target_user_id=u.id, report_id=data.report_id, reason=data.reason, comment=data.comment))
     if data.report_id:
@@ -370,8 +378,9 @@ async def ban_user(user_id: int, data: BanIn, bg: BackgroundTasks, admin: User =
         if rep and rep.status == "open":
             rep.status, rep.resolved_at, rep.resolved_by = "resolved", now, admin.id
     await db.commit()
+    unlink_account_files(files)
     await chat.hub.close_user(u.id)
-    bg.add_task(notifications.user_banned, u.email, u.name, data.reason, data.comment, lang=u.lang)
+    bg.add_task(notifications.user_banned, mail[0], mail[1], data.reason, data.comment, lang=mail[2])
     await db.refresh(u)
     return await _build_user_detail(db, u, admin)
 
@@ -379,7 +388,8 @@ async def ban_user(user_id: int, data: BanIn, bg: BackgroundTasks, admin: User =
 @router.post("/users/{user_id}/unban", response_model=UserDetail, dependencies=[Depends(admin_limiter)])
 async def unban_user(user_id: int, data: UnbanIn, bg: BackgroundTasks, admin: User = Depends(require_admin),
                      db: AsyncSession = Depends(get_db)):
-    """Lift a permanent ban (requires re-auth confirmation)."""
+    """Lift a permanent ban (requires re-auth confirmation). The banned account was anonymised, so it cannot
+    come back: lifting the ban drops the e-mail hash and the person may sign up again with that address."""
     await check_reauth(admin, data.password, data.confirm, "CONFIRMAR")
     u = await db.scalar(select(User).where(User.id == user_id).with_for_update())
     if not u or u.deleted_at is not None:
@@ -389,11 +399,11 @@ async def unban_user(user_id: int, data: UnbanIn, bg: BackgroundTasks, admin: Us
 
     u.banned_at = None
     u.ban_reason = None
-    u.is_active = True
+    u.banned_email_hash = None
     db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="unban",
                        target_user_id=u.id, comment=data.comment))
     await db.commit()
-    bg.add_task(notifications.user_unbanned, u.email, u.name, lang=u.lang)
+    bg.add_task(notifications.user_unbanned, u.email, u.name, lang=u.lang)  # skipped for an anonymised .invalid
     await db.refresh(u)
     return await _build_user_detail(db, u, admin)
 

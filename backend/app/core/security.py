@@ -1,4 +1,6 @@
 """Passwords (argon2), JWT (PyJWT only), auth cookie, client IP behind the proxy, in-memory rate limiter."""
+import hashlib
+import hmac
 import ipaddress
 import secrets
 import time
@@ -27,6 +29,12 @@ def verify_password(plain: str, hashed: str | None) -> bool:
         return _ph.verify(hashed or _DUMMY_HASH, plain) and hashed is not None
     except (VerificationError, InvalidHashError):
         return False
+
+
+def ban_email_hash(email: str) -> str:
+    """HMAC-SHA256 of the normalised e-mail (trim + lowercase): all that is kept of a banned account's address,
+    enough to refuse the same address at sign-up / Google / «Cambiar email», useless without BAN_HASH_SECRET."""
+    return hmac.new(settings.BAN_HASH_SECRET.encode(), email.strip().lower().encode(), hashlib.sha256).hexdigest()
 
 
 def session_lifetime(remember: bool) -> timedelta:

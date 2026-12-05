@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     COOKIE_POLICY_VERSION: str = "2026-11-29"
     TERMS_VERSION: str = "2026-12-05"  # 18+ and Términos + Privacidad accepted at sign-up
     CONSENT_LOG_RETENTION_DAYS: int = 3 * 365
+    # moderation: warnings and reports older than this are deleted by the worker (the ban itself stays)
+    MODERATION_RETENTION_DAYS: int = 2 * 365
+    # HMAC key for the e-mail hash kept from banned accounts (blocks signing up again). Own secret, not
+    # JWT_SECRET: rotating the JWT key must not silently lift every ban. Required (≥32 chars) outside DEBUG.
+    BAN_HASH_SECRET: str = ""
 
     # true → Content-Security-Policy-Report-Only (violations only reported to /api/csp-report)
     CSP_REPORT_ONLY: bool = False
@@ -133,6 +138,10 @@ class Settings(BaseSettings):
     def _strong_secret(self):
         if not self.DEBUG and (len(self.JWT_SECRET) < 32 or self.JWT_SECRET == "change-me"):
             raise ValueError("JWT_SECRET must be at least 32 chars outside DEBUG")
+        if not self.DEBUG and len(self.BAN_HASH_SECRET) < 32:
+            raise ValueError("BAN_HASH_SECRET must be at least 32 chars outside DEBUG")
+        if not self.BAN_HASH_SECRET:
+            self.BAN_HASH_SECRET = "dev-only-ban-hash-secret"  # DEBUG / tests
         if self.PUBLIC_URL.startswith("https://"):
             self.COOKIE_SECURE = True  # a site served over HTTPS never sends the session over plain HTTP
         return self

@@ -7,7 +7,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import BackgroundTasks, WebSocket
-from sqlalchemy import delete, or_, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core import db as dbmod
@@ -296,6 +296,28 @@ async def purge_old_consents() -> None:
         await db.commit()
 
 
+async def purge_old_moderation() -> tuple[int, int]:
+    """Warnings and reports older than MODERATION_RETENTION_DAYS (2 years, stated in privacidad.html) are deleted.
+    A ban is its own flag on the user and stays; the append-only admin journal keeps its rows (report_id there is
+    a plain number, not a FK). Returns (warnings, reports) deleted."""
+    from app.models.moderation import Report, UserWarning
+    from app.models.user import User
+    cutoff = datetime.now(timezone.utc) - timedelta(days=settings.MODERATION_RETENTION_DAYS)
+    async with dbmod.SessionLocal() as db:
+        owners = (await db.scalars(delete(UserWarning).where(UserWarning.created_at < cutoff)
+                                   .returning(UserWarning.user_id))).all()
+        uids = set(owners)
+        r = await db.execute(delete(Report).where(Report.created_at < cutoff))
+        if uids:  # users.warnings_count caches the active warnings (banner, admin list)
+            active = (select(func.count(UserWarning.id))
+                      .where(UserWarning.user_id == User.id, UserWarning.revoked_at.is_(None)).scalar_subquery())
+            await db.execute(update(User).where(User.id.in_(uids)).values(warnings_count=active))
+        await db.commit()
+    if owners or r.rowcount:
+        log.info("moderation retention: %s warnings, %s reports deleted", len(owners), r.rowcount)
+    return len(owners), r.rowcount
+
+
 async def reminder_loop() -> None:
     from app.services.stats import run_daily_stats
     last_stats_day = None
@@ -304,8 +326,9 @@ async def reminder_loop() -> None:
             await run_reminders()
             await purge_old_consents()
             today = datetime.now(timezone.utc).date()
-            if last_stats_day != today:
+            if last_stats_day != today:  # once a day
                 await run_daily_stats()
+                await purge_old_moderation()
                 last_stats_day = today
         except Exception:  # never let the loop die
             log.exception("reminders failed")

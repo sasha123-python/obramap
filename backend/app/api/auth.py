@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.account import log_consent_from_cookie
+from app.api.account import is_banned_email, log_consent_from_cookie
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import get_current_user, get_optional_user, session_user
@@ -58,6 +58,10 @@ async def register(data: RegisterIn, request: Request, bg: BackgroundTasks,
     """Always returns the same 202 body without setting a session cookie, so sign-up never reveals whether an
     email is already registered. New address → confirmation link; existing address → security notice to owner."""
     now = datetime.now(timezone.utc)
+    if await is_banned_email(db, data.email):  # a banned account keeps only the HMAC of its address
+        await asyncio.to_thread(verify_password, data.password, None)
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "Esta cuenta ha sido suspendida permanentemente y no puede volver a registrarse.")
     existing = await db.scalar(select(User).where(User.email == data.email).with_for_update())
     if existing:
         if await _can_reclaim_unverified(db, existing, now):
@@ -67,9 +71,6 @@ async def register(data: RegisterIn, request: Request, bg: BackgroundTasks,
             await chat.hub.close_user(old_id)
         else:
             await asyncio.to_thread(verify_password, data.password, None)  # keep timing close to a real sign-up
-            if existing.banned_at is not None:
-                raise HTTPException(status.HTTP_403_FORBIDDEN,
-                                    "Esta cuenta ha sido suspendida permanentemente y no puede volver a registrarse.")
             if existing.is_active and existing.deleted_at is None:
                 bg.add_task(notifications.register_attempt, existing.email, existing.name,
                             verified=existing.email_verified, lang=existing.lang)
