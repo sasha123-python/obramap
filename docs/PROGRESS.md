@@ -1,4 +1,12 @@
-# Повна i18n ES/EN/RU/CA (`fix/i18n-full`, 04.12.2026) — ✅ ГОТОВО (не злито, не задеплоєно)
+# UX + юридичні сторінки (`feat/ux-legal`, 05.12.2026) — ✅ ГОТОВО (не злито, не задеплоєно)
+
+- **UX (коміт 1):** OG/Twitter-теги на всіх сторінках + `og-image.png` 1200×630; HTML віддає `main.py` (`Frontend` → `_page_text`: `%ORIGIN%`, `%OWNER_NAME%`, `%CONTACT_EMAIL%`, власний ETag/304); `/?job=<id>` — мета-теги конкретного оголошення (назва, район, перше фото, екрановано) і відкриття його картки. «Compartir» (`shareLink` в `ui.js`), «Publicado hace 2 horas» (`timeAgo(iso, "long")`), бейдж «Nuevo» < 24 год, лічильники символів (`textarea[data-limit]`, ліміти з `/api/config` → `TEXT_LIMITS` із pydantic-схем), підтвердження закриття заповненої форми (`data-dirty-guard` + beforeunload), кнопка «↑» (`#list`, `main.page`). 404 вже був у стилі з «Ir al mapa».
+- **Юридичне (коміт 2):** нові Aviso legal / Privacidad (RGPD ст. 13, строки звірені з кодом) / Cookies (3 cookies + 2 ключі localStorage) / Términos de uso, es + en/ru/ca з банером «prevalece el español». Власник — `OWNER_NAME`, контакт — `CONTACT_EMAIL` у `core/config.py` (одне місце). Галочка «Tengo 18 años o más y acepto…» (той самий `accept_terms`, бекенд 422 `terms_required`; Google — новий акаунт лише з галочкою), `TERMS_VERSION` 2026-12-05. Футер з 4 посиланнями вже був на всіх сторінках.
+- Тести: `tests/test_pages.py` (11). pytest 205 passed, E2E 12 passed.
+
+---
+
+# Повна i18n ES/EN/RU/CA (`fix/i18n-full`, 04.12.2026) — ✅ ГОТОВО (злито, не задеплоєно)
 
 > Поточний стан: платформа безкоштовна (міграція 0015). Записи про Stripe нижче — історія.
 

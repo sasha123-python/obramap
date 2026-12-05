@@ -63,7 +63,7 @@ class Settings(BaseSettings):
 
     # privacy: bump a version → the cookie banner (frontend/js/consent.js POLICY_VERSION) / terms consent again
     COOKIE_POLICY_VERSION: str = "2026-11-29"
-    TERMS_VERSION: str = "2026-11-29"  # Términos + Privacidad accepted at sign-up
+    TERMS_VERSION: str = "2026-12-05"  # 18+ and Términos + Privacidad accepted at sign-up
     CONSENT_LOG_RETENTION_DAYS: int = 3 * 365
 
     # true → Content-Security-Policy-Report-Only (violations only reported to /api/csp-report)

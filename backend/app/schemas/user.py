@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app.core.messages import ERRORS
+
 RoleStr = Literal["client", "contractor"]
 LangStr = Literal["es", "en", "ru", "ca"]
 
@@ -29,7 +31,7 @@ class RegisterIn(_EmailNorm):
     password: str = Field(min_length=8, max_length=128)
     name: str = Field(min_length=2, max_length=80)
     role: RoleStr = "client"
-    accept_terms: bool = Field(default=False, validate_default=True)  # Términos + Privacidad: required
+    accept_terms: bool = Field(default=False, validate_default=True)  # 18+ and Términos + Privacidad: required
     newsletter: bool = False    # optional, off by default
     remember: bool = False      # «Recordarme»: 30-day cookie instead of a browser-session one
     lang: LangStr = "es"
@@ -43,7 +45,7 @@ class RegisterIn(_EmailNorm):
     @classmethod
     def _terms(cls, v):
         if not v:
-            raise ValueError("Debes aceptar los Términos y la Política de privacidad")
+            raise ValueError(ERRORS["terms_required"])
         return v
 
 

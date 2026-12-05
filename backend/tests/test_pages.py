@@ -67,6 +67,23 @@ async def test_owner_name_filled_on_legal_pages(client):
         assert settings.OWNER_NAME in r.text and settings.CONTACT_EMAIL in r.text, name
 
 
+async def test_every_page_has_the_legal_footer():
+    """ui.js fills [data-site-footer] with links to the 4 legal pages."""
+    for name in PAGES:
+        assert "data-site-footer" in (FRONTEND_DIR / name).read_text("utf-8"), name
+    ui = (FRONTEND_DIR / "js" / "ui.js").read_text("utf-8")
+    for page in ("aviso-legal", "privacidad", "cookies", "terminos"):
+        assert f'"/{page}.html"' in ui
+
+
+async def test_register_requires_adult_and_terms(client):
+    body = {"email": "kid@test.es", "password": "Secret123", "name": "Kid"}
+    for extra in ({}, {"accept_terms": False}):
+        r = await client.post("/api/auth/register", json={**body, **extra})
+        assert r.status_code == 422 and r.json()["detail"][0]["code"] == "terms_required"
+        assert "18" in r.json()["detail"][0]["msg"]
+
+
 async def test_config_exposes_text_limits(client):
     lim = (await client.get("/api/config")).json()["limits"]
     assert lim == {"job_description": 4000, "quote_message": 2000, "review_comment": 2000, "pro_bio": 3000}

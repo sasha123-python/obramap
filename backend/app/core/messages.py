@@ -15,7 +15,7 @@ ERRORS: dict[str, str] = {
     "pro_profile_required_chat": "Crea tu perfil de profesional para escribir a clientes",
     "pro_profile_required_contacts": "Crea tu perfil de profesional para ver contactos",
     "pro_profile_required": "Crea tu perfil de profesional primero",
-    "terms_required": "Debes aceptar los Términos y la Política de privacidad",
+    "terms_required": "Debes confirmar que tienes 18 años o más y aceptar los Términos y la Política de privacidad",
     "too_many_attempts": "Demasiados intentos. Inténtalo más tarde.",
     "report_not_found": "Denuncia no encontrada",
     "link_expired": "El enlace ha caducado.",
@@ -106,8 +106,8 @@ ERRORS: dict[str, str] = {
     "google_unavailable": "El inicio de sesión con Google no está disponible ahora mismo. Entra con tu email y contraseña.",
     "google_incomplete": "Google no completó el inicio de sesión",
     "google_email_unverified": "Email no verificado por Google",
-    "google_no_account": "Aún no tienes cuenta. Ve a «Crear cuenta», acepta los Términos y la Política de privacidad "
-                         "y vuelve a pulsar Google.",
+    "google_no_account": "Aún no tienes cuenta. Ve a «Crear cuenta», confirma que tienes 18 años o más, acepta los "
+                         "Términos y la Política de privacidad y vuelve a pulsar Google.",
     "google_link_failed": "No se pudo vincular este email con Google. Si es tu correo, recupera el acceso con "
                           "«¿Olvidaste tu contraseña?».",
     "account_disabled": "Cuenta desactivada",
