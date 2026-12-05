@@ -65,7 +65,9 @@ class AdminAction(Base):
     admin_email: Mapped[str] = mapped_column(String(254))  # as it was at that moment
     action: Mapped[str] = mapped_column(String(30))        # warn | unwarn | ban | unban | dismiss_report | view_chat
     target_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
-    report_id: Mapped[int | None] = mapped_column(ForeignKey("reports.id", ondelete="SET NULL"), index=True)
+    # plain id, no FK: reports are deleted after MODERATION_RETENTION_DAYS, and an ON DELETE SET NULL would be
+    # an UPDATE the immutability trigger refuses. The journal keeps the historical number.
+    report_id: Mapped[int | None] = mapped_column(Integer, index=True)
     reason: Mapped[str | None] = mapped_column(String(40))
     comment: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

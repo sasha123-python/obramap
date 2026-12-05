@@ -197,7 +197,7 @@ async def test_auth_cookie_flags(client):
 
 def test_https_public_url_forces_secure_cookie():
     from app.core.config import Settings
-    s = Settings(_env_file=None, DEBUG=False, JWT_SECRET="x" * 40, PUBLIC_URL="https://obramap.example",
+    s = Settings(_env_file=None, DEBUG=False, JWT_SECRET="x" * 40, BAN_HASH_SECRET="y" * 40, PUBLIC_URL="https://obramap.example",
                  COOKIE_SECURE=False)
     assert s.COOKIE_SECURE is True
 

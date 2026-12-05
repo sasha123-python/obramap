@@ -1,4 +1,13 @@
-# UX + юридичні сторінки (`feat/ux-legal`, 05.12.2026) — ✅ ГОТОВО (не злито, не задеплоєно)
+# Приватність бану й строк модерації (`feat/ban-privacy`, 05.12.2026) — ✅ ГОТОВО
+
+- Бан: `users.banned_email_hash` = HMAC-SHA256(trim+lowercase email, `BAN_HASH_SECRET` з .env, ≥32 символи поза DEBUG). Решта анонімізується, як при видаленні (`account.anonymize_account(banned=True)`), оголошення приховані, але залишаються в БД. Реєстрація, Google і зміна email на цю адресу блокуються. Адмін знаходить забаненого за точним email.
+- Розбан тільки знімає хеш. Акаунт не відновлюється, людина може зареєструватись наново.
+- Worker раз на добу виконує `purge_old_moderation()`: видаляє попередження й скарги старші за 2 роки та перераховує `warnings_count`. Бан і журнал `admin_actions` лишаються (FK `report_id` знято).
+- Міграція 0021: колонка + індекс, знято FK, анонімізовано вже забанених. Privacidad оновлено у 4 мовах.
+
+---
+
+# UX + юридичні сторінки (`feat/ux-legal`, 05.12.2026) — ✅ ГОТОВО (злито й задеплоєно, 3cf7def)
 
 - **UX (коміт 1):** OG/Twitter-теги на всіх сторінках + `og-image.png` 1200×630; HTML віддає `main.py` (`Frontend` → `_page_text`: `%ORIGIN%`, `%OWNER_NAME%`, `%CONTACT_EMAIL%`, власний ETag/304); `/?job=<id>` — мета-теги конкретного оголошення (назва, район, перше фото, екрановано) і відкриття його картки. «Compartir» (`shareLink` в `ui.js`), «Publicado hace 2 horas» (`timeAgo(iso, "long")`), бейдж «Nuevo» < 24 год, лічильники символів (`textarea[data-limit]`, ліміти з `/api/config` → `TEXT_LIMITS` із pydantic-схем), підтвердження закриття заповненої форми (`data-dirty-guard` + beforeunload), кнопка «↑» (`#list`, `main.page`). 404 вже був у стилі з «Ir al mapa».
 - **Юридичне (коміт 2):** нові Aviso legal / Privacidad (RGPD ст. 13, строки звірені з кодом) / Cookies (3 cookies + 2 ключі localStorage) / Términos de uso, es + en/ru/ca з банером «prevalece el español». Власник — `OWNER_NAME`, контакт — `CONTACT_EMAIL` у `core/config.py` (одне місце). Галочка «Tengo 18 años o más y acepto…» (той самий `accept_terms`, бекенд 422 `terms_required`; Google — новий акаунт лише з галочкою), `TERMS_VERSION` 2026-12-05. Футер з 4 посиланнями вже був на всіх сторінках.

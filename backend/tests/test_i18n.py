@@ -22,7 +22,7 @@ CLDR = {"zero", "one", "two", "few", "many", "other"}
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
 # raised only at start-up / to the mail log, never shown to a user
 INTERNAL = {"CORS_ORIGINS must list explicit origins, '*' is not allowed", "JWT_ALGORITHM must be HS256, HS384 or HS512",
-            "JWT_SECRET must be at least 32 chars outside DEBUG",
+            "JWT_SECRET must be at least 32 chars outside DEBUG", "BAN_HASH_SECRET must be at least 32 chars outside DEBUG",
             "TRUSTED_PROXIES must list explicit proxies, '*' would let anyone fake their IP"}
 # extra system codes built by the backend outside SYSTEM (rendered from params on the frontend)
 EXTRA_SYS = {"info_summary"}

@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.account import log_consent_from_cookie
+from app.api.account import is_banned_email, log_consent_from_cookie
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.messages import ERRORS, error_code
@@ -60,6 +60,9 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
     if not sub or not email or not info.get("email_verified"):
         return _popup_result(False, error="Email no verificado por Google")
     remember = bool(request.session.pop("oauth_remember", False))
+    if await is_banned_email(db, email):  # the banned account itself is anonymised: only the hash is left
+        return _popup_result(False, error="Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.",
+                             status_code=403)
 
     is_new = False
     user = await db.scalar(select(User).where(User.google_sub == sub))

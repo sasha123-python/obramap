@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import CHAT_UPLOAD_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
 from app.core.deps import check_reauth, get_current_user, get_optional_user
-from app.core.security import client_ip, clear_auth_cookie, consent_limiter, export_limiter, login_limiter
+from app.core.security import (ban_email_hash, client_ip, clear_auth_cookie, consent_limiter, export_limiter,
+                               login_limiter)
 from app.models.contractor_profile import ContractorProfile
 from app.models.conversation import Conversation, Message, MessageKind, OfferTemplate, SavedReply
 from app.models.job import Job, JobStatus
@@ -30,6 +31,12 @@ log = logging.getLogger("obramap.account")
 
 CONSENT_COOKIE = "obramap_consent"
 OptionalCategory = Literal["preferences", "analytics", "marketing"]
+
+
+async def is_banned_email(db: AsyncSession, email: str) -> bool:
+    """True if this address belonged to a banned account (only its HMAC is kept, see ban_email_hash)."""
+    return bool(await db.scalar(select(User.id).where(User.banned_email_hash == ban_email_hash(email),
+                                                      User.banned_at.is_not(None)).limit(1)))
 
 
 def truncate_ip(host: str | None) -> str | None:
@@ -190,7 +197,8 @@ async def change_email(data: EmailChangeIn, bg: BackgroundTasks, user: User = De
     user = await db.scalar(select(User).where(User.id == user.id).with_for_update())
     if data.email == user.email:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ese ya es tu email")
-    if data.email.endswith(".invalid") or await db.scalar(select(User.id).where(User.email == data.email)):
+    if (data.email.endswith(".invalid") or await db.scalar(select(User.id).where(User.email == data.email))
+            or await is_banned_email(db, data.email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe una cuenta con este email")
     await verification.check_resend_limit(db, user.id)
     user.pending_email = data.email
@@ -221,12 +229,17 @@ def _unlink(folder, names) -> None:
             (folder / n).unlink(missing_ok=True)
 
 
-@router.post("/account/delete", status_code=204, dependencies=[Depends(login_limiter)])
-async def delete_account(data: DeleteIn, response: Response, user: User = Depends(get_current_user),
-                         db: AsyncSession = Depends(get_db)):
-    await check_reauth(user, data.password, data.confirm, "ELIMINAR")
-    user = await db.scalar(select(User).where(User.id == user.id).with_for_update())
+def unlink_account_files(files: tuple[list, list]) -> None:
+    """After the commit: profile photos and chat photos collected by anonymize_account."""
+    _unlink(UPLOAD_DIR, files[0])
+    _unlink(CHAT_UPLOAD_DIR, files[1])
 
+
+async def anonymize_account(db: AsyncSession, user: User, *, banned: bool = False) -> tuple[list, list]:
+    """Erase the personal data of a deleted («Eliminar mi cuenta») or banned account; the caller commits,
+    then calls unlink_account_files() with the result and closes the user's sockets.
+    Deleted: own jobs are deleted. Banned: jobs stay, hidden (every listing filters banned owners), so the
+    moderation history still points at them; the address survives only as banned_email_hash (set by the caller)."""
     uid, now = user.id, datetime.now(timezone.utc)
     files_public, files_chat = [], []
     # contractor side: profile + work photos go; quotes keep price/status (other people's deals) without text
@@ -241,9 +254,10 @@ async def delete_account(data: DeleteIn, response: Response, user: User = Depend
         elif q.status == QuoteStatus.accepted and q.job.status == JobStatus.in_progress:
             q.status = QuoteStatus.withdrawn
             q.job.status = JobStatus.open
-    # client side: delete user's jobs
-    for j in (await db.scalars(select(Job).where(Job.owner_id == uid))).all():
-        await db.delete(j)
+    # client side: delete user's jobs (a banned user's jobs are kept hidden)
+    if not banned:
+        for j in (await db.scalars(select(Job).where(Job.owner_id == uid))).all():
+            await db.delete(j)
     # chat: own messages lose their content; the other participant keeps the thread
     for m in (await db.scalars(select(Message).where(Message.sender_id == uid))).all():
         files_chat.append(m.photo)
@@ -254,15 +268,27 @@ async def delete_account(data: DeleteIn, response: Response, user: User = Depend
     await db.execute(update(ConsentLog).where(ConsentLog.user_id == uid).values(user_id=None))
     # the account itself: no email can reach the address again, every session dies (token_version)
     await db.execute(delete(EmailToken).where(EmailToken.user_id == uid))
-    user.email, user.pending_email = f"deleted-{uid}@deleted.invalid", None
-    user.name, user.phone = "Usuario eliminado", None
+    user.email = f"{'banned' if banned else 'deleted'}-{uid}@deleted.invalid"  # .invalid: never mailed
+    user.pending_email = None
+    user.name, user.phone = ("Usuario suspendido" if banned else "Usuario eliminado"), None
     user.password_hash = user.google_sub = None
-    user.is_active, user.deleted_at = False, now
+    user.is_active = False
+    if not banned:
+        user.deleted_at = now  # a banned account stays visible to admins (journal, unban)
     user.newsletter = user.notify_messages = user.notify_reminders = False
     user.token_version = (user.token_version or 0) + 1
+    return files_public, files_chat
+
+
+@router.post("/account/delete", status_code=204, dependencies=[Depends(login_limiter)])
+async def delete_account(data: DeleteIn, response: Response, user: User = Depends(get_current_user),
+                         db: AsyncSession = Depends(get_db)):
+    await check_reauth(user, data.password, data.confirm, "ELIMINAR")
+    user = await db.scalar(select(User).where(User.id == user.id).with_for_update())
+    uid = user.id
+    files = await anonymize_account(db, user)
     await db.commit()
-    _unlink(UPLOAD_DIR, files_public)
-    _unlink(CHAT_UPLOAD_DIR, files_chat)
+    unlink_account_files(files)
     await chat.hub.close_user(uid)
     log.info("Account %s deleted (anonymised)", uid)
     clear_auth_cookie(response)
