@@ -98,13 +98,15 @@ class ResendIn(BaseModel):
 
 
 @router.post("/verify-email", dependencies=[Depends(verify_limiter)])
-async def verify_email(data: TokenIn, bg: BackgroundTasks, db: AsyncSession = Depends(get_db)):
-    """200 {purpose, email} · 410 expired (verificar.html offers «Enviar un enlace nuevo») · 400 invalid / used."""
+async def verify_email(data: TokenIn, request: Request, response: Response,
+                       bg: BackgroundTasks, db: AsyncSession = Depends(get_db)):
+    """200 {purpose, email} · 410 expired (verificar.html offers «Enviar un enlace nuevo») · 400 invalid / used.
+    Sets the httpOnly session cookie so opening the link from email signs the user in right away."""
     t = await verification.find(db, data.token, lock=True)
     if not t or t.used_at or t.purpose not in (verification.VERIFY, verification.CHANGE):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
     user = await db.scalar(select(User).where(User.id == t.user_id).with_for_update())
-    if not user or user.deleted_at is not None or not user.is_active:
+    if not user or user.deleted_at is not None or not user.is_active or user.banned_at is not None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
     if t.purpose == verification.CHANGE and t.email != user.pending_email:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Este enlace ya no es válido: el cambio de email se canceló "
@@ -122,7 +124,11 @@ async def verify_email(data: TokenIn, bg: BackgroundTasks, db: AsyncSession = De
         user.email, user.pending_email = t.email, None
     if t.purpose == verification.CHANGE or user.email_verified_at is None:
         user.email_verified_at = now  # the new address is proven too
+    await log_consent_from_cookie(db, request, user.id)
     await db.commit()
+    existing = await session_user(db, request.cookies.get(settings.COOKIE_NAME))
+    remember = bool(existing and existing[0].id == user.id and existing[1].get("rem"))
+    set_auth_cookie(response, user, remember)
     if t.purpose == verification.CHANGE:
         bg.add_task(notifications.email_changed, old, user.name, user.email, lang=user.lang)
     return {"purpose": t.purpose, "email": user.email}
