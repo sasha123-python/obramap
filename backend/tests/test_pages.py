@@ -84,10 +84,12 @@ async def test_contractor_page_gets_ssr_content_and_meta(client):
     assert "<b>Pro</b>" not in r.text
 
 
-async def test_shared_link_of_missing_job_keeps_generic_tags(client):
+async def test_shared_link_of_missing_job_or_contractor_returns_404(client):
     for q in ("999999", "abc", "1" * 30):
         r = await client.get(f"/?job={q}")
-        assert r.status_code == 200 and meta(r.text, "og:title").startswith("ObraMap")
+        assert r.status_code == 404 and 'name="robots" content="noindex"' in r.text and "err-code" in r.text
+        r2 = await client.get(f"/contractor.html?id={q}")
+        assert r2.status_code == 404 and 'name="robots" content="noindex"' in r2.text and "err-code" in r2.text
 
 
 async def test_public_pages_seo_meta_canonical_and_noindex_split(client):

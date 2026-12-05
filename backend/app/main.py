@@ -260,15 +260,15 @@ _CAT_ES = {
 }
 
 
-async def _job_meta(page: str, job_id: int) -> str:
+async def _job_meta(page: str, job_id: int) -> str | None:
     """/?job=<id>: crawlers and WhatsApp/Telegram previews don't run JS, so the page gets this job's title,
     description, canonical URL, district, first photo, and an escaped HTML summary inside #detailBody
-    (replaced by JS on load). A missing/hidden job keeps the generic tags."""
+    (replaced by JS on load). Returns None when the job does not exist or belongs to a banned/deleted user."""
     try:
         async with dbmod.SessionLocal() as db:
             out = jobs._out(*await jobs._get_job(db, job_id))
     except HTTPException:
-        return page
+        return None
     origin = settings.public_origin
     url = f"{origin}/?job={out.id}"
     og_title = f"{out.title} — ObraMap"
@@ -295,16 +295,16 @@ async def _job_meta(page: str, job_id: int) -> str:
     return page.replace('<div id="detailBody"></div>', ssr, 1)
 
 
-async def _contractor_meta(page: str, user_id: int) -> str:
+async def _contractor_meta(page: str, user_id: int) -> str | None:
     """/contractor.html?id=<id>: set unique title, description, canonical URL and an escaped HTML summary
-    inside #content (replaced by JS on load) for public contractor profiles."""
+    inside #content (replaced by JS on load). Returns None when the contractor does not exist or is hidden."""
     try:
         async with dbmod.SessionLocal() as db:
             p, _, _ = await contractors._load(db, user_id)
             name, headline, bio, district = p.user.name, p.headline or "", p.bio or "", p.district or "Barcelona"
             cats = ", ".join(_CAT_ES.get(c, c) for c in (p.categories or []))
     except HTTPException:
-        return page
+        return None
     origin = settings.public_origin
     url = f"{origin}/contractor.html?id={user_id}"
     title = f"ObraMap — {name}, profesional en {district}"
@@ -454,19 +454,30 @@ class Frontend(StaticFiles):
         if not (isinstance(resp, FileResponse) and str(resp.path).endswith(".html")):
             return resp
         page = _page_text(str(resp.path))
+        status_code = resp.status_code
         qs = parse_qs(scope.get("query_string", b"").decode())
         fname = Path(resp.path).name
-        job = qs.get("job", [""])[0]
-        if fname == "index.html" and job.isdigit() and len(job) < 10:
-            page = await _job_meta(page, int(job))
-        pro_id = qs.get("id", [""])[0]
-        if fname == "contractor.html" and pro_id.isdigit() and len(pro_id) < 10:
-            page = await _contractor_meta(page, int(pro_id))
+        if fname == "index.html" and "job" in qs:
+            job = qs["job"][0]
+            rendered = await _job_meta(page, int(job)) if (job.isdigit() and len(job) < 10) else None
+            if rendered is None:
+                page = _page_text(str(FRONTEND_DIR / "404.html"))
+                status_code = 404
+            else:
+                page = rendered
+        elif fname == "contractor.html" and "id" in qs:
+            pro_id = qs["id"][0]
+            rendered = await _contractor_meta(page, int(pro_id)) if (pro_id.isdigit() and len(pro_id) < 10) else None
+            if rendered is None:
+                page = _page_text(str(FRONTEND_DIR / "404.html"))
+                status_code = 404
+            else:
+                page = rendered
         body = page.encode()
         etag = f'"{hashlib.md5(body).hexdigest()}"'
-        if resp.status_code == 200 and etag in Headers(scope=scope).get("if-none-match", ""):
+        if status_code == 200 and etag in Headers(scope=scope).get("if-none-match", ""):
             return Response(status_code=304, headers={"etag": etag})
-        return Response(body, status_code=resp.status_code, media_type="text/html; charset=utf-8",
+        return Response(body, status_code=status_code, media_type="text/html; charset=utf-8",
                         headers={"etag": etag})
 
 
