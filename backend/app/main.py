@@ -253,9 +253,17 @@ def _set_canonical(page: str, url: str) -> str:
                   lambda m: m.group(1) + html.escape(url, quote=True) + m.group(2), page, count=1)
 
 
+_CAT_ES = {
+    "renovation": "Reformas", "electrical": "Electricidad", "plumbing": "Fontanería",
+    "painting": "Pintura", "carpentry": "Carpintería", "tiling": "Suelos",
+    "roofing": "Cubiertas", "demolition": "Demolición", "other": "Otros",
+}
+
+
 async def _job_meta(page: str, job_id: int) -> str:
     """/?job=<id>: crawlers and WhatsApp/Telegram previews don't run JS, so the page gets this job's title,
-    description, canonical URL, district and first photo. A missing/hidden job keeps the generic tags."""
+    description, canonical URL, district, first photo, and an escaped HTML summary inside #detailBody
+    (replaced by JS on load). A missing/hidden job keeps the generic tags."""
     try:
         async with dbmod.SessionLocal() as db:
             out = jobs._out(*await jobs._get_job(db, job_id))
@@ -276,15 +284,25 @@ async def _job_meta(page: str, job_id: int) -> str:
         for k in ("og:image", "twitter:image"):
             page = _set_meta(page, k, origin + out.photos[0].url)
         page = re.sub(r'\s*<meta property="og:image:(?:width|height)"[^>]*>', "", page)  # sizes of og-image.png
-    return page
+    cat_name = _CAT_ES.get(out.category, out.category)
+    ssr = (
+        f'<div id="detailBody"><article>'
+        f'<h1>{html.escape(out.title)}</h1>'
+        f'<p>{html.escape(cat_name)} · {html.escape(place)}</p>'
+        f'<p>{html.escape(out.description)}</p>'
+        f'</article></div>'
+    )
+    return page.replace('<div id="detailBody"></div>', ssr, 1)
 
 
 async def _contractor_meta(page: str, user_id: int) -> str:
-    """/contractor.html?id=<id>: set unique title, description and canonical URL for public contractor profiles."""
+    """/contractor.html?id=<id>: set unique title, description, canonical URL and an escaped HTML summary
+    inside #content (replaced by JS on load) for public contractor profiles."""
     try:
         async with dbmod.SessionLocal() as db:
             p, _, _ = await contractors._load(db, user_id)
             name, headline, bio, district = p.user.name, p.headline or "", p.bio or "", p.district or "Barcelona"
+            cats = ", ".join(_CAT_ES.get(c, c) for c in (p.categories or []))
     except HTTPException:
         return page
     origin = settings.public_origin
@@ -296,7 +314,15 @@ async def _contractor_meta(page: str, user_id: int) -> str:
     page = _set_canonical(page, url)
     for k, v in (("og:title", title), ("og:description", desc), ("description", desc)):
         page = _set_meta(page, k, v)
-    return page
+    meta_line = " · ".join(s for s in (headline, cats, f"{district}, Barcelona") if s)
+    ssr = (
+        f'<div class="wrap" id="content"><article>'
+        f'<h1>{html.escape(name)}</h1>'
+        f'<p>{html.escape(meta_line)}</p>'
+        f'<p>{html.escape(bio)}</p>'
+        f'</article></div>'
+    )
+    return page.replace('<div class="wrap" id="content"></div>', ssr, 1)
 
 
 # ── SEO: robots.txt and dynamic sitemap.xml (1 h cache) ──
@@ -322,6 +348,9 @@ async def robots_txt():
     lines = [
         "User-agent: *",
         "Allow: /",
+        "Allow: /api/jobs",
+        "Allow: /api/contractors",
+        "Allow: /api/config",
         "Disallow: /admin",
         "Disallow: /admin.html",
         "Disallow: /api/",

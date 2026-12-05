@@ -69,6 +69,19 @@ async def test_shared_job_link_gets_job_tags_escaped(client):
     assert canonical(r.text) == f"{settings.public_origin}/?job={job['id']}"
     assert meta(r.text, "og:url") == f"{settings.public_origin}/?job={job['id']}"
     assert meta(r.text, "og:image").endswith("/og-image.png")  # no photo → generic image
+    # Server-side fallback content inside #detailBody (crawlers see job text without JS, safely escaped)
+    assert '<div id="detailBody"><article><h1>Baño &lt;script&gt;&quot;x&quot;&lt;/script&gt;</h1>' in r.text
+    assert "Reformas · Gràcia, Barcelona" in r.text
+
+
+async def test_contractor_page_gets_ssr_content_and_meta(client):
+    pro = await make_pro(client, email="ssr-pro@test.es", name="Carlos <b>Pro</b>")
+    r = await client.get(f"/contractor.html?id={pro['id']}")
+    assert r.status_code == 200
+    assert canonical(r.text) == f"{settings.public_origin}/contractor.html?id={pro['id']}"
+    assert page_title(r.text).startswith("ObraMap — Carlos &lt;b&gt;Pro&lt;/b&gt;")
+    assert '<div class="wrap" id="content"><article><h1>Carlos &lt;b&gt;Pro&lt;/b&gt;</h1>' in r.text
+    assert "<b>Pro</b>" not in r.text
 
 
 async def test_shared_link_of_missing_job_keeps_generic_tags(client):
@@ -119,6 +132,8 @@ async def test_robots_txt(client):
     assert "max-age=3600" in r.headers["cache-control"]
     body = r.text
     assert "User-agent: *" in body and "Allow: /" in body
+    for allowed in ("/api/jobs", "/api/contractors", "/api/config"):
+        assert f"Allow: {allowed}" in body
     for path in ("/admin", "/api/", "/dashboard", "/messages", "/verificar", "/restablecer"):
         assert f"Disallow: {path}" in body
     assert f"Sitemap: {settings.public_origin}/sitemap.xml" in body
