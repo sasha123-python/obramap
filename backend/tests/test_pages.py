@@ -1,5 +1,6 @@
 """Served HTML pages: link-preview tags (generic + per-job /?job=<id>), SEO meta/canonical/JSON-LD,
 robots.txt, dynamic sitemap.xml, owner placeholders, ETag/304, text limits for the character counters."""
+
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -16,7 +17,15 @@ from tests.test_jobs import new_client
 
 PAGES = [p.name for p in FRONTEND_DIR.glob("*.html")]
 PUBLIC_PAGES = ("index.html", "contractor.html", "aviso-legal.html", "privacidad.html", "cookies.html", "terminos.html")
-PRIVATE_PAGES = ("admin.html", "dashboard.html", "messages.html", "verificar.html", "restablecer.html", "404.html", "500.html")
+PRIVATE_PAGES = (
+    "admin.html",
+    "dashboard.html",
+    "messages.html",
+    "verificar.html",
+    "restablecer.html",
+    "404.html",
+    "500.html",
+)
 
 
 def meta(html: str, key: str) -> str | None:
@@ -47,6 +56,7 @@ async def test_every_page_has_preview_tags_with_absolute_urls(client):
 
 async def test_og_image_is_1200x630():
     from PIL import Image
+
     with Image.open(FRONTEND_DIR / "og-image.png") as im:
         assert im.size == (1200, 630)
 
@@ -62,7 +72,7 @@ async def test_shared_job_link_gets_job_tags_escaped(client):
     r = await client.get(f"/?job={job['id']}")
     assert r.status_code == 200
     title = meta(r.text, "og:title")
-    assert title.startswith("Baño &lt;script&gt;&quot;x&quot;") and "<script>\"x\"" not in r.text
+    assert title.startswith("Baño &lt;script&gt;&quot;x&quot;") and '<script>"x"' not in r.text
     assert page_title(r.text).startswith("ObraMap — Baño &lt;script&gt;")
     assert "Gràcia" in meta(r.text, "og:description")
     assert "Gràcia" in meta(r.text, "description")
@@ -150,30 +160,36 @@ async def test_sitemap_xml_valid_and_filters_banned_deleted_private(client, db):
     cancelled_job = await make_job(client, title="Obra cancelada")
     await db.execute(update(Job).where(Job.id == cancelled_job["id"]).values(status=JobStatus.cancelled))
     expired_job = await make_job(client, title="Obra caducada")
-    await db.execute(update(Job).where(Job.id == expired_job["id"]).values(
-        expires_at=datetime.now(timezone.utc) - timedelta(hours=1)))
+    await db.execute(
+        update(Job)
+        .where(Job.id == expired_job["id"])
+        .values(expires_at=datetime.now(timezone.utc) - timedelta(hours=1))
+    )
 
     # Banned client's job must NOT appear
     banned_c = new_client()
     banned_u = await make_user(banned_c, email="banned@test.es", name="Banned")
     banned_job = await make_job(banned_c, title="Obra de baneado")
-    await db.execute(update(User).where(User.id == banned_u["id"]).values(
-        is_active=False, banned_at=datetime.now(timezone.utc)))
+    await db.execute(
+        update(User).where(User.id == banned_u["id"]).values(is_active=False, banned_at=datetime.now(timezone.utc))
+    )
 
     # Deleted client's job must NOT appear
     del_c = new_client()
     del_u = await make_user(del_c, email="del@test.es", name="Deleted")
     del_job = await make_job(del_c, title="Obra de eliminado")
-    await db.execute(update(User).where(User.id == del_u["id"]).values(
-        is_active=False, deleted_at=datetime.now(timezone.utc)))
+    await db.execute(
+        update(User).where(User.id == del_u["id"]).values(is_active=False, deleted_at=datetime.now(timezone.utc))
+    )
 
     # Active contractor & banned contractor
     pro_c = new_client()
     pro_u = await make_pro(pro_c, email="pro-ok@test.es", name="Pro Activo")
     bad_pro_c = new_client()
     bad_pro_u = await make_pro(bad_pro_c, email="pro-ban@test.es", name="Pro Baneado")
-    await db.execute(update(User).where(User.id == bad_pro_u["id"]).values(
-        is_active=False, banned_at=datetime.now(timezone.utc)))
+    await db.execute(
+        update(User).where(User.id == bad_pro_u["id"]).values(is_active=False, banned_at=datetime.now(timezone.utc))
+    )
     await db.commit()
 
     r = await client.get("/sitemap.xml")
@@ -187,16 +203,22 @@ async def test_sitemap_xml_valid_and_filters_banned_deleted_private(client, db):
 
     # Public pages & active entities present
     for expected in (
-        f"{origin}/", f"{origin}/aviso-legal.html", f"{origin}/privacidad.html",
-        f"{origin}/cookies.html", f"{origin}/terminos.html",
-        f"{origin}/?job={open_job['id']}", f"{origin}/contractor.html?id={pro_u['id']}",
+        f"{origin}/",
+        f"{origin}/aviso-legal.html",
+        f"{origin}/privacidad.html",
+        f"{origin}/cookies.html",
+        f"{origin}/terminos.html",
+        f"{origin}/?job={open_job['id']}",
+        f"{origin}/contractor.html?id={pro_u['id']}",
     ):
         assert expected in locs, expected
 
     # Private / banned / deleted / non-open entities absent
     for forbidden in (
-        f"{origin}/?job={cancelled_job['id']}", f"{origin}/?job={expired_job['id']}",
-        f"{origin}/?job={banned_job['id']}", f"{origin}/?job={del_job['id']}",
+        f"{origin}/?job={cancelled_job['id']}",
+        f"{origin}/?job={expired_job['id']}",
+        f"{origin}/?job={banned_job['id']}",
+        f"{origin}/?job={del_job['id']}",
         f"{origin}/contractor.html?id={bad_pro_u['id']}",
     ):
         assert forbidden not in locs, forbidden

@@ -1,4 +1,5 @@
 """«Mi cuenta» privacy endpoints (RGPD): cookie-consent log, data export, account deletion."""
+
 import asyncio
 import ipaddress
 import json
@@ -15,8 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import CHAT_UPLOAD_DIR, JOB_UPLOAD_DIR, UPLOAD_DIR, settings
 from app.core.db import get_db
 from app.core.deps import check_reauth, get_current_user, get_optional_user
-from app.core.security import (ban_email_hash, client_ip, clear_auth_cookie, consent_limiter, export_limiter,
-                               login_limiter)
+from app.core.security import (
+    ban_email_hash,
+    client_ip,
+    clear_auth_cookie,
+    consent_limiter,
+    export_limiter,
+    login_limiter,
+)
 from app.models.contractor_profile import ContractorProfile
 from app.models.conversation import Conversation, Message, MessageKind, OfferTemplate, SavedReply
 from app.models.job import Job, JobPhoto, JobStatus
@@ -35,8 +42,11 @@ OptionalCategory = Literal["preferences", "analytics", "marketing"]
 
 async def is_banned_email(db: AsyncSession, email: str) -> bool:
     """True if this address belonged to a banned account (only its HMAC is kept, see ban_email_hash)."""
-    return bool(await db.scalar(select(User.id).where(User.banned_email_hash == ban_email_hash(email),
-                                                      User.banned_at.is_not(None)).limit(1)))
+    return bool(
+        await db.scalar(
+            select(User.id).where(User.banned_email_hash == ban_email_hash(email), User.banned_at.is_not(None)).limit(1)
+        )
+    )
 
 
 def truncate_ip(host: str | None) -> str | None:
@@ -49,18 +59,27 @@ def truncate_ip(host: str | None) -> str | None:
     return str(net.network_address)
 
 
-async def log_consent(db: AsyncSession, request: Request, user_id: int, version: str, categories: list[str],
-                      ts: int | None) -> None:
+async def log_consent(
+    db: AsyncSession, request: Request, user_id: int, version: str, categories: list[str], ts: int | None
+) -> None:
     """Adds a consent row unless the user's latest one is the same choice (page reloads, re-login). No commit."""
     at = datetime.fromtimestamp(ts, timezone.utc) if ts else datetime.now(timezone.utc)
     cats = sorted(set(categories))
-    last = await db.scalar(select(ConsentLog).where(ConsentLog.user_id == user_id)
-                           .order_by(ConsentLog.id.desc()).limit(1))
+    last = await db.scalar(
+        select(ConsentLog).where(ConsentLog.user_id == user_id).order_by(ConsentLog.id.desc()).limit(1)
+    )
     if last and last.policy_version == version and sorted(last.categories) == cats and last.consented_at == at:
         return
-    db.add(ConsentLog(user_id=user_id, policy_version=version, categories=cats, consented_at=at,
-                      user_agent=(request.headers.get("user-agent") or "")[:255] or None,
-                      ip_truncated=truncate_ip(client_ip(request))))
+    db.add(
+        ConsentLog(
+            user_id=user_id,
+            policy_version=version,
+            categories=cats,
+            consented_at=at,
+            user_agent=(request.headers.get("user-agent") or "")[:255] or None,
+            ip_truncated=truncate_ip(client_ip(request)),
+        )
+    )
 
 
 def consent_from_cookie(request: Request) -> tuple[list[str], int] | None:
@@ -96,8 +115,12 @@ class ConsentIn(BaseModel):
 
 
 @router.post("/consent", status_code=204, dependencies=[Depends(consent_limiter)])
-async def record_consent(data: ConsentIn, request: Request, user: User | None = Depends(get_optional_user),
-                         db: AsyncSession = Depends(get_db)):
+async def record_consent(
+    data: ConsentIn,
+    request: Request,
+    user: User | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_db),
+):
     """Called by the banner on every choice. Anonymous visitors: nothing is stored (the cookie is the record)."""
     if data.version != settings.COOKIE_POLICY_VERSION:
         raise HTTPException(status.HTTP_409_CONFLICT, "Versión de la política de cookies desactualizada")
@@ -122,18 +145,26 @@ async def export_my_data(user: User = Depends(get_current_user), db: AsyncSessio
     prof = await db.get(ContractorProfile, user.id)
     jobs = (await db.scalars(select(Job).where(Job.owner_id == user.id).order_by(Job.id))).all()
     my_quotes = (await db.scalars(select(Quote).where(Quote.contractor_id == user.id).order_by(Quote.id))).all()
-    received = (await db.scalars(select(Quote).join(Job, Job.id == Quote.job_id)
-                                 .where(Job.owner_id == user.id).order_by(Quote.id))).all()
+    received = (
+        await db.scalars(
+            select(Quote).join(Job, Job.id == Quote.job_id).where(Job.owner_id == user.id).order_by(Quote.id)
+        )
+    ).all()
     reviews_written = (await db.scalars(select(Review).where(Review.client_id == user.id))).all()
     reviews_received = (await db.scalars(select(Review).where(Review.contractor_id == user.id))).all()
-    convs = (await db.scalars(select(Conversation).where(or_(Conversation.client_id == user.id,
-                                                             Conversation.contractor_id == user.id))
-                              .order_by(Conversation.id))).all()
+    convs = (
+        await db.scalars(
+            select(Conversation)
+            .where(or_(Conversation.client_id == user.id, Conversation.contractor_id == user.id))
+            .order_by(Conversation.id)
+        )
+    ).all()
     msgs = (await db.scalars(select(Message).where(Message.sender_id == user.id).order_by(Message.id))).all()
     by_conv: dict[int, list] = {}
     for m in msgs:
         by_conv.setdefault(m.conversation_id, []).append(
-            {"fecha": _iso(m.created_at), "tipo": m.kind.value, "texto": m.body, "foto": bool(m.photo)})
+            {"fecha": _iso(m.created_at), "tipo": m.kind.value, "texto": m.body, "foto": bool(m.photo)}
+        )
     replies = (await db.scalars(select(SavedReply).where(SavedReply.user_id == user.id))).all()
     templates = (await db.scalars(select(OfferTemplate).where(OfferTemplate.user_id == user.id))).all()
     consents = (await db.scalars(select(ConsentLog).where(ConsentLog.user_id == user.id).order_by(ConsentLog.id))).all()
@@ -141,64 +172,125 @@ async def export_my_data(user: User = Depends(get_current_user), db: AsyncSessio
     data = {
         "generado": _iso(datetime.now(timezone.utc)),
         "nota": "Copia de tus datos personales en ObraMap (RGPD art. 15 y 20). Los demás usuarios aparecen como "
-                "«Usuario» y solo se incluyen tus propios mensajes.",
+        "«Usuario» y solo se incluyen tus propios mensajes.",
         "cuenta": {
-            "email": user.email, "nombre": user.name, "telefono": user.phone, "tipo": user.role.value,
-            "creada": _iso(user.created_at), "acceso_con_contraseña": user.password_hash is not None,
+            "email": user.email,
+            "nombre": user.name,
+            "telefono": user.phone,
+            "tipo": user.role.value,
+            "creada": _iso(user.created_at),
+            "acceso_con_contraseña": user.password_hash is not None,
             "acceso_con_google": user.google_sub is not None,
-            "terminos_version": user.terms_version, "terminos_aceptados": _iso(user.terms_accepted_at),
+            "terminos_version": user.terms_version,
+            "terminos_aceptados": _iso(user.terms_accepted_at),
             "novedades": user.newsletter,
             "avisos": {"mensajes": user.notify_messages, "recordatorios": user.notify_reminders},
         },
-        "perfil_profesional": prof and {
-            "titular": prof.headline, "descripcion": prof.bio, "especialidades": prof.categories,
-            "direccion_base": prof.base_address, "barrio": prof.district, "radio_km": prof.service_radius_km,
-            "precio_hora_cents": prof.hourly_rate_cents, "años_experiencia": prof.years_experience,
-            "fotos": [f"/uploads/{n}" for n in prof.photos], "respuesta_automatica": prof.auto_reply,
-            "valoracion_media": prof.rating_avg, "valoraciones": prof.rating_count,
+        "perfil_profesional": prof
+        and {
+            "titular": prof.headline,
+            "descripcion": prof.bio,
+            "especialidades": prof.categories,
+            "direccion_base": prof.base_address,
+            "barrio": prof.district,
+            "radio_km": prof.service_radius_km,
+            "precio_hora_cents": prof.hourly_rate_cents,
+            "años_experiencia": prof.years_experience,
+            "fotos": [f"/uploads/{n}" for n in prof.photos],
+            "respuesta_automatica": prof.auto_reply,
+            "valoracion_media": prof.rating_avg,
+            "valoraciones": prof.rating_count,
             "obras_completadas": prof.jobs_completed,
         },
-        "obras_publicadas": [{
-            "titulo": j.title, "descripcion": j.description, "categoria": j.category.value,
-            "presupuesto_cents": j.budget_cents, "direccion": j.address, "barrio": j.district,
-            "telefono_contacto": j.contact_phone, "estado": j.status.value, "publicada": _iso(j.created_at),
-            "terminada": _iso(j.work_done_at),
-        } for j in jobs],
-        "presupuestos_enviados": [{
-            "obra": q.job.title, "precio_cents": q.price_cents, "dias": q.days, "mensaje": q.message,
-            "estado": q.status.value, "fecha": _iso(q.created_at)} for q in my_quotes],
-        "presupuestos_recibidos": [{
-            "obra": q.job.title, "profesional": "Usuario", "precio_cents": q.price_cents, "estado": q.status.value,
-            "fecha": _iso(q.created_at)} for q in received],
-        "valoraciones_escritas": [{"obra": r.job.title, "puntuacion": r.rating, "comentario": r.comment,
-                                   "fecha": _iso(r.created_at)} for r in reviews_written],
-        "valoraciones_recibidas": [{"autor": "Usuario", "puntuacion": r.rating, "comentario": r.comment,
-                                    "fecha": _iso(r.created_at)} for r in reviews_received],
-        "conversaciones": [{
-            "obra": c.job.title if c.job else None, "con": "Usuario", "creada": _iso(c.created_at),
-            "mis_mensajes": by_conv.get(c.id, [])} for c in convs],
+        "obras_publicadas": [
+            {
+                "titulo": j.title,
+                "descripcion": j.description,
+                "categoria": j.category.value,
+                "presupuesto_cents": j.budget_cents,
+                "direccion": j.address,
+                "barrio": j.district,
+                "telefono_contacto": j.contact_phone,
+                "estado": j.status.value,
+                "publicada": _iso(j.created_at),
+                "terminada": _iso(j.work_done_at),
+            }
+            for j in jobs
+        ],
+        "presupuestos_enviados": [
+            {
+                "obra": q.job.title,
+                "precio_cents": q.price_cents,
+                "dias": q.days,
+                "mensaje": q.message,
+                "estado": q.status.value,
+                "fecha": _iso(q.created_at),
+            }
+            for q in my_quotes
+        ],
+        "presupuestos_recibidos": [
+            {
+                "obra": q.job.title,
+                "profesional": "Usuario",
+                "precio_cents": q.price_cents,
+                "estado": q.status.value,
+                "fecha": _iso(q.created_at),
+            }
+            for q in received
+        ],
+        "valoraciones_escritas": [
+            {"obra": r.job.title, "puntuacion": r.rating, "comentario": r.comment, "fecha": _iso(r.created_at)}
+            for r in reviews_written
+        ],
+        "valoraciones_recibidas": [
+            {"autor": "Usuario", "puntuacion": r.rating, "comentario": r.comment, "fecha": _iso(r.created_at)}
+            for r in reviews_received
+        ],
+        "conversaciones": [
+            {
+                "obra": c.job.title if c.job else None,
+                "con": "Usuario",
+                "creada": _iso(c.created_at),
+                "mis_mensajes": by_conv.get(c.id, []),
+            }
+            for c in convs
+        ],
         "respuestas_rapidas": [r.text for r in replies],
-        "plantillas_de_propuesta": [{"titulo": t.title, "precio_cents": t.price_cents, "dias": t.days,
-                                     "mensaje": t.message} for t in templates],
-        "consentimientos_cookies": [{"version": c.policy_version, "categorias": c.categories,
-                                     "fecha": _iso(c.consented_at), "navegador": c.user_agent,
-                                     "ip": c.ip_truncated} for c in consents],
+        "plantillas_de_propuesta": [
+            {"titulo": t.title, "precio_cents": t.price_cents, "dias": t.days, "mensaje": t.message} for t in templates
+        ],
+        "consentimientos_cookies": [
+            {
+                "version": c.policy_version,
+                "categorias": c.categories,
+                "fecha": _iso(c.consented_at),
+                "navegador": c.user_agent,
+                "ip": c.ip_truncated,
+            }
+            for c in consents
+        ],
     }
-    return Response(json.dumps(data, ensure_ascii=False, indent=2), media_type="application/json; charset=utf-8",
-                    headers={"Content-Disposition": "attachment; filename=obramap-mis-datos.json",
-                             "Cache-Control": "no-store"})
+    return Response(
+        json.dumps(data, ensure_ascii=False, indent=2),
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=obramap-mis-datos.json", "Cache-Control": "no-store"},
+    )
 
 
 # ── «Cambiar email»: the new address must be confirmed; until then the old one stays ──
 @router.post("/account/email", response_model=UserOut, dependencies=[Depends(login_limiter)])
-async def change_email(data: EmailChangeIn, bg: BackgroundTasks, user: User = Depends(get_current_user),
-                       db: AsyncSession = Depends(get_db)):
+async def change_email(
+    data: EmailChangeIn, bg: BackgroundTasks, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     await check_reauth(user, data.password, data.confirm, "CONFIRMAR")
     user = await db.scalar(select(User).where(User.id == user.id).with_for_update())
     if data.email == user.email:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ese ya es tu email")
-    if (data.email.endswith(".invalid") or await db.scalar(select(User.id).where(User.email == data.email))
-            or await is_banned_email(db, data.email)):
+    if (
+        data.email.endswith(".invalid")
+        or await db.scalar(select(User.id).where(User.email == data.email))
+        or await is_banned_email(db, data.email)
+    ):
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe una cuenta con este email")
     await verification.check_resend_limit(db, user.id)
     user.pending_email = data.email
@@ -265,20 +357,24 @@ async def anonymize_account(db: AsyncSession, user: User, *, banned: bool = Fals
                 files_job.extend([ph.filename, ph.thumb_filename])
             # Deleting jobs sets conversations.job_id = NULL. Merge duplicate (client, contractor) threads
             # before deleting so uq_conversations_pair_job is never violated.
-            affected = (await db.scalars(
-                select(Conversation).where(Conversation.job_id.in_(job_ids)).order_by(Conversation.id)
-            )).all()
+            affected = (
+                await db.scalars(select(Conversation).where(Conversation.job_id.in_(job_ids)).order_by(Conversation.id))
+            ).all()
             by_pair: dict[tuple[int, int], list[Conversation]] = {}
             for c in affected:
                 by_pair.setdefault((c.client_id, c.contractor_id), []).append(c)
             for (cid, pid), convs in by_pair.items():
-                general = await db.scalar(select(Conversation).where(
-                    Conversation.client_id == cid, Conversation.contractor_id == pid, Conversation.job_id.is_(None)))
+                general = await db.scalar(
+                    select(Conversation).where(
+                        Conversation.client_id == cid, Conversation.contractor_id == pid, Conversation.job_id.is_(None)
+                    )
+                )
                 keep = general or convs[0]
                 dups = convs if general else convs[1:]
                 for dup in dups:
-                    await db.execute(update(Message).where(Message.conversation_id == dup.id)
-                                     .values(conversation_id=keep.id))
+                    await db.execute(
+                        update(Message).where(Message.conversation_id == dup.id).values(conversation_id=keep.id)
+                    )
                     await db.delete(dup)
             await db.flush()
             for j in user_jobs:
@@ -306,8 +402,9 @@ async def anonymize_account(db: AsyncSession, user: User, *, banned: bool = Fals
 
 
 @router.post("/account/delete", status_code=204, dependencies=[Depends(login_limiter)])
-async def delete_account(data: DeleteIn, response: Response, user: User = Depends(get_current_user),
-                         db: AsyncSession = Depends(get_db)):
+async def delete_account(
+    data: DeleteIn, response: Response, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     await check_reauth(user, data.password, data.confirm, "ELIMINAR")
     user = await db.scalar(select(User).where(User.id == user.id).with_for_update())
     uid = user.id

@@ -1,4 +1,5 @@
 """Application settings. `.env` is resolved from the project root, never from CWD."""
+
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -16,9 +17,7 @@ JOB_UPLOAD_DIR = PROJECT_ROOT / "backend" / "job_uploads"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ROOT / ".env", env_file_encoding="utf-8", extra="ignore"
-    )
+    model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", env_file_encoding="utf-8", extra="ignore")
 
     DEBUG: bool = False
     PUBLIC_URL: str = "http://localhost:8000"
@@ -31,7 +30,7 @@ class Settings(BaseSettings):
     JWT_SECRET: str = "change-me"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 120  # session without «Recordarme»
-    REMEMBER_DAYS: int = 30        # «Recordarme»
+    REMEMBER_DAYS: int = 30  # «Recordarme»
     COOKIE_NAME: str = "obramap_session"
     COOKIE_SECURE: bool = False
 
@@ -81,8 +80,8 @@ class Settings(BaseSettings):
     # email confirmation links («Confirma tu email», «Cambiar email») and password reset
     EMAIL_TOKEN_HOURS: int = 24
     PASSWORD_RESET_HOURS: int = 1
-    EMAIL_RESEND_GAP_S: int = 120   # «Reenviar»: at most one link every 2 minutes…
-    EMAIL_RESEND_PER_DAY: int = 5   # …and 5 links a day per account (the sign-up mail counts)
+    EMAIL_RESEND_GAP_S: int = 120  # «Reenviar»: at most one link every 2 minutes…
+    EMAIL_RESEND_PER_DAY: int = 5  # …and 5 links a day per account (the sign-up mail counts)
 
     LOGIN_MAX_FAILS: int = 5
     LOGIN_LOCK_MINUTES: int = 15
@@ -91,8 +90,8 @@ class Settings(BaseSettings):
     MAX_USER_JOB_PHOTOS: int = 50
 
     # messenger
-    REMIND_QUOTE_HOURS: int = 48       # pending proposal → reminder to the client
-    REMIND_CONFIRM_HOURS: int = 72     # work marked done but not confirmed → reminder
+    REMIND_QUOTE_HOURS: int = 48  # pending proposal → reminder to the client
+    REMIND_CONFIRM_HOURS: int = 72  # work marked done but not confirmed → reminder
     REMINDER_EVERY_S: int = 600
     RUN_REMINDERS: bool = True  # false in the web container: a separate worker runs the loop
     RESPONSE_STATS_MIN_THREADS: int = 1  # chats needed before "suele responder en…" is shown
@@ -117,6 +116,7 @@ class Settings(BaseSettings):
     @classmethod
     def _split_proxies(cls, v):
         import ipaddress
+
         if isinstance(v, str):
             v = v.split(",")
         nets = [p.strip() for p in v if p.strip()]

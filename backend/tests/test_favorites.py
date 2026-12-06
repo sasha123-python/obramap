@@ -1,13 +1,19 @@
 """Block 4 tests: favorites (stars), IDOR protection, role enforcement, banned/deleted filtering."""
+
 from app.core.config import settings
 from tests.conftest import SAGRADA, make_job, make_user
 
 
 def _prof_body():
     return {
-        "headline": "Electricista", "bio": "Rápido y limpio", "categories": ["electrical"],
-        "base_address": "Carrer de Mallorca 401", "district": "Eixample",
-        "lat": SAGRADA[0], "lng": SAGRADA[1], "service_radius_km": 10,
+        "headline": "Electricista",
+        "bio": "Rápido y limpio",
+        "categories": ["electrical"],
+        "base_address": "Carrer de Mallorca 401",
+        "district": "Eixample",
+        "lat": SAGRADA[0],
+        "lng": SAGRADA[1],
+        "service_radius_km": 10,
     }
 
 
@@ -44,7 +50,9 @@ async def test_favorites_client_contractor_idor_and_ban_delete(client, monkeypat
 
     # Contractor can star job, cannot star contractor
     await client.post("/api/auth/login", json={"email": "pro_fav@test.es", "password": "Secret123"})
-    assert (await client.post("/api/favorites", json={"target_type": "contractor", "target_id": pro["id"]})).status_code == 403
+    assert (
+        await client.post("/api/favorites", json={"target_type": "contractor", "target_id": pro["id"]})
+    ).status_code == 403
     assert (await client.post("/api/favorites", json={"target_type": "job", "target_id": job["id"]})).status_code == 201
     assert [x["id"] for x in (await client.get("/api/favorites")).json()["jobs"]] == [job["id"]]
 
@@ -56,9 +64,14 @@ async def test_favorites_client_contractor_idor_and_ban_delete(client, monkeypat
 
     # Banned contractor disappears from client1's favorites
     await make_user(client, "admin@test.es", role="client", name="Admin")
-    ban = await client.post(f"/api/admin/users/{pro['id']}/ban", json={
-        "reason": "spam_scam", "comment": "Perfil fraudulento", "password": "Secret123",
-    })
+    ban = await client.post(
+        f"/api/admin/users/{pro['id']}/ban",
+        json={
+            "reason": "spam_scam",
+            "comment": "Perfil fraudulento",
+            "password": "Secret123",
+        },
+    )
     assert ban.status_code == 200
     await client.post("/api/auth/login", json={"email": "c1_fav@test.es", "password": "Secret123"})
     assert (await client.get("/api/favorites")).json()["contractors"] == []

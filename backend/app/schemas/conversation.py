@@ -10,6 +10,7 @@ MAX_TEXT = 2000
 
 class StartIn(BaseModel):
     """Client → contractor_id (+ optional own job_id). Contractor → job_id (the client is its owner)."""
+
     contractor_id: int | None = None
     job_id: int | None = None
     text: str | None = Field(default=None, max_length=MAX_TEXT)
@@ -64,6 +65,7 @@ class InfoItem(BaseModel):
 
 class InfoCard(BaseModel):
     """Structured info_request: checklist asked by the contractor + the client's answers."""
+
     items: list[InfoItem]
     note: str | None
     answered: bool
@@ -72,6 +74,7 @@ class InfoCard(BaseModel):
 
 class SysText(BaseModel):
     """System / generated message: the frontend shows i18n sys.<code> with params (text is the Spanish copy)."""
+
     code: str
     params: dict
 
@@ -88,8 +91,8 @@ class MessageOut(BaseModel):
     info: InfoCard | None = None  # only for kind info_request
     sys: SysText | None = None
     contact_warning: bool
-    is_auto: bool       # sent by the contractor's auto-reply
-    read: bool          # my message was read by the other side
+    is_auto: bool  # sent by the contractor's auto-reply
+    read: bool  # my message was read by the other side
     created_at: datetime
 
 
@@ -120,19 +123,20 @@ class ConversationOut(BaseModel):
     unread: int
     last_message: MessageOut | None
     last_message_at: datetime
-    archived: bool              # archived by me
-    has_offer: bool             # a proposal is waiting for the client's answer
-    needs_action: bool          # something waits on me (answer request/offer, pay, confirm)
+    archived: bool  # archived by me
+    has_offer: bool  # a proposal is waiting for the client's answer
+    needs_action: bool  # something waits on me (answer request/offer, pay, confirm)
     other_online: bool
     other_last_seen: datetime | None
 
 
 class ConversationDetail(ConversationOut):
     """Everything the chat header and the deal buttons need; all state comes from the DB."""
+
     other_last_read: int
     work_done: bool
-    hired: bool                 # this contractor's quote is the accepted one
-    quote_id: int | None        # this contractor's latest quote on the job
+    hired: bool  # this contractor's quote is the accepted one
+    quote_id: int | None  # this contractor's latest quote on the job
     quote_status: str | None
     can_quote: bool
 
@@ -165,7 +169,7 @@ class ReplyOut(BaseModel):
 
 class RepliesOut(BaseModel):
     items: list[ReplyOut]
-    suggestions: list[str]   # built-in examples, shown while the user has no own replies
+    suggestions: list[str]  # built-in examples, shown while the user has no own replies
 
 
 class TemplateIn(BaseModel):
@@ -219,6 +223,7 @@ class InfoRequestIn(BaseModel):
 
 class InfoAnswerIn(BaseModel):
     """Client's answers to an info_request (photos go through POST /{cid}/photos)."""
+
     size_m2: float | None = Field(default=None, gt=0, le=100000)
     floor: int | None = Field(default=None, ge=-5, le=200)
     elevator: bool | None = None

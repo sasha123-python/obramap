@@ -1,4 +1,5 @@
 """Block 1 tests: job listing photos (WebP full + thumb, EXIF/GPS strip, limits, order, admin delete, ban hiding)."""
+
 import io
 
 from PIL import Image
@@ -10,7 +11,7 @@ from tests.conftest import image_bytes, make_job, make_user
 def _jpeg_with_exif() -> bytes:
     im = Image.new("RGB", (600, 400), (245, 166, 35))
     exif = im.getexif()
-    exif[271] = "TestCamera"         # Make
+    exif[271] = "TestCamera"  # Make
     exif[34853] = {1: "N", 2: (41.0, 24.0, 0.0)}  # GPSInfo
     buf = io.BytesIO()
     im.save(buf, "JPEG", exif=exif.tobytes())
@@ -54,11 +55,16 @@ async def test_job_photo_validation_type_size_and_limits(client, monkeypatch):
     job = await make_job(client)
 
     # Invalid file type
-    bad = await client.post(f"/api/jobs/{job['id']}/photos", files={"file": ("evil.jpg", b"<html>not img</html>", "image/jpeg")})
+    bad = await client.post(
+        f"/api/jobs/{job['id']}/photos", files={"file": ("evil.jpg", b"<html>not img</html>", "image/jpeg")}
+    )
     assert bad.status_code == 415
 
     # Too large (> 5 MB)
-    big = await client.post(f"/api/jobs/{job['id']}/photos", files={"file": ("big.png", b"\x89PNG" + b"0" * (5 * 1024 * 1024 + 10), "image/png")})
+    big = await client.post(
+        f"/api/jobs/{job['id']}/photos",
+        files={"file": ("big.png", b"\x89PNG" + b"0" * (5 * 1024 * 1024 + 10), "image/png")},
+    )
     assert big.status_code == 413
 
     # Per-job limit (5 photos max)
@@ -94,7 +100,9 @@ async def test_job_photo_access_owner_delete_admin_delete_and_ban_hiding(client,
 
     # Another client cannot upload or delete someone else's job photos
     await make_user(client, "other@test.es", role="client")
-    assert (await client.post(f"/api/jobs/{job['id']}/photos", files={"file": ("x.webp", png, "image/webp")})).status_code == 403
+    assert (
+        await client.post(f"/api/jobs/{job['id']}/photos", files={"file": ("x.webp", png, "image/webp")})
+    ).status_code == 403
     assert (await client.delete(f"/api/jobs/{job['id']}/photos/{p1['id']}")).status_code == 403
     assert (await client.delete(f"/api/admin/job-photos/{p1['id']}")).status_code == 403
 
@@ -106,9 +114,14 @@ async def test_job_photo_access_owner_delete_admin_delete_and_ban_hiding(client,
 
     # Banning the owner hides their remaining photo from public, but admin can still inspect
     owner_u = (await client.get("/api/admin/users", params={"q": "owner@test.es"})).json()[0]
-    ban = await client.post(f"/api/admin/users/{owner_u['id']}/ban", json={
-        "reason": "spam_scam", "comment": "Anuncio fraudulento", "password": "Secret123",
-    })
+    ban = await client.post(
+        f"/api/admin/users/{owner_u['id']}/ban",
+        json={
+            "reason": "spam_scam",
+            "comment": "Anuncio fraudulento",
+            "password": "Secret123",
+        },
+    )
     assert ban.status_code == 200
     assert (await client.get(p2["url"])).status_code == 200  # admin sees it
 

@@ -1,4 +1,5 @@
 """Passwords (argon2), JWT (PyJWT only), auth cookie, client IP behind the proxy, in-memory rate limiter."""
+
 import hashlib
 import hmac
 import ipaddress
@@ -46,9 +47,9 @@ def create_token(user_id: int, role: str, token_version: int = 0, remember: bool
     payload = {
         "sub": str(user_id),  # always a string (RFC 7519)
         "role": role,
-        "tv": token_version,             # ≠ users.token_version → revoked (logout-all, password, deletion)
-        "jti": secrets.token_hex(16),    # single-session logout → revoked_tokens
-        "rem": remember,                 # re-issued cookies (role change) keep the same lifetime
+        "tv": token_version,  # ≠ users.token_version → revoked (logout-all, password, deletion)
+        "jti": secrets.token_hex(16),  # single-session logout → revoked_tokens
+        "rem": remember,  # re-issued cookies (role change) keep the same lifetime
         "iat": now,
         "exp": now + session_lifetime(remember),
     }
@@ -57,7 +58,9 @@ def create_token(user_id: int, role: str, token_version: int = 0, remember: bool
 
 def decode_token(token: str) -> dict:
     return jwt.decode(
-        token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM],
+        token,
+        settings.JWT_SECRET,
+        algorithms=[settings.JWT_ALGORITHM],
         options={"require": ["sub", "exp", "jti"]},
     )
 
@@ -143,17 +146,32 @@ register_limiter = RateLimiter(5, 60, "register")
 contact_limiter = RateLimiter(20, 60, "contact")
 contact_user_limiter = RateLimiter(30, 3600, "contact-user")  # per account, against scraping
 geo_limiter = RateLimiter(30, 60, "geo")
-message_limiter = RateLimiter(20, 60, "message")         # per account
+message_limiter = RateLimiter(20, 60, "message")  # per account
 chat_start_limiter = RateLimiter(20, 3600, "chat-start")  # new conversations per account
-upload_limiter = RateLimiter(30, 3600, "upload")          # photos (profile + chat) per account: disk filling
+upload_limiter = RateLimiter(30, 3600, "upload")  # photos (profile + chat) per account: disk filling
 consent_limiter = RateLimiter(30, 60, "consent")
 export_limiter = RateLimiter(5, 3600, "export")  # «Descargar mis datos» per account: a full dump is heavy
 csp_limiter = RateLimiter(60, 60, "csp")
 verify_limiter = RateLimiter(20, 60, "verify")  # per IP: guessing tokens / hammering «Reenviar»
 reset_limiter = RateLimiter(5, 60, "password-reset")  # per IP: password reset requests & confirm
-admin_limiter = RateLimiter(60, 60, "admin")    # per IP on admin actions + re-auth (password guessing)
-report_limiter = RateLimiter(5, 3600, "report")       # per account: prevent spam reporting
+admin_limiter = RateLimiter(60, 60, "admin")  # per IP on admin actions + re-auth (password guessing)
+report_limiter = RateLimiter(5, 3600, "report")  # per account: prevent spam reporting
 report_ip_limiter = RateLimiter(15, 3600, "report-ip")  # per IP: prevent spam reporting
-ALL_LIMITERS = (login_limiter, register_limiter, contact_limiter, contact_user_limiter, geo_limiter,
-                message_limiter, chat_start_limiter, upload_limiter, consent_limiter, export_limiter, csp_limiter,
-                verify_limiter, reset_limiter, admin_limiter, report_limiter, report_ip_limiter)
+ALL_LIMITERS = (
+    login_limiter,
+    register_limiter,
+    contact_limiter,
+    contact_user_limiter,
+    geo_limiter,
+    message_limiter,
+    chat_start_limiter,
+    upload_limiter,
+    consent_limiter,
+    export_limiter,
+    csp_limiter,
+    verify_limiter,
+    reset_limiter,
+    admin_limiter,
+    report_limiter,
+    report_ip_limiter,
+)

@@ -1,4 +1,5 @@
 """Block 3 tests: contractor availability status, 7-day auto-reset, and only_available filter."""
+
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import update
@@ -9,9 +10,14 @@ from tests.conftest import SAGRADA, make_user
 
 def _prof_body():
     return {
-        "headline": "Reformas integrales", "bio": "10 años", "categories": ["renovation"],
-        "base_address": "Carrer de Mallorca 401", "district": "Eixample",
-        "lat": SAGRADA[0], "lng": SAGRADA[1], "service_radius_km": 10,
+        "headline": "Reformas integrales",
+        "bio": "10 años",
+        "categories": ["renovation"],
+        "base_address": "Carrer de Mallorca 401",
+        "district": "Eixample",
+        "lat": SAGRADA[0],
+        "lng": SAGRADA[1],
+        "service_radius_km": 10,
     }
 
 
@@ -40,7 +46,9 @@ async def test_availability_toggle_filter_and_7day_auto_reset(client, db):
 
     # Simulate > 7 days elapsed → automatically resets to busy
     expired = datetime.now(timezone.utc) - timedelta(minutes=1)
-    await db.execute(update(ContractorProfile).where(ContractorProfile.user_id == u2["id"]).values(available_until=expired))
+    await db.execute(
+        update(ContractorProfile).where(ContractorProfile.user_id == u2["id"]).values(available_until=expired)
+    )
     await db.commit()
 
     p_b = (await client.get(f"/api/contractors/{u2['id']}")).json()

@@ -1,4 +1,5 @@
 """Block 5 tests: admin daily_stats pre-aggregation, worker calculation, and admin-only access."""
+
 from datetime import datetime, timezone
 
 from app.core.config import settings
@@ -19,23 +20,42 @@ async def test_admin_stats_only_admin_and_preaggregated_counts(client, db, monke
     await make_job(client, title="Reforma cocina Eixample", category="renovation", district="Eixample")
 
     pro = await make_user(client, "pro_st@test.es", role="contractor", name="Pro")
-    await client.put("/api/contractors/me", json={
-        "headline": "Pintor", "bio": "10 años", "categories": ["painting"],
-        "base_address": "Carrer de Mallorca 401", "district": "Eixample",
-        "lat": 41.4036, "lng": 2.1744, "service_radius_km": 10,
-    })
+    await client.put(
+        "/api/contractors/me",
+        json={
+            "headline": "Pintor",
+            "bio": "10 años",
+            "categories": ["painting"],
+            "base_address": "Carrer de Mallorca 401",
+            "district": "Eixample",
+            "lat": 41.4036,
+            "lng": 2.1744,
+            "service_radius_km": 10,
+        },
+    )
     c = await client.post("/api/conversations", json={"job_id": j1["id"]})
     assert c.status_code in (200, 201), c.text
 
-    rep = await client.post("/api/reports", json={
-        "target_type": "job", "target_id": j1["id"], "reason": "spam_scam", "comment": "Anuncio sospechoso",
-    })
+    rep = await client.post(
+        "/api/reports",
+        json={
+            "target_type": "job",
+            "target_id": j1["id"],
+            "reason": "spam_scam",
+            "comment": "Anuncio sospechoso",
+        },
+    )
     assert rep.status_code == 201
 
     await make_user(client, "admin@test.es", role="client", name="Admin")
-    ban = await client.post(f"/api/admin/users/{pro['id']}/ban", json={
-        "reason": "spam_scam", "comment": "Cuenta fraudulenta", "password": "Secret123",
-    })
+    ban = await client.post(
+        f"/api/admin/users/{pro['id']}/ban",
+        json={
+            "reason": "spam_scam",
+            "comment": "Cuenta fraudulenta",
+            "password": "Secret123",
+        },
+    )
     assert ban.status_code == 200
 
     # Before worker runs: /api/admin/stats does NOT compute on-the-fly (returns zeros from empty daily_stats)

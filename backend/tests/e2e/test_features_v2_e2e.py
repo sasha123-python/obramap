@@ -1,5 +1,6 @@
 """E2E Playwright tests for Blocks 1-6 (1366px desktop & 375px mobile):
 job photos, 4 languages, contractor availability, favorites, admin SVG stats, and game-like tour."""
+
 import io
 import time
 
@@ -76,18 +77,28 @@ def test_tour_client_pro_admin_desktop_and_mobile(browser, client_api, pro_api, 
     assert not own_errors(console_errors), console_errors
 
 
-def test_photos_languages_availability_favorites_and_admin_stats(browser, client_api, pro_api, admin_api, console_errors):
+def test_photos_languages_availability_favorites_and_admin_stats(
+    browser, client_api, pro_api, admin_api, console_errors
+):
     # Ensure client & pro start in ES
     client_api.http.patch("/auth/me", json={"lang": "es"})
     pro_api.http.patch("/auth/me", json={"lang": "es"})
 
     # 1. Job with photo → gallery + lightbox on index.html
     title = f"Obra con foto E2E {int(time.time()) % 100000}"
-    job = client_api.post("/jobs", {
-        "title": title, "description": "Descripción con foto para E2E.",
-        "category": "renovation", "budget_cents": 150000, "address": "Carrer de Mallorca 401",
-        "district": "Eixample", "lat": 41.4036, "lng": 2.1744,
-    })
+    job = client_api.post(
+        "/jobs",
+        {
+            "title": title,
+            "description": "Descripción con foto para E2E.",
+            "category": "renovation",
+            "budget_cents": 150000,
+            "address": "Carrer de Mallorca 401",
+            "district": "Eixample",
+            "lat": 41.4036,
+            "lng": 2.1744,
+        },
+    )
     up = client_api.http.post(f"/jobs/{job['id']}/photos", files={"file": ("test.png", _make_png(), "image/png")})
     assert up.status_code == 201, up.text
 

@@ -1,8 +1,9 @@
 """Messenger: one conversation per (client, contractor, job-or-none); messages; abuse reports."""
+
 import enum
 from datetime import datetime
 
-from sqlalchemy import (Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text, func, text)
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -10,8 +11,8 @@ from app.core.db import Base, TimestampMixin
 
 
 class RequestStatus(str, enum.Enum):
-    none = "none"          # the contractor started the chat: nothing to accept
-    pending = "pending"    # the client wrote first: the contractor accepts or declines the request
+    none = "none"  # the contractor started the chat: nothing to accept
+    pending = "pending"  # the client wrote first: the contractor accepts or declines the request
     accepted = "accepted"
     declined = "declined"
 
@@ -19,8 +20,8 @@ class RequestStatus(str, enum.Enum):
 class MessageKind(str, enum.Enum):
     text = "text"
     photo = "photo"
-    quote = "quote"     # proposal card backed by an existing Quote row
-    system = "system"   # status change written by the server (sender_id is NULL)
+    quote = "quote"  # proposal card backed by an existing Quote row
+    system = "system"  # status change written by the server (sender_id is NULL)
     info_request = "info_request"  # contractor asks for photos / measurements (checklist in body)
 
 
@@ -32,8 +33,9 @@ class Conversation(TimestampMixin, Base):
     contractor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), index=True)
     initiator_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    request_status: Mapped[RequestStatus] = mapped_column(Enum(RequestStatus, name="chat_request_status"),
-                                                          default=RequestStatus.none)
+    request_status: Mapped[RequestStatus] = mapped_column(
+        Enum(RequestStatus, name="chat_request_status"), default=RequestStatus.none
+    )
     last_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # last message id each side has read → "leído" ticks and unread counters
     client_last_read: Mapped[int] = mapped_column(Integer, default=0)
@@ -79,6 +81,7 @@ class Message(Base):
 
 class SavedReply(TimestampMixin, Base):
     """Quick replies: personal snippets inserted into the composer (max 100 per user)."""
+
     __tablename__ = "saved_replies"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -88,6 +91,7 @@ class SavedReply(TimestampMixin, Base):
 
 class OfferTemplate(TimestampMixin, Base):
     """Contractor's reusable proposal (price, days, what is included)."""
+
     __tablename__ = "offer_templates"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -100,6 +104,7 @@ class OfferTemplate(TimestampMixin, Base):
 
 class ChatReminder(Base):
     """Reminders already sent (key like 'quote:12' / 'confirm:7') → each one goes out once."""
+
     __tablename__ = "chat_reminders"
 
     key: Mapped[str] = mapped_column(String(60), primary_key=True)

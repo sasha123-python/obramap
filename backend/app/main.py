@@ -1,4 +1,5 @@
 """FastAPI app: CORS, routers, static frontend, lifespan."""
+
 import hashlib
 import html
 import json
@@ -36,11 +37,24 @@ from app.schemas.job import JobCreate
 from app.schemas.quote import QuoteIn
 from app.schemas.review import ReviewIn
 from app.services import chat
+
 # static icons (frontend/assets/icons): neither Windows nor the slim Docker image always know .webp
 mimetypes.add_type("image/webp", ".webp")
 
-from app.api import (account, admin, auth, chat_tools, contractors, conversations, favorites, google, jobs, quotes,
-                     reports, reviews)
+from app.api import (
+    account,
+    admin,
+    auth,
+    chat_tools,
+    contractors,
+    conversations,
+    favorites,
+    google,
+    jobs,
+    quotes,
+    reports,
+    reviews,
+)
 
 
 @asynccontextmanager
@@ -71,8 +85,14 @@ app.add_middleware(
 )
 
 # Short-lived signed session, only for the OAuth state/nonce during the Google redirect
-app.add_middleware(SessionMiddleware, secret_key=settings.JWT_SECRET, session_cookie="obramap_oauth",
-                   max_age=600, same_site="lax", https_only=settings.COOKIE_SECURE)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.JWT_SECRET,
+    session_cookie="obramap_oauth",
+    max_age=600,
+    same_site="lax",
+    https_only=settings.COOKIE_SECURE,
+)
 
 
 def content_security_policy() -> str:
@@ -81,20 +101,22 @@ def content_security_policy() -> str:
     frame is allowed here. Inline style attributes stay allowed ('unsafe-inline' in style-src: Leaflet and
     templates set style=; no script can run from them)."""
     ws = settings.public_origin.replace("https://", "wss://").replace("http://", "ws://")
-    return "; ".join([
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob: https://tile.openstreetmap.org",
-        "font-src 'self'",
-        f"connect-src 'self' {ws}",
-        "frame-src 'none'",
-        "frame-ancestors 'none'",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self' https://accounts.google.com",
-        "report-uri /api/csp-report",
-    ])
+    return "; ".join(
+        [
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: blob: https://tile.openstreetmap.org",
+            "font-src 'self'",
+            f"connect-src 'self' {ws}",
+            "frame-src 'none'",
+            "frame-ancestors 'none'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self' https://accounts.google.com",
+            "report-uri /api/csp-report",
+        ]
+    )
 
 
 CSP = content_security_policy()
@@ -107,7 +129,7 @@ async def security_headers(request: Request, call_next):
     resp = await call_next(request)
     h = resp.headers
     h.setdefault("X-Content-Type-Options", "nosniff")  # uploads are never sniffed into HTML
-    h.setdefault("X-Frame-Options", "DENY")            # no clickjacking of the deal buttons (old browsers)
+    h.setdefault("X-Frame-Options", "DENY")  # no clickjacking of the deal buttons (old browsers)
     h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     h.setdefault(CSP_HEADER, CSP)
     h.setdefault("Permissions-Policy", PERMISSIONS)
@@ -184,8 +206,12 @@ async def csp_report(request: Request):
     body = (await request.body())[:2000]
     try:
         rep = json.loads(body or b"{}").get("csp-report", {})
-        csp_log.warning("CSP %s: blocked=%s page=%s", rep.get("violated-directive") or rep.get("effective-directive"),
-                        str(rep.get("blocked-uri"))[:200], str(rep.get("document-uri"))[:200])
+        csp_log.warning(
+            "CSP %s: blocked=%s page=%s",
+            rep.get("violated-directive") or rep.get("effective-directive"),
+            str(rep.get("blocked-uri"))[:200],
+            str(rep.get("document-uri"))[:200],
+        )
     except (ValueError, AttributeError):
         pass
     return Response(status_code=204)
@@ -210,9 +236,22 @@ TEXT_LIMITS = {
 }
 
 
-for r in (auth.router, account.router, google.router, jobs.router, jobs.geo_router, contractors.router, quotes.router,
-          reviews.router, conversations.router, conversations.ws_router, chat_tools.router, reports.router,
-          favorites.router, admin.router):
+for r in (
+    auth.router,
+    account.router,
+    google.router,
+    jobs.router,
+    jobs.geo_router,
+    contractors.router,
+    quotes.router,
+    reviews.router,
+    conversations.router,
+    conversations.ws_router,
+    chat_tools.router,
+    reports.router,
+    favorites.router,
+    admin.router,
+):
     api.include_router(r)
 app.include_router(api)
 
@@ -230,8 +269,11 @@ def _page_text(path: str) -> str:
     hit = _PAGES.get(path)
     if not hit or hit[0] != mtime:
         txt = Path(path).read_text("utf-8")
-        for k, v in (("%ORIGIN%", settings.public_origin), ("%OWNER_NAME%", html.escape(settings.OWNER_NAME)),
-                     ("%CONTACT_EMAIL%", html.escape(settings.CONTACT_EMAIL))):
+        for k, v in (
+            ("%ORIGIN%", settings.public_origin),
+            ("%OWNER_NAME%", html.escape(settings.OWNER_NAME)),
+            ("%CONTACT_EMAIL%", html.escape(settings.CONTACT_EMAIL)),
+        ):
             txt = txt.replace(k, v)
         hit = _PAGES[path] = (mtime, txt)
     return hit[1]
@@ -239,24 +281,39 @@ def _page_text(path: str) -> str:
 
 def _set_meta(page: str, key: str, value: str) -> str:
     """Replace content="…" of <meta property|name="key">; value is escaped here."""
-    return re.sub(rf'(<meta (?:property|name)="{re.escape(key)}"[^>]*\bcontent=")[^"]*(")',
-                  lambda m: m.group(1) + html.escape(value, quote=True) + m.group(2), page, count=1)
+    return re.sub(
+        rf'(<meta (?:property|name)="{re.escape(key)}"[^>]*\bcontent=")[^"]*(")',
+        lambda m: m.group(1) + html.escape(value, quote=True) + m.group(2),
+        page,
+        count=1,
+    )
 
 
 def _set_title(page: str, value: str) -> str:
-    return re.sub(r'(<title[^>]*>)[^<]*(</title>)',
-                  lambda m: m.group(1) + html.escape(value) + m.group(2), page, count=1)
+    return re.sub(
+        r"(<title[^>]*>)[^<]*(</title>)", lambda m: m.group(1) + html.escape(value) + m.group(2), page, count=1
+    )
 
 
 def _set_canonical(page: str, url: str) -> str:
-    return re.sub(r'(<link rel="canonical" href=")[^"]*(")',
-                  lambda m: m.group(1) + html.escape(url, quote=True) + m.group(2), page, count=1)
+    return re.sub(
+        r'(<link rel="canonical" href=")[^"]*(")',
+        lambda m: m.group(1) + html.escape(url, quote=True) + m.group(2),
+        page,
+        count=1,
+    )
 
 
 _CAT_ES = {
-    "renovation": "Reformas", "electrical": "Electricidad", "plumbing": "Fontanería",
-    "painting": "Pintura", "carpentry": "Carpintería", "tiling": "Suelos",
-    "roofing": "Cubiertas", "demolition": "Demolición", "other": "Otros",
+    "renovation": "Reformas",
+    "electrical": "Electricidad",
+    "plumbing": "Fontanería",
+    "painting": "Pintura",
+    "carpentry": "Carpintería",
+    "tiling": "Suelos",
+    "roofing": "Cubiertas",
+    "demolition": "Demolición",
+    "other": "Otros",
 }
 
 
@@ -277,8 +334,14 @@ async def _job_meta(page: str, job_id: int) -> str | None:
     desc = f"📍 {place} · {' '.join(out.description.split())[:140]}"
     page = _set_title(page, page_title)
     page = _set_canonical(page, url)
-    for k, v in (("og:title", og_title), ("twitter:title", og_title), ("og:description", desc),
-                 ("twitter:description", desc), ("description", desc), ("og:url", url)):
+    for k, v in (
+        ("og:title", og_title),
+        ("twitter:title", og_title),
+        ("og:description", desc),
+        ("twitter:description", desc),
+        ("description", desc),
+        ("og:url", url),
+    ):
         page = _set_meta(page, k, v)
     if out.photos:
         for k in ("og:image", "twitter:image"):
@@ -287,10 +350,10 @@ async def _job_meta(page: str, job_id: int) -> str | None:
     cat_name = _CAT_ES.get(out.category, out.category)
     ssr = (
         f'<div id="detailBody"><article>'
-        f'<h1>{html.escape(out.title)}</h1>'
-        f'<p>{html.escape(cat_name)} · {html.escape(place)}</p>'
-        f'<p>{html.escape(out.description)}</p>'
-        f'</article></div>'
+        f"<h1>{html.escape(out.title)}</h1>"
+        f"<p>{html.escape(cat_name)} · {html.escape(place)}</p>"
+        f"<p>{html.escape(out.description)}</p>"
+        f"</article></div>"
     )
     return page.replace('<div id="detailBody"></div>', ssr, 1)
 
@@ -317,10 +380,10 @@ async def _contractor_meta(page: str, user_id: int) -> str | None:
     meta_line = " · ".join(s for s in (headline, cats, f"{district}, Barcelona") if s)
     ssr = (
         f'<div class="wrap" id="content"><article>'
-        f'<h1>{html.escape(name)}</h1>'
-        f'<p>{html.escape(meta_line)}</p>'
-        f'<p>{html.escape(bio)}</p>'
-        f'</article></div>'
+        f"<h1>{html.escape(name)}</h1>"
+        f"<p>{html.escape(meta_line)}</p>"
+        f"<p>{html.escape(bio)}</p>"
+        f"</article></div>"
     )
     return page.replace('<div class="wrap" id="content"></div>', ssr, 1)
 
@@ -368,8 +431,9 @@ async def robots_txt():
         f"Sitemap: {origin}/sitemap.xml",
         "",
     ]
-    return Response("\n".join(lines), media_type="text/plain; charset=utf-8",
-                    headers={"Cache-Control": "public, max-age=3600"})
+    return Response(
+        "\n".join(lines), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"}
+    )
 
 
 @app.get("/sitemap.xml", include_in_schema=False)
@@ -378,8 +442,11 @@ async def sitemap_xml(db: AsyncSession = Depends(get_db)):
     origin = settings.public_origin
     now_mono = time.monotonic()
     if _SITEMAP_CACHE and _SITEMAP_CACHE[0] > now_mono and _SITEMAP_CACHE[1] == origin:
-        return Response(_SITEMAP_CACHE[2], media_type="application/xml; charset=utf-8",
-                        headers={"Cache-Control": "public, max-age=3600"})
+        return Response(
+            _SITEMAP_CACHE[2],
+            media_type="application/xml; charset=utf-8",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
 
     from app.models.contractor_profile import ContractorProfile
     from app.models.job import Job, JobStatus
@@ -394,30 +461,34 @@ async def sitemap_xml(db: AsyncSession = Depends(get_db)):
             return today
         return datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d")
 
-    job_rows = (await db.execute(
-        select(Job.id, Job.created_at)
-        .join(User, User.id == Job.owner_id)
-        .where(
-            Job.status == JobStatus.open,
-            (Job.expires_at.is_(None) | (Job.expires_at > now_utc)),
-            User.is_active.is_(True),
-            User.banned_at.is_(None),
-            User.deleted_at.is_(None),
+    job_rows = (
+        await db.execute(
+            select(Job.id, Job.created_at)
+            .join(User, User.id == Job.owner_id)
+            .where(
+                Job.status == JobStatus.open,
+                (Job.expires_at.is_(None) | (Job.expires_at > now_utc)),
+                User.is_active.is_(True),
+                User.banned_at.is_(None),
+                User.deleted_at.is_(None),
+            )
+            .order_by(Job.created_at.desc())
         )
-        .order_by(Job.created_at.desc())
-    )).all()
+    ).all()
 
-    pro_rows = (await db.execute(
-        select(ContractorProfile.user_id, ContractorProfile.created_at)
-        .join(User, User.id == ContractorProfile.user_id)
-        .where(
-            User.role == Role.contractor,
-            User.is_active.is_(True),
-            User.banned_at.is_(None),
-            User.deleted_at.is_(None),
+    pro_rows = (
+        await db.execute(
+            select(ContractorProfile.user_id, ContractorProfile.created_at)
+            .join(User, User.id == ContractorProfile.user_id)
+            .where(
+                User.role == Role.contractor,
+                User.is_active.is_(True),
+                User.banned_at.is_(None),
+                User.deleted_at.is_(None),
+            )
+            .order_by(ContractorProfile.user_id.asc())
         )
-        .order_by(ContractorProfile.user_id.asc())
-    )).all()
+    ).all()
 
     urls: list[tuple[str, str]] = [(f"{origin}/", _file_date("index.html"))]
     for name in _LEGAL_PAGES:
@@ -427,18 +498,16 @@ async def sitemap_xml(db: AsyncSession = Depends(get_db)):
     for uid, crt in pro_rows:
         urls.append((f"{origin}/contractor.html?id={uid}", _iso_date(crt, today)))
 
-    items = "".join(
-        f"<url><loc>{xml_escape(loc)}</loc><lastmod>{lastmod}</lastmod></url>"
-        for loc, lastmod in urls
-    )
+    items = "".join(f"<url><loc>{xml_escape(loc)}</loc><lastmod>{lastmod}</lastmod></url>" for loc, lastmod in urls)
     body = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
         f"{items}</urlset>"
     ).encode("utf-8")
     _SITEMAP_CACHE = (now_mono + _SITEMAP_TTL, origin, body)
-    return Response(body, media_type="application/xml; charset=utf-8",
-                    headers={"Cache-Control": "public, max-age=3600"})
+    return Response(
+        body, media_type="application/xml; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"}
+    )
 
 
 class Frontend(StaticFiles):
@@ -477,8 +546,7 @@ class Frontend(StaticFiles):
         etag = f'"{hashlib.md5(body).hexdigest()}"'
         if status_code == 200 and etag in Headers(scope=scope).get("if-none-match", ""):
             return Response(status_code=304, headers={"etag": etag})
-        return Response(body, status_code=status_code, media_type="text/html; charset=utf-8",
-                        headers={"etag": etag})
+        return Response(body, status_code=status_code, media_type="text/html; charset=utf-8", headers={"etag": etag})
 
 
 if FRONTEND_DIR.exists():

@@ -1,4 +1,5 @@
 """admin.html (Denuncias y sanciones) & user reporting schemas."""
+
 from datetime import datetime
 from typing import Literal
 

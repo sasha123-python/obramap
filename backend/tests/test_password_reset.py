@@ -1,5 +1,6 @@
 """Password reset («¿Olvidaste tu contraseña?»): one-time 1 h hashed token, neutral 202 response,
 rate limit, purpose isolation, revoking all sessions via token_version, reclaiming unverified accounts."""
+
 import hashlib
 import re
 from datetime import datetime, timedelta, timezone
@@ -53,8 +54,9 @@ async def test_reset_request_neutral_for_known_and_unknown_email(client, db):
 async def test_reset_confirm_updates_password_revokes_sessions_and_works_once(client, db):
     await make_user(client, email="ana@test.es", password="OldPassword1")
     other_session = new_client()
-    assert (await other_session.post("/api/auth/login",
-                                     json={"email": "ana@test.es", "password": "OldPassword1"})).status_code == 200
+    assert (
+        await other_session.post("/api/auth/login", json={"email": "ana@test.es", "password": "OldPassword1"})
+    ).status_code == 200
     await _clear_cooldown(db)
     OUTBOX.clear()
 
@@ -74,14 +76,17 @@ async def test_reset_confirm_updates_password_revokes_sessions_and_works_once(cl
     assert (await other_session.get("/api/auth/me")).status_code == 401
 
     # one-time: reusing the token fails
-    assert (await anon.post("/api/auth/password-reset/confirm",
-                            json={"token": tok, "new_password": "AnotherPass3"})).status_code == 400
+    assert (
+        await anon.post("/api/auth/password-reset/confirm", json={"token": tok, "new_password": "AnotherPass3"})
+    ).status_code == 400
 
     # old password fails, new password works
-    assert (await anon.post("/api/auth/login",
-                            json={"email": "ana@test.es", "password": "OldPassword1"})).status_code == 401
-    assert (await anon.post("/api/auth/login",
-                            json={"email": "ana@test.es", "password": "NewPassword2"})).status_code == 200
+    assert (
+        await anon.post("/api/auth/login", json={"email": "ana@test.es", "password": "OldPassword1"})
+    ).status_code == 401
+    assert (
+        await anon.post("/api/auth/login", json={"email": "ana@test.es", "password": "NewPassword2"})
+    ).status_code == 200
     await other_session.aclose()
     await anon.aclose()
 
@@ -90,14 +95,20 @@ async def test_reset_expired_token_returns_410_and_verify_token_rejected(client,
     await make_user(client, email="ana@test.es", verified=False)
     verify_tok = mailed_token("ana@test.es")
     # purpose isolation: a verify token cannot reset a password
-    assert (await client.post("/api/auth/password-reset/confirm",
-                              json={"token": verify_tok, "new_password": "NewPassword2"})).status_code == 400
+    assert (
+        await client.post(
+            "/api/auth/password-reset/confirm", json={"token": verify_tok, "new_password": "NewPassword2"}
+        )
+    ).status_code == 400
 
     await _clear_cooldown(db)
     await client.post("/api/auth/password-reset/request", json={"email": "ana@test.es"})
     tok = reset_token("ana@test.es")
-    await db.execute(update(EmailToken).where(EmailToken.purpose == "reset").values(
-        expires_at=datetime.now(timezone.utc) - timedelta(minutes=1)))
+    await db.execute(
+        update(EmailToken)
+        .where(EmailToken.purpose == "reset")
+        .values(expires_at=datetime.now(timezone.utc) - timedelta(minutes=1))
+    )
     await db.commit()
 
     r = await client.post("/api/auth/password-reset/confirm", json={"token": tok, "new_password": "NewPassword2"})
@@ -116,8 +127,9 @@ async def test_reset_reclaims_unverified_and_unlocks_account(client, db):
 
     assert (await client.post("/api/auth/password-reset/request", json={"email": "victim@test.es"})).status_code == 202
     tok = reset_token("victim@test.es")
-    assert (await client.post("/api/auth/password-reset/confirm",
-                              json={"token": tok, "new_password": "OwnerPassword1"})).status_code == 200
+    assert (
+        await client.post("/api/auth/password-reset/confirm", json={"token": tok, "new_password": "OwnerPassword1"})
+    ).status_code == 200
 
     assert (await squatter.get("/api/auth/me")).status_code == 401
     r = await client.post("/api/auth/login", json={"email": "victim@test.es", "password": "OwnerPassword1"})
@@ -126,7 +138,8 @@ async def test_reset_reclaims_unverified_and_unlocks_account(client, db):
 
 
 async def test_reset_rate_limit_per_ip(client):
-    codes = [(await client.post("/api/auth/password-reset/request",
-                                json={"email": f"u{i}@test.es"})).status_code
-             for i in range(6)]
+    codes = [
+        (await client.post("/api/auth/password-reset/request", json={"email": f"u{i}@test.es"})).status_code
+        for i in range(6)
+    ]
     assert codes == [202, 202, 202, 202, 202, 429]

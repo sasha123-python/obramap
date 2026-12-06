@@ -1,4 +1,5 @@
 """Shared FastAPI dependencies: current user from cookie, role / verified-email / admin guards, re-auth."""
+
 import asyncio
 
 import jwt
@@ -63,7 +64,7 @@ async def check_reauth(user: User, password: str | None, confirm: str | None, wo
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"Escribe {word} para confirmar")
 
 
-UNVERIFIED ="Confirma tu email para continuar. Te hemos enviado un enlace; puedes pedir otro desde el aviso de arriba."
+UNVERIFIED = "Confirma tu email para continuar. Te hemos enviado un enlace; puedes pedir otro desde el aviso de arriba."
 
 
 def check_verified(user: User) -> None:
@@ -84,6 +85,7 @@ def require_role(role: Role, *, verified: bool = False):
         if verified:
             check_verified(user)
         return user
+
     return guard
 
 
@@ -96,8 +98,12 @@ require_verified_contractor = require_role(Role.contractor, verified=True)
 def is_admin(user: User | None) -> bool:
     """ADMIN_EMAILS only counts for a *confirmed* active address: otherwise anyone could register the admin's email
     before the admin does and access moderation tools."""
-    return bool(user and user.email_verified_at is not None and user.banned_at is None
-                and user.email.lower() in settings.ADMIN_EMAILS)
+    return bool(
+        user
+        and user.email_verified_at is not None
+        and user.banned_at is None
+        and user.email.lower() in settings.ADMIN_EMAILS
+    )
 
 
 async def require_admin(user: User = Depends(get_current_user)) -> User:

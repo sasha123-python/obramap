@@ -1,4 +1,5 @@
 """Security audit regressions: auth on every route, IDOR, lockout race, limits, validation, errors, headers."""
+
 import asyncio
 import re
 
@@ -19,18 +20,27 @@ def new_client(**kw):
 
 # ── 1. every /api route needs a session unless it is explicitly public ──
 PUBLIC = {
-    ("GET", "/api/health"), ("GET", "/api/config"),
-    ("POST", "/api/auth/register"), ("POST", "/api/auth/register/poll"), ("POST", "/api/auth/login"), ("POST", "/api/auth/logout"),
+    ("GET", "/api/health"),
+    ("GET", "/api/config"),
+    ("POST", "/api/auth/register"),
+    ("POST", "/api/auth/register/poll"),
+    ("POST", "/api/auth/login"),
+    ("POST", "/api/auth/logout"),
     ("GET", "/api/auth/session"),
-    ("GET", "/api/auth/google/login"), ("GET", "/api/auth/google/callback"),
-    ("GET", "/api/jobs"), ("GET", "/api/jobs/{job_id}"), ("GET", "/api/geo/search"),
-    ("GET", "/api/jobs/photos/{photo_id}"), ("GET", "/api/jobs/photos/{photo_id}/thumb"),
-    ("GET", "/api/contractors"), ("GET", "/api/contractors/{user_id}"),
+    ("GET", "/api/auth/google/login"),
+    ("GET", "/api/auth/google/callback"),
+    ("GET", "/api/jobs"),
+    ("GET", "/api/jobs/{job_id}"),
+    ("GET", "/api/geo/search"),
+    ("GET", "/api/jobs/photos/{photo_id}"),
+    ("GET", "/api/jobs/photos/{photo_id}/thumb"),
+    ("GET", "/api/contractors"),
+    ("GET", "/api/contractors/{user_id}"),
     ("GET", "/api/contractors/{contractor_id}/reviews"),
     ("POST", "/api/stripe/webhook"),
     ("POST", "/api/csp-report"),
     ("POST", "/api/consent"),  # cookie banner: anonymous visitors get 204 and nothing is stored
-    ("POST", "/api/auth/verify-email"),         # the one-time token is the credential (opened on any device)
+    ("POST", "/api/auth/verify-email"),  # the one-time token is the credential (opened on any device)
     ("POST", "/api/auth/verify-email/resend"),  # anonymous only with an expired token, else 401
     ("POST", "/api/auth/password-reset/request"),  # neutral 202 for any email
     ("POST", "/api/auth/password-reset/confirm"),  # the one-time reset token is the credential
@@ -87,8 +97,12 @@ async def test_job_idor(client):
 async def test_chat_tools_idor(client):
     await make_pro(client)
     rid = (await client.post("/api/chat/replies", json={"text": "Hola, ¿qué tal?"})).json()["id"]
-    tid = (await client.post("/api/chat/offer-templates", json={
-        "title": "Baño", "price_cents": 100000, "days": 5, "message": "Incluye material y limpieza"})).json()["id"]
+    tid = (
+        await client.post(
+            "/api/chat/offer-templates",
+            json={"title": "Baño", "price_cents": 100000, "days": 5, "message": "Incluye material y limpieza"},
+        )
+    ).json()["id"]
     async with new_client() as eve:
         await make_pro(eve, email="eve@test.es", name="Eve Pro")
         assert (await eve.delete(f"/api/chat/replies/{rid}")).status_code == 404
@@ -146,8 +160,9 @@ async def test_review_without_accepted_quote_is_409_not_500(client, db):
 def test_info_answer_budget_bounded():
     from pydantic import ValidationError
     from app.schemas.conversation import InfoAnswerIn
+
     with pytest.raises(ValidationError):
-        InfoAnswerIn(budget_cents=10 ** 12)
+        InfoAnswerIn(budget_cents=10**12)
 
 
 async def test_email_is_normalized(client):
@@ -164,6 +179,7 @@ async def test_api_500_is_generic_json(client, monkeypatch):
 
     async def boom(*a, **k):
         raise RuntimeError("SELECT password_hash FROM users")
+
     monkeypatch.setattr(contractors.chat, "response_stats", boom)
     async with new_client(raise_app_exceptions=False) as c:
         r = await c.get("/api/contractors")
@@ -189,7 +205,9 @@ async def test_security_headers(client):
 
 
 async def test_auth_cookie_flags(client):
-    await client.post("/api/auth/register", json={"email": "c@test.es", "password": "Secret123", "name": "Cc", "accept_terms": True})
+    await client.post(
+        "/api/auth/register", json={"email": "c@test.es", "password": "Secret123", "name": "Cc", "accept_terms": True}
+    )
     r = await client.post("/api/auth/login", json={"email": "c@test.es", "password": "Secret123"})
     sc = r.headers["set-cookie"].lower()
     assert "httponly" in sc and "samesite=lax" in sc and "path=/" in sc
@@ -197,8 +215,15 @@ async def test_auth_cookie_flags(client):
 
 def test_https_public_url_forces_secure_cookie():
     from app.core.config import Settings
-    s = Settings(_env_file=None, DEBUG=False, JWT_SECRET="x" * 40, BAN_HASH_SECRET="y" * 40, PUBLIC_URL="https://obramap.example",
-                 COOKIE_SECURE=False)
+
+    s = Settings(
+        _env_file=None,
+        DEBUG=False,
+        JWT_SECRET="x" * 40,
+        BAN_HASH_SECRET="y" * 40,
+        PUBLIC_URL="https://obramap.example",
+        COOKIE_SECURE=False,
+    )
     assert s.COOKIE_SECURE is True
 
 
@@ -206,6 +231,7 @@ def test_https_public_url_forces_secure_cookie():
 def test_jwt_algorithm_pinned_to_hmac(alg):
     from pydantic import ValidationError
     from app.core.config import Settings
+
     with pytest.raises(ValidationError):
         Settings(_env_file=None, DEBUG=True, JWT_ALGORITHM=alg)
 
@@ -214,14 +240,19 @@ async def test_expired_and_unsigned_jwt_rejected(client):
     import jwt as pyjwt
     from datetime import datetime, timedelta, timezone
     from app.core.config import settings
+
     u = await make_user(client)
     async with new_client() as c:
-        old = pyjwt.encode({"sub": str(u["id"]), "exp": datetime.now(timezone.utc) - timedelta(minutes=1)},
-                           settings.JWT_SECRET, algorithm="HS256")
+        old = pyjwt.encode(
+            {"sub": str(u["id"]), "exp": datetime.now(timezone.utc) - timedelta(minutes=1)},
+            settings.JWT_SECRET,
+            algorithm="HS256",
+        )
         c.cookies.set(settings.COOKIE_NAME, old)
         assert (await c.get("/api/auth/me")).status_code == 401
-        unsigned = pyjwt.encode({"sub": str(u["id"]), "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
-                                None, algorithm="none")
+        unsigned = pyjwt.encode(
+            {"sub": str(u["id"]), "exp": datetime.now(timezone.utc) + timedelta(hours=1)}, None, algorithm="none"
+        )
         c.cookies.set(settings.COOKIE_NAME, unsigned)
         assert (await c.get("/api/auth/me")).status_code == 401
 
@@ -229,6 +260,7 @@ async def test_expired_and_unsigned_jwt_rejected(client):
 # ── uploads are re-encoded (Pillow): no EXIF/GPS, no hidden payload after a valid header ──
 def _exif_with_gps() -> bytes:
     from PIL import Image
+
     ex = Image.Exif()
     ex[0x8825] = {1: "N", 2: (41.0, 23.0, 0.0), 3: "E", 4: (2.0, 10.0, 0.0)}  # GPS IFD: Barcelona
     ex[0x010F] = "MiMovil"  # camera make
@@ -239,6 +271,7 @@ async def test_uploaded_photo_loses_exif_gps(client):
     import io
 
     from PIL import Image
+
     await make_pro(client)
     jpg = image_bytes("JPEG", exif=_exif_with_gps())
     assert Image.open(io.BytesIO(jpg)).getexif().get(0x010F) == "MiMovil"  # the fixture really has EXIF
@@ -251,7 +284,7 @@ async def test_uploaded_photo_loses_exif_gps(client):
 
 async def test_fake_or_polyglot_image_rejected(client):
     await make_pro(client)
-    fake = b"\x89PNG\r\n\x1a\n" + b"\0" * 64                       # right magic bytes, not an image
+    fake = b"\x89PNG\r\n\x1a\n" + b"\0" * 64  # right magic bytes, not an image
     polyglot = b"\xff\xd8\xff\xe0<html><script>alert(1)</script>"  # JPEG header + HTML
     for name, data in (("a.png", fake), ("b.jpg", polyglot)):
         r = await client.post("/api/contractors/me/photos", files={"file": (name, data, "image/png")})

@@ -2,6 +2,7 @@
 Reports queue, user search & filters (warned / banned), read-only chat inspection (journaled), warnings (1 & 2 →
 email + site banner; 3rd → automatic permanent ban), remove warning, direct ban / unban (with re-auth confirmation).
 All actions are recorded in the append-only admin_actions journal (protected by DB trigger)."""
+
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -22,9 +23,27 @@ from app.models.job import Job, JobPhoto
 from app.models.moderation import REPORT_REASONS, AdminAction, Report, UserWarning
 from app.models.stats import DailyStat
 from app.models.user import User
-from app.schemas.admin import (AdminStats, BanIn, ChatMessage, DailyStatPoint, DismissIn, JournalItem, Party,
-                               PlatformStatsOut, ReportDetail, ReportList, ReportRow, RevokeWarningIn, StatsTotals,
-                               TopCountItem, UnbanIn, UserDetail, UserRow, WarnIn, WarningOut)
+from app.schemas.admin import (
+    AdminStats,
+    BanIn,
+    ChatMessage,
+    DailyStatPoint,
+    DismissIn,
+    JournalItem,
+    Party,
+    PlatformStatsOut,
+    ReportDetail,
+    ReportList,
+    ReportRow,
+    RevokeWarningIn,
+    StatsTotals,
+    TopCountItem,
+    UnbanIn,
+    UserDetail,
+    UserRow,
+    WarnIn,
+    WarningOut,
+)
 from app.services import chat, notifications
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -34,45 +53,76 @@ MAX_WARNINGS = 3
 
 def _party(u: User) -> Party:
     return Party(
-        id=u.id, name=u.name, email=u.email, role=u.role.value,
-        warnings_count=u.warnings_count or 0, banned_at=u.banned_at, ban_reason=u.ban_reason,
+        id=u.id,
+        name=u.name,
+        email=u.email,
+        role=u.role.value,
+        warnings_count=u.warnings_count or 0,
+        banned_at=u.banned_at,
+        ban_reason=u.ban_reason,
     )
 
 
 def _warning_out(w: UserWarning) -> WarningOut:
     return WarningOut(
-        id=w.id, user_id=w.user_id, reason=w.reason, reason_label=REPORT_REASONS.get(w.reason, w.reason),
-        comment=w.comment, admin_email=w.admin.email if w.admin else "", report_id=w.report_id,
-        created_at=w.created_at, revoked_at=w.revoked_at, revoke_comment=w.revoke_comment,
+        id=w.id,
+        user_id=w.user_id,
+        reason=w.reason,
+        reason_label=REPORT_REASONS.get(w.reason, w.reason),
+        comment=w.comment,
+        admin_email=w.admin.email if w.admin else "",
+        report_id=w.report_id,
+        created_at=w.created_at,
+        revoked_at=w.revoked_at,
+        revoke_comment=w.revoke_comment,
     )
 
 
 def _report_row(r: Report) -> ReportRow:
     return ReportRow(
-        id=r.id, target_type=r.target_type, conversation_id=r.conversation_id,
-        job_id=r.job_id, job_title=r.job.title if r.job else None,
-        reason=r.reason, reason_label=REPORT_REASONS.get(r.reason, r.reason),
-        comment=r.comment, status=r.status,
-        reporter=_party(r.reporter), reported_user=_party(r.reported_user),
-        created_at=r.created_at, resolved_at=r.resolved_at,
+        id=r.id,
+        target_type=r.target_type,
+        conversation_id=r.conversation_id,
+        job_id=r.job_id,
+        job_title=r.job.title if r.job else None,
+        reason=r.reason,
+        reason_label=REPORT_REASONS.get(r.reason, r.reason),
+        comment=r.comment,
+        status=r.status,
+        reporter=_party(r.reporter),
+        reported_user=_party(r.reported_user),
+        created_at=r.created_at,
+        resolved_at=r.resolved_at,
     )
 
 
 def _journal_out(a: AdminAction, emails: dict[int, str] | None = None) -> JournalItem:
     return JournalItem(
-        id=a.id, at=a.created_at, admin_email=a.admin_email, action=a.action,
+        id=a.id,
+        at=a.created_at,
+        admin_email=a.admin_email,
+        action=a.action,
         target_user_id=a.target_user_id,
         target_user_email=(emails or {}).get(a.target_user_id) if a.target_user_id else None,
-        report_id=a.report_id, reason=a.reason, comment=a.comment,
+        report_id=a.report_id,
+        reason=a.reason,
+        comment=a.comment,
     )
 
 
 async def _stats(db: AsyncSession) -> AdminStats:
     open_r = await db.scalar(select(func.count(Report.id)).where(Report.status == "open")) or 0
-    warned = await db.scalar(select(func.count(User.id)).where(
-        User.warnings_count > 0, User.banned_at.is_(None), User.deleted_at.is_(None))) or 0
-    banned = await db.scalar(select(func.count(User.id)).where(
-        User.banned_at.is_not(None), User.deleted_at.is_(None))) or 0
+    warned = (
+        await db.scalar(
+            select(func.count(User.id)).where(
+                User.warnings_count > 0, User.banned_at.is_(None), User.deleted_at.is_(None)
+            )
+        )
+        or 0
+    )
+    banned = (
+        await db.scalar(select(func.count(User.id)).where(User.banned_at.is_not(None), User.deleted_at.is_(None))) or 0
+    )
     return AdminStats(open_reports=open_r, warned_users=warned, banned_users=banned)
 
 
@@ -86,8 +136,12 @@ async def _ban(db: AsyncSession, u: User, now: datetime, reason: str) -> tuple[l
 
 
 async def _recount_warnings(db: AsyncSession, user: User) -> int:
-    cnt = await db.scalar(select(func.count(UserWarning.id)).where(
-        UserWarning.user_id == user.id, UserWarning.revoked_at.is_(None))) or 0
+    cnt = (
+        await db.scalar(
+            select(func.count(UserWarning.id)).where(UserWarning.user_id == user.id, UserWarning.revoked_at.is_(None))
+        )
+        or 0
+    )
     user.warnings_count = cnt
     return cnt
 
@@ -117,20 +171,33 @@ async def _user_emails(db: AsyncSession, actions: list[AdminAction]) -> dict[int
 
 
 async def _build_user_detail(db: AsyncSession, u: User, admin: User) -> UserDetail:
-    warnings = (await db.scalars(select(UserWarning).where(UserWarning.user_id == u.id)
-                                 .order_by(UserWarning.id.desc()))).all()
-    reports = (await db.scalars(select(Report).where(Report.reported_user_id == u.id)
-                                .order_by(Report.id.desc()).limit(100))).all()
-    actions = (await db.scalars(select(AdminAction).where(AdminAction.target_user_id == u.id)
-                                .order_by(AdminAction.id.desc()).limit(100))).all()
+    warnings = (
+        await db.scalars(select(UserWarning).where(UserWarning.user_id == u.id).order_by(UserWarning.id.desc()))
+    ).all()
+    reports = (
+        await db.scalars(select(Report).where(Report.reported_user_id == u.id).order_by(Report.id.desc()).limit(100))
+    ).all()
+    actions = (
+        await db.scalars(
+            select(AdminAction).where(AdminAction.target_user_id == u.id).order_by(AdminAction.id.desc()).limit(100)
+        )
+    ).all()
     open_cnt = sum(1 for r in reports if r.status == "open")
     row = UserRow(
-        id=u.id, name=u.name, email=u.email, role=u.role.value, email_verified=u.email_verified,
-        warnings_count=u.warnings_count or 0, banned_at=u.banned_at, ban_reason=u.ban_reason,
-        created_at=u.created_at, open_reports_count=open_cnt,
+        id=u.id,
+        name=u.name,
+        email=u.email,
+        role=u.role.value,
+        email_verified=u.email_verified,
+        warnings_count=u.warnings_count or 0,
+        banned_at=u.banned_at,
+        ban_reason=u.ban_reason,
+        created_at=u.created_at,
+        open_reports_count=open_cnt,
     )
     return UserDetail(
-        user=row, warnings=[_warning_out(w) for w in warnings],
+        user=row,
+        warnings=[_warning_out(w) for w in warnings],
         reports=[_report_row(r) for r in reports],
         journal=[_journal_out(a, {u.id: u.email}) for a in actions],
         needs_password=admin.password_hash is not None,
@@ -138,22 +205,34 @@ async def _build_user_detail(db: AsyncSession, u: User, admin: User) -> UserDeta
 
 
 async def _build_report_detail(db: AsyncSession, r: Report, admin: User) -> ReportDetail:
-    warnings = (await db.scalars(select(UserWarning).where(UserWarning.user_id == r.reported_user_id)
-                                 .order_by(UserWarning.id.desc()))).all()
-    actions = (await db.scalars(select(AdminAction).where(
-        or_(AdminAction.report_id == r.id, AdminAction.target_user_id == r.reported_user_id))
-        .order_by(AdminAction.id.desc()).limit(100))).all()
+    warnings = (
+        await db.scalars(
+            select(UserWarning).where(UserWarning.user_id == r.reported_user_id).order_by(UserWarning.id.desc())
+        )
+    ).all()
+    actions = (
+        await db.scalars(
+            select(AdminAction)
+            .where(or_(AdminAction.report_id == r.id, AdminAction.target_user_id == r.reported_user_id))
+            .order_by(AdminAction.id.desc())
+            .limit(100)
+        )
+    ).all()
     emails = await _user_emails(db, actions)
     conv = await _report_conversation(db, r)
     job_photos = []
     if r.job_id:
-        phs = (await db.scalars(
-            select(JobPhoto).where(JobPhoto.job_id == r.job_id).order_by(JobPhoto.position, JobPhoto.id)
-        )).all()
+        phs = (
+            await db.scalars(
+                select(JobPhoto).where(JobPhoto.job_id == r.job_id).order_by(JobPhoto.position, JobPhoto.id)
+            )
+        ).all()
         job_photos = [_photo_out(p) for p in phs]
     return ReportDetail(
-        row=_report_row(r), warnings=[_warning_out(w) for w in warnings],
-        has_chat=conv is not None, journal=[_journal_out(a, emails) for a in actions],
+        row=_report_row(r),
+        warnings=[_warning_out(w) for w in warnings],
+        has_chat=conv is not None,
+        journal=[_journal_out(a, emails) for a in actions],
         needs_password=admin.password_hash is not None,
         job_photos=job_photos,
     )
@@ -169,17 +248,33 @@ async def summary(db: AsyncSession = Depends(get_db)):
 
 # ── reports queue ──
 @router.get("/reports", response_model=ReportList)
-async def list_reports(filter: str = Query("open", pattern="^(open|resolved|dismissed|all)$"),
-                       q: str = Query("", max_length=100), db: AsyncSession = Depends(get_db)):
+async def list_reports(
+    filter: str = Query("open", pattern="^(open|resolved|dismissed|all)$"),
+    q: str = Query("", max_length=100),
+    db: AsyncSession = Depends(get_db),
+):
     stmt = select(Report).order_by(Report.id.desc()).limit(500)
     if filter != "all":
         stmt = stmt.where(Report.status == filter)
     rows = [_report_row(r) for r in (await db.scalars(stmt)).all()]
     if needle := q.strip().lower():
-        rows = [r for r in rows if needle in " ".join((
-            str(r.id), r.reason_label, r.comment, r.job_title or "",
-            r.reporter.name, r.reporter.email, r.reported_user.name, r.reported_user.email,
-        )).lower()]
+        rows = [
+            r
+            for r in rows
+            if needle
+            in " ".join(
+                (
+                    str(r.id),
+                    r.reason_label,
+                    r.comment,
+                    r.job_title or "",
+                    r.reporter.name,
+                    r.reporter.email,
+                    r.reported_user.name,
+                    r.reported_user.email,
+                )
+            ).lower()
+        ]
     return ReportList(stats=await _stats(db), items=rows)
 
 
@@ -192,8 +287,9 @@ async def report_detail(report_id: int, admin: User = Depends(require_admin), db
 
 
 @router.post("/reports/{report_id}/dismiss", response_model=ReportDetail, dependencies=[Depends(admin_limiter)])
-async def dismiss_report(report_id: int, data: DismissIn, admin: User = Depends(require_admin),
-                         db: AsyncSession = Depends(get_db)):
+async def dismiss_report(
+    report_id: int, data: DismissIn, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
+):
     r = await db.scalar(select(Report).where(Report.id == report_id).with_for_update(of=Report))
     if not r:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Denuncia no encontrada")
@@ -202,8 +298,16 @@ async def dismiss_report(report_id: int, data: DismissIn, admin: User = Depends(
     r.status = "dismissed"
     r.resolved_at = datetime.now(timezone.utc)
     r.resolved_by = admin.id
-    db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="dismiss_report",
-                       target_user_id=r.reported_user_id, report_id=r.id, comment=data.comment))
+    db.add(
+        AdminAction(
+            admin_id=admin.id,
+            admin_email=admin.email,
+            action="dismiss_report",
+            target_user_id=r.reported_user_id,
+            report_id=r.id,
+            comment=data.comment,
+        )
+    )
     await db.commit()
     await db.refresh(r)
     return await _build_report_detail(db, r, admin)
@@ -215,8 +319,15 @@ async def report_chat(report_id: int, admin: User = Depends(require_admin), db: 
     r = await db.get(Report, report_id)
     if not r:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Denuncia no encontrada")
-    db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="view_chat",
-                       target_user_id=r.reported_user_id, report_id=r.id))
+    db.add(
+        AdminAction(
+            admin_id=admin.id,
+            admin_email=admin.email,
+            action="view_chat",
+            target_user_id=r.reported_user_id,
+            report_id=r.id,
+        )
+    )
     await db.commit()
     c = await _report_conversation(db, r)
     if not c:
@@ -225,10 +336,18 @@ async def report_chat(report_id: int, admin: User = Depends(require_admin), db: 
     out = []
     for m in await db.scalars(select(Message).where(Message.conversation_id == c.id).order_by(Message.id).limit(2000)):
         side = "system" if m.sender_id is None else ("client" if m.sender_id == c.client_id else "contractor")
-        out.append(ChatMessage(
-            id=m.id, at=m.created_at, side=side, sender=names.get(m.sender_id, "ObraMap"), kind=m.kind.value,
-            body=m.body, price_cents=m.quote.price_cents if m.kind == MessageKind.quote and m.quote else None,
-            photo_url=f"/api/admin/reports/{r.id}/photos/{m.id}" if m.photo else None))
+        out.append(
+            ChatMessage(
+                id=m.id,
+                at=m.created_at,
+                side=side,
+                sender=names.get(m.sender_id, "ObraMap"),
+                kind=m.kind.value,
+                body=m.body,
+                price_cents=m.quote.price_cents if m.kind == MessageKind.quote and m.quote else None,
+                photo_url=f"/api/admin/reports/{r.id}/photos/{m.id}" if m.photo else None,
+            )
+        )
     return out
 
 
@@ -244,14 +363,20 @@ async def report_photo(report_id: int, message_id: int, db: AsyncSession = Depen
     path = CHAT_UPLOAD_DIR / m.photo
     if "/" in m.photo or "\\" in m.photo or not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto no encontrada")
-    return FileResponse(path, media_type=_MEDIA.get(path.suffix.lower(), "application/octet-stream"),
-                        headers={"Cache-Control": "private, no-store"})
+    return FileResponse(
+        path,
+        media_type=_MEDIA.get(path.suffix.lower(), "application/octet-stream"),
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 # ── users search & sanctions ──
 @router.get("/users", response_model=list[UserRow])
-async def list_users(filter: str = Query("all", pattern="^(all|warned|banned)$"),
-                     q: str = Query("", max_length=100), db: AsyncSession = Depends(get_db)):
+async def list_users(
+    filter: str = Query("all", pattern="^(all|warned|banned)$"),
+    q: str = Query("", max_length=100),
+    db: AsyncSession = Depends(get_db),
+):
     stmt = select(User).where(User.deleted_at.is_(None)).order_by(User.id.desc()).limit(200)
     if filter == "warned":
         stmt = stmt.where(User.warnings_count > 0, User.banned_at.is_(None))
@@ -268,16 +393,30 @@ async def list_users(filter: str = Query("all", pattern="^(all|warned|banned)$")
     if not users:
         return []
     uids = [u.id for u in users]
-    open_counts = dict((await db.execute(
-        select(Report.reported_user_id, func.count(Report.id))
-        .where(Report.reported_user_id.in_(uids), Report.status == "open")
-        .group_by(Report.reported_user_id)
-    )).all())
-    return [UserRow(
-        id=u.id, name=u.name, email=u.email, role=u.role.value, email_verified=u.email_verified,
-        warnings_count=u.warnings_count or 0, banned_at=u.banned_at, ban_reason=u.ban_reason,
-        created_at=u.created_at, open_reports_count=open_counts.get(u.id, 0),
-    ) for u in users]
+    open_counts = dict(
+        (
+            await db.execute(
+                select(Report.reported_user_id, func.count(Report.id))
+                .where(Report.reported_user_id.in_(uids), Report.status == "open")
+                .group_by(Report.reported_user_id)
+            )
+        ).all()
+    )
+    return [
+        UserRow(
+            id=u.id,
+            name=u.name,
+            email=u.email,
+            role=u.role.value,
+            email_verified=u.email_verified,
+            warnings_count=u.warnings_count or 0,
+            banned_at=u.banned_at,
+            ban_reason=u.ban_reason,
+            created_at=u.created_at,
+            open_reports_count=open_counts.get(u.id, 0),
+        )
+        for u in users
+    ]
 
 
 @router.get("/users/{user_id}", response_model=UserDetail)
@@ -289,8 +428,13 @@ async def user_detail(user_id: int, admin: User = Depends(require_admin), db: As
 
 
 @router.post("/users/{user_id}/warn", response_model=UserDetail, dependencies=[Depends(admin_limiter)])
-async def warn_user(user_id: int, data: WarnIn, bg: BackgroundTasks, admin: User = Depends(require_admin),
-                    db: AsyncSession = Depends(get_db)):
+async def warn_user(
+    user_id: int,
+    data: WarnIn,
+    bg: BackgroundTasks,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
     """Issue a formal warning. 1st & 2nd → email + site banner; 3rd → automatic permanent ban."""
     if user_id == admin.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No puedes advertirte ni banearte a ti mismo")
@@ -301,14 +445,22 @@ async def warn_user(user_id: int, data: WarnIn, bg: BackgroundTasks, admin: User
         raise HTTPException(status.HTTP_409_CONFLICT, "Este usuario ya está baneado")
 
     now = datetime.now(timezone.utc)
-    w = UserWarning(user_id=u.id, admin_id=admin.id, report_id=data.report_id,
-                    reason=data.reason, comment=data.comment)
+    w = UserWarning(user_id=u.id, admin_id=admin.id, report_id=data.report_id, reason=data.reason, comment=data.comment)
     db.add(w)
     await db.flush()
     cnt = await _recount_warnings(db, u)
     reason_label = REPORT_REASONS.get(data.reason, data.reason)
-    db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="warn",
-                       target_user_id=u.id, report_id=data.report_id, reason=data.reason, comment=data.comment))
+    db.add(
+        AdminAction(
+            admin_id=admin.id,
+            admin_email=admin.email,
+            action="warn",
+            target_user_id=u.id,
+            report_id=data.report_id,
+            reason=data.reason,
+            comment=data.comment,
+        )
+    )
     if data.report_id:
         rep = await db.get(Report, data.report_id)
         if rep and rep.status == "open":
@@ -318,9 +470,17 @@ async def warn_user(user_id: int, data: WarnIn, bg: BackgroundTasks, admin: User
     if auto_banned:
         mail = (u.email, u.name, u.lang)  # the last mail goes to the real address, before it is anonymised
         files = await _ban(db, u, now, f"3 advertencias acumuladas ({reason_label}: {data.comment})")
-        db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="ban",
-                           target_user_id=u.id, report_id=data.report_id, reason=data.reason,
-                           comment=f"Baneo automático tras 3 advertencias. {data.comment}"))
+        db.add(
+            AdminAction(
+                admin_id=admin.id,
+                admin_email=admin.email,
+                action="ban",
+                target_user_id=u.id,
+                report_id=data.report_id,
+                reason=data.reason,
+                comment=f"Baneo automático tras 3 advertencias. {data.comment}",
+            )
+        )
     await db.commit()
     if auto_banned:
         unlink_account_files(files)
@@ -333,8 +493,9 @@ async def warn_user(user_id: int, data: WarnIn, bg: BackgroundTasks, admin: User
 
 
 @router.post("/warnings/{warning_id}/revoke", response_model=UserDetail, dependencies=[Depends(admin_limiter)])
-async def revoke_warning(warning_id: int, data: RevokeWarningIn, admin: User = Depends(require_admin),
-                         db: AsyncSession = Depends(get_db)):
+async def revoke_warning(
+    warning_id: int, data: RevokeWarningIn, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
+):
     """Remove an active warning (if issued by mistake). Does not automatically unban a banned user."""
     w = await db.scalar(select(UserWarning).where(UserWarning.id == warning_id).with_for_update(of=UserWarning))
     if not w:
@@ -347,16 +508,30 @@ async def revoke_warning(warning_id: int, data: RevokeWarningIn, admin: User = D
     w.revoke_comment = data.comment
     await db.flush()
     await _recount_warnings(db, u)
-    db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="unwarn",
-                       target_user_id=u.id, report_id=w.report_id, reason=w.reason, comment=data.comment))
+    db.add(
+        AdminAction(
+            admin_id=admin.id,
+            admin_email=admin.email,
+            action="unwarn",
+            target_user_id=u.id,
+            report_id=w.report_id,
+            reason=w.reason,
+            comment=data.comment,
+        )
+    )
     await db.commit()
     await db.refresh(u)
     return await _build_user_detail(db, u, admin)
 
 
 @router.post("/users/{user_id}/ban", response_model=UserDetail, dependencies=[Depends(admin_limiter)])
-async def ban_user(user_id: int, data: BanIn, bg: BackgroundTasks, admin: User = Depends(require_admin),
-                   db: AsyncSession = Depends(get_db)):
+async def ban_user(
+    user_id: int,
+    data: BanIn,
+    bg: BackgroundTasks,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
     """Immediate permanent ban (requires re-auth confirmation). Revokes all HTTP & WS sessions."""
     if user_id == admin.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No puedes banearte a ti mismo")
@@ -371,8 +546,17 @@ async def ban_user(user_id: int, data: BanIn, bg: BackgroundTasks, admin: User =
     reason_label = REPORT_REASONS.get(data.reason, data.reason)
     mail = (u.email, u.name, u.lang)  # the ban mail goes to the real address, before it is anonymised
     files = await _ban(db, u, now, f"{reason_label}: {data.comment}")
-    db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="ban",
-                       target_user_id=u.id, report_id=data.report_id, reason=data.reason, comment=data.comment))
+    db.add(
+        AdminAction(
+            admin_id=admin.id,
+            admin_email=admin.email,
+            action="ban",
+            target_user_id=u.id,
+            report_id=data.report_id,
+            reason=data.reason,
+            comment=data.comment,
+        )
+    )
     if data.report_id:
         rep = await db.get(Report, data.report_id)
         if rep and rep.status == "open":
@@ -386,8 +570,13 @@ async def ban_user(user_id: int, data: BanIn, bg: BackgroundTasks, admin: User =
 
 
 @router.post("/users/{user_id}/unban", response_model=UserDetail, dependencies=[Depends(admin_limiter)])
-async def unban_user(user_id: int, data: UnbanIn, bg: BackgroundTasks, admin: User = Depends(require_admin),
-                     db: AsyncSession = Depends(get_db)):
+async def unban_user(
+    user_id: int,
+    data: UnbanIn,
+    bg: BackgroundTasks,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
     """Lift a permanent ban (requires re-auth confirmation). The banned account was anonymised, so it cannot
     come back: lifting the ban drops the e-mail hash and the person may sign up again with that address."""
     await check_reauth(admin, data.password, data.confirm, "CONFIRMAR")
@@ -400,8 +589,11 @@ async def unban_user(user_id: int, data: UnbanIn, bg: BackgroundTasks, admin: Us
     u.banned_at = None
     u.ban_reason = None
     u.banned_email_hash = None
-    db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="unban",
-                       target_user_id=u.id, comment=data.comment))
+    db.add(
+        AdminAction(
+            admin_id=admin.id, admin_email=admin.email, action="unban", target_user_id=u.id, comment=data.comment
+        )
+    )
     await db.commit()
     bg.add_task(notifications.user_unbanned, u.email, u.name, lang=u.lang)  # skipped for an anonymised .invalid
     await db.refresh(u)
@@ -410,17 +602,24 @@ async def unban_user(user_id: int, data: UnbanIn, bg: BackgroundTasks, admin: Us
 
 # ── job photos moderation ──
 @router.delete("/job-photos/{photo_id}", status_code=204, dependencies=[Depends(admin_limiter)])
-async def delete_job_photo_admin(photo_id: int, admin: User = Depends(require_admin),
-                                 db: AsyncSession = Depends(get_db)):
+async def delete_job_photo_admin(
+    photo_id: int, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
+):
     """Admin can delete any job photo; recorded in the append-only journal."""
     ph = await db.get(JobPhoto, photo_id)
     if not ph:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto no encontrada")
     job = await db.get(Job, ph.job_id)
     target_uid = job.owner_id if job else None
-    db.add(AdminAction(admin_id=admin.id, admin_email=admin.email, action="delete_photo",
-                       target_user_id=target_uid,
-                       comment=f"Foto #{ph.id} eliminada de obra #{ph.job_id}"))
+    db.add(
+        AdminAction(
+            admin_id=admin.id,
+            admin_email=admin.email,
+            action="delete_photo",
+            target_user_id=target_uid,
+            comment=f"Foto #{ph.id} eliminada de obra #{ph.job_id}",
+        )
+    )
     await db.delete(ph)
     await db.commit()
     remove_photo_files(ph)
@@ -433,9 +632,11 @@ async def platform_stats(days: int = Query(30, ge=7, le=90), db: AsyncSession = 
     days = 7 if days <= 7 else (30 if days <= 30 else 90)
     today = datetime.now(timezone.utc).date()
     start_day = today - timedelta(days=days - 1)
-    rows = (await db.scalars(
-        select(DailyStat).where(DailyStat.day >= start_day, DailyStat.day <= today).order_by(DailyStat.day)
-    )).all()
+    rows = (
+        await db.scalars(
+            select(DailyStat).where(DailyStat.day >= start_day, DailyStat.day <= today).order_by(DailyStat.day)
+        )
+    ).all()
     by_day = {r.day: r for r in rows}
 
     series: list[DailyStatPoint] = []
@@ -449,8 +650,13 @@ async def platform_stats(days: int = Query(30, ge=7, le=90), db: AsyncSession = 
         r = by_day.get(d)
         if r:
             pt = DailyStatPoint(
-                day=d.isoformat(), new_clients=r.new_clients, new_contractors=r.new_contractors,
-                new_jobs=r.new_jobs, new_chats=r.new_chats, new_reports=r.new_reports, new_bans=r.new_bans,
+                day=d.isoformat(),
+                new_clients=r.new_clients,
+                new_contractors=r.new_contractors,
+                new_jobs=r.new_jobs,
+                new_chats=r.new_chats,
+                new_reports=r.new_reports,
+                new_bans=r.new_bans,
             )
             tot_cli += r.new_clients
             tot_pro += r.new_contractors
@@ -469,8 +675,13 @@ async def platform_stats(days: int = Query(30, ge=7, le=90), db: AsyncSession = 
     return PlatformStatsOut(
         days=days,
         totals=StatsTotals(
-            new_clients=tot_cli, new_contractors=tot_pro, new_users=tot_cli + tot_pro,
-            new_jobs=tot_jobs, new_chats=tot_chats, new_reports=tot_rep, new_bans=tot_bans,
+            new_clients=tot_cli,
+            new_contractors=tot_pro,
+            new_users=tot_cli + tot_pro,
+            new_jobs=tot_jobs,
+            new_chats=tot_chats,
+            new_reports=tot_rep,
+            new_bans=tot_bans,
         ),
         series=series,
         top_categories=[TopCountItem(name=k, count=v) for k, v in cats.most_common(8)],

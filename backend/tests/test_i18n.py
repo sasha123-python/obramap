@@ -5,6 +5,7 @@ The dictionary checker also runs on its own and lists every problem:
 It fails when a language misses a key or has an extra one (at any depth, tour steps included), a value is
 empty, {placeholders} differ from Spanish, a plural lacks a form the language needs (ru: one/few/many/other),
 a key used in frontend HTML/JS is not in es.json, or a backend message has no code / no translation."""
+
 import ast
 import json
 import re
@@ -16,14 +17,22 @@ from app.services.email import OUTBOX
 from tests.conftest import make_job, make_user, mailed_token
 
 LANGS = ("es", "en", "ru", "ca")
-PLURAL_FORMS = {"es": {"one", "other"}, "en": {"one", "other"}, "ca": {"one", "other"},
-                "ru": {"one", "few", "many", "other"}}
+PLURAL_FORMS = {
+    "es": {"one", "other"},
+    "en": {"one", "other"},
+    "ca": {"one", "other"},
+    "ru": {"one", "few", "many", "other"},
+}
 CLDR = {"zero", "one", "two", "few", "many", "other"}
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
 # raised only at start-up / to the mail log, never shown to a user
-INTERNAL = {"CORS_ORIGINS must list explicit origins, '*' is not allowed", "JWT_ALGORITHM must be HS256, HS384 or HS512",
-            "JWT_SECRET must be at least 32 chars outside DEBUG", "BAN_HASH_SECRET must be at least 32 chars outside DEBUG",
-            "TRUSTED_PROXIES must list explicit proxies, '*' would let anyone fake their IP"}
+INTERNAL = {
+    "CORS_ORIGINS must list explicit origins, '*' is not allowed",
+    "JWT_ALGORITHM must be HS256, HS384 or HS512",
+    "JWT_SECRET must be at least 32 chars outside DEBUG",
+    "BAN_HASH_SECRET must be at least 32 chars outside DEBUG",
+    "TRUSTED_PROXIES must list explicit proxies, '*' would let anyone fake their IP",
+}
 # extra system codes built by the backend outside SYSTEM (rendered from params on the frontend)
 EXTRA_SYS = {"info_summary"}
 
@@ -80,8 +89,8 @@ def check_dictionaries(dicts: dict | None = None) -> list[str]:
 
 
 _KEY_PATTERNS = [
-    re.compile(r"""\b(?:t|tp|tRaw)\(\s*["']([\w.]+)["']"""),          # t("a.b"), tp("a.b", n)
-    re.compile(r"""data-i18n(?:-[a-z]+)?=["']([\w.]+)["']"""),          # data-i18n="a.b", data-i18n-ph=…
+    re.compile(r"""\b(?:t|tp|tRaw)\(\s*["']([\w.]+)["']"""),  # t("a.b"), tp("a.b", n)
+    re.compile(r"""data-i18n(?:-[a-z]+)?=["']([\w.]+)["']"""),  # data-i18n="a.b", data-i18n-ph=…
 ]
 
 
@@ -111,8 +120,11 @@ def check_usage(dicts: dict | None = None) -> list[str]:
                 return False
         return node is not None
 
-    errs = [f"es.json: key {k} used in {', '.join(sorted(files))} does not exist"
-            for k, files in sorted(used_keys().items()) if not has(k)]
+    errs = [
+        f"es.json: key {k} used in {', '.join(sorted(files))} does not exist"
+        for k, files in sorted(used_keys().items())
+        if not has(k)
+    ]
     errs += [f"es.json: errors.{c} missing (backend error code)" for c in ERRORS if not has(f"errors.{c}")]
     errs += [f"es.json: ok.{c} missing (backend message code)" for c in MESSAGES if not has(f"ok.{c}")]
     errs += [f"es.json: sys.{c} missing (system chat message)" for c in [*SYSTEM, *EXTRA_SYS] if not has(f"sys.{c}")]
@@ -138,8 +150,11 @@ def raised_texts() -> set[str]:
 
 
 def check_backend_codes() -> list[str]:
-    return [f"backend: message without a code in app/core/messages.py: {t!r}"
-            for t in sorted(raised_texts()) if error_code(t)[0] is None]
+    return [
+        f"backend: message without a code in app/core/messages.py: {t!r}"
+        for t in sorted(raised_texts())
+        if error_code(t)[0] is None
+    ]
 
 
 def all_problems() -> list[str]:
@@ -186,10 +201,17 @@ if __name__ == "__main__":  # python -m tests.test_i18n
 
 async def test_user_language_register_and_update(client):
     # Register with lang="ru" → verification email goes in Russian
-    r = await client.post("/api/auth/register", json={
-        "email": "ivan@test.es", "password": "Secret123", "name": "Ivan",
-        "role": "client", "accept_terms": True, "lang": "ru",
-    })
+    r = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "ivan@test.es",
+            "password": "Secret123",
+            "name": "Ivan",
+            "role": "client",
+            "accept_terms": True,
+            "lang": "ru",
+        },
+    )
     assert r.status_code == 202
     assert any("Подтвердите email" in m["Subject"] for m in OUTBOX if m["To"] == "ivan@test.es")
 
@@ -218,14 +240,24 @@ async def test_emails_sent_in_recipient_language(client):
     # Contractor prefers Catalan
     await make_user(client, "ca_pro@test.es", role="contractor", name="Marc")
     await client.patch("/api/auth/me", json={"lang": "ca"})
-    await client.put("/api/contractors/me", json={
-        "headline": "Reformes", "bio": "10 anys", "categories": ["renovation"],
-        "base_address": "Carrer de Mallorca 401", "district": "Eixample",
-        "lat": 41.4036, "lng": 2.1744, "service_radius_km": 10,
-    })
+    await client.put(
+        "/api/contractors/me",
+        json={
+            "headline": "Reformes",
+            "bio": "10 anys",
+            "categories": ["renovation"],
+            "base_address": "Carrer de Mallorca 401",
+            "district": "Eixample",
+            "lat": 41.4036,
+            "lng": 2.1744,
+            "service_radius_km": 10,
+        },
+    )
 
     OUTBOX.clear()
-    q = await client.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 150000, "message": "Puc començar dilluns"})
+    q = await client.post(
+        f"/api/jobs/{job['id']}/quotes", json={"price_cents": 150000, "message": "Puc començar dilluns"}
+    )
     assert q.status_code == 201
     # Client (EN) gets English email
     cli_mails = [m for m in OUTBOX if m["To"] == "en_cli@test.es"]

@@ -1,4 +1,5 @@
 """Contractor profiles: upsert own profile, work photos, search on map/list (category, radius, rating)."""
+
 import asyncio
 import io
 import secrets
@@ -63,11 +64,21 @@ def _out(p: CP, lat: float, lng: float, dist_m: float | None = None, me=False, s
     rate, hours = (stats or {}).get(p.user_id, (None, None))
     avail = _is_available(p)
     data = dict(
-        id=p.user_id, name=p.user.name, headline=p.headline, bio=p.bio, categories=p.categories,
-        district=p.district, service_radius_km=p.service_radius_km, hourly_rate_cents=p.hourly_rate_cents,
-        years_experience=p.years_experience, photos=[f"/uploads/{n}" for n in p.photos],
-        rating_avg=round(p.rating_avg, 2), rating_count=p.rating_count, jobs_completed=p.jobs_completed,
-        response_rate=rate, response_hours=hours,
+        id=p.user_id,
+        name=p.user.name,
+        headline=p.headline,
+        bio=p.bio,
+        categories=p.categories,
+        district=p.district,
+        service_radius_km=p.service_radius_km,
+        hourly_rate_cents=p.hourly_rate_cents,
+        years_experience=p.years_experience,
+        photos=[f"/uploads/{n}" for n in p.photos],
+        rating_avg=round(p.rating_avg, 2),
+        rating_count=p.rating_count,
+        jobs_completed=p.jobs_completed,
+        response_rate=rate,
+        response_hours=hours,
         distance_km=round(dist_m / 1000, 2) if dist_m is not None else None,
         is_available=avail,
         available_until=p.available_until if avail else None,
@@ -78,9 +89,15 @@ def _out(p: CP, lat: float, lng: float, dist_m: float | None = None, me=False, s
 
 
 async def _load(db: AsyncSession, user_id: int):
-    row = (await db.execute(select(CP, _LAT, _LNG).join(User)
-                            .where(CP.user_id == user_id, User.role == Role.contractor,
-                                   User.is_active.is_(True), User.banned_at.is_(None)))).first()
+    row = (
+        await db.execute(
+            select(CP, _LAT, _LNG)
+            .join(User)
+            .where(
+                CP.user_id == user_id, User.role == Role.contractor, User.is_active.is_(True), User.banned_at.is_(None)
+            )
+        )
+    ).first()
     if not row:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Perfil no encontrado")
     return row
@@ -103,8 +120,13 @@ async def search(
     if lat is not None and lng is not None:
         here = geo.geog_point(lat, lng)
         dist = func.ST_Distance(CP.base_location, here)
-        stmt = (select(CP, _LAT, _LNG, dist.label("d")).join(User).where(*active)
-                .where(func.ST_DWithin(CP.base_location, here, radius_km * 1000)).order_by(dist))
+        stmt = (
+            select(CP, _LAT, _LNG, dist.label("d"))
+            .join(User)
+            .where(*active)
+            .where(func.ST_DWithin(CP.base_location, here, radius_km * 1000))
+            .order_by(dist)
+        )
     else:
         stmt = stmt.order_by(CP.rating_avg.desc(), CP.rating_count.desc())
     if category:
@@ -143,14 +165,21 @@ async def my_profile(user: User = Depends(require_contractor), db: AsyncSession 
 
 
 @router.put("/me", response_model=ContractorMe)
-async def upsert_profile(data: ProfileIn, user: User = Depends(require_contractor),
-                         db: AsyncSession = Depends(get_db)):
+async def upsert_profile(data: ProfileIn, user: User = Depends(require_contractor), db: AsyncSession = Depends(get_db)):
     p = await db.get(CP, user.id)
     if p is None:
         p = CP(user_id=user.id, photos=[])
         db.add(p)
-    for k in ("headline", "bio", "categories", "base_address", "district",
-              "service_radius_km", "hourly_rate_cents", "years_experience"):
+    for k in (
+        "headline",
+        "bio",
+        "categories",
+        "base_address",
+        "district",
+        "service_radius_km",
+        "hourly_rate_cents",
+        "years_experience",
+    ):
         setattr(p, k, getattr(data, k))
     p.base_location = geo.point_wkt(data.lat, data.lng)
     await db.commit()
@@ -160,8 +189,9 @@ async def upsert_profile(data: ProfileIn, user: User = Depends(require_contracto
 
 
 @router.patch("/me/availability", response_model=ContractorMe)
-async def set_availability(data: AvailabilityIn, user: User = Depends(require_contractor),
-                           db: AsyncSession = Depends(get_db)):
+async def set_availability(
+    data: AvailabilityIn, user: User = Depends(require_contractor), db: AsyncSession = Depends(get_db)
+):
     """Toggle «Disponible esta semana» (auto-resets after 7 days) / «Ocupado»."""
     p, _, _ = await _load(db, user.id)
     p.available_until = datetime.now(timezone.utc) + timedelta(days=7) if data.available else None
@@ -172,8 +202,7 @@ async def set_availability(data: AvailabilityIn, user: User = Depends(require_co
 
 
 @router.post("/me/photos", response_model=ContractorMe, status_code=201)
-async def add_photo(file: UploadFile, user: User = Depends(require_contractor),
-                    db: AsyncSession = Depends(get_db)):
+async def add_photo(file: UploadFile, user: User = Depends(require_contractor), db: AsyncSession = Depends(get_db)):
     p, _, _ = await _load(db, user.id)
     if len(p.photos) >= MAX_PHOTOS:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Máximo {MAX_PHOTOS} fotos")

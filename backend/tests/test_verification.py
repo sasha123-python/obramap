@@ -1,5 +1,6 @@
 """Email confirmation: one-time hashed tokens (24 h), resend limits, what an unconfirmed account may not do
 (HTTP and WebSocket), Google accounts, «Cambiar email», existing accounts (migration 0014)."""
+
 import hashlib
 from datetime import datetime, timedelta, timezone
 
@@ -54,8 +55,7 @@ async def test_unverified_can_browse_but_not_act(client, db, monkeypatch):
     pro = new_client()
     await make_pro(pro)  # verified contractor
     pro_id = (await pro.get("/api/auth/me")).json()["id"]
-    assert (await client.post("/api/conversations", json={"contractor_id": pro_id, "text": "Hola"})
-            ).status_code == 403
+    assert (await client.post("/api/conversations", json={"contractor_id": pro_id, "text": "Hola"})).status_code == 403
 
     # a verified client publishes; an unverified contractor cannot quote, chat or activate payouts
     other = new_client()
@@ -64,15 +64,28 @@ async def test_unverified_can_browse_but_not_act(client, db, monkeypatch):
     lazy = new_client()
     await make_user(lazy, email="lazy@test.es", role="contractor", name="Lazy Pro", verified=False)
     assert (await lazy.put("/api/contractors/me", json=profile_body())).status_code == 200  # own profile: ok
-    assert (await lazy.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 5000, "days": 2,
-                                                                  "message": "Lo hago esta semana"})).status_code == 403
+    assert (
+        await lazy.post(
+            f"/api/jobs/{job['id']}/quotes", json={"price_cents": 5000, "days": 2, "message": "Lo hago esta semana"}
+        )
+    ).status_code == 403
     assert (await lazy.post("/api/conversations", json={"job_id": job["id"], "text": "Hola"})).status_code == 403
-    assert (await lazy.post("/api/reports", json={
-        "target_type": "job", "target_id": job["id"], "reason": "other", "comment": "Sin verificar",
-    })).status_code == 403
+    assert (
+        await lazy.post(
+            "/api/reports",
+            json={
+                "target_type": "job",
+                "target_id": job["id"],
+                "reason": "other",
+                "comment": "Sin verificar",
+            },
+        )
+    ).status_code == 403
 
     # quotes: accept needs a confirmed email too
-    r = await pro.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 5000, "days": 2, "message": "Hecho en 2 días"})
+    r = await pro.post(
+        f"/api/jobs/{job['id']}/quotes", json={"price_cents": 5000, "days": 2, "message": "Hecho en 2 días"}
+    )
     qid = r.json()["id"]
     await db.execute(update(User).where(User.email == "bea@test.es").values(email_verified_at=None))
     await db.commit()
@@ -100,7 +113,11 @@ async def test_token_works_once(client, db):
     r = await anon.post("/api/auth/verify-email", json={"token": token})
     assert r.status_code == 200 and r.json() == {"purpose": "verify", "email": "ana@test.es"}
     anon_me = await anon.get("/api/auth/me")
-    assert anon_me.status_code == 200 and anon_me.json()["email"] == "ana@test.es" and anon_me.json()["email_verified"] is True
+    assert (
+        anon_me.status_code == 200
+        and anon_me.json()["email"] == "ana@test.es"
+        and anon_me.json()["email_verified"] is True
+    )
     assert (await client.get("/api/auth/me")).json()["email_verified"] is True
     r = await anon.post("/api/auth/verify-email", json={"token": token})
     assert r.status_code == 400 and "ya se ha usado" in r.json()["detail"]
@@ -111,9 +128,15 @@ async def test_token_works_once(client, db):
 
 async def test_verify_email_signs_in_automatically(client, db):
     """After sign-up (202 without cookie), clicking the emailed verification link signs the user in directly."""
-    r = await client.post("/api/auth/register", json={
-        "email": "auto@test.es", "password": "Password123", "name": "Auto User", "accept_terms": True,
-    })
+    r = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "auto@test.es",
+            "password": "Password123",
+            "name": "Auto User",
+            "accept_terms": True,
+        },
+    )
     assert r.status_code == 202 and "set-cookie" not in r.headers
     assert (await client.get("/api/auth/me")).status_code == 401
 
@@ -131,9 +154,15 @@ async def test_verify_email_signs_in_automatically(client, db):
 async def test_cross_device_verify_poll_signs_in_pc_once(client, db):
     """Register on PC, confirm link on phone → PC polls /auth/register/poll and signs in automatically once.
     Duplicate/unknown pending tokens always return {status: 'pending'} (no email-existence leak)."""
-    reg = await client.post("/api/auth/register", json={
-        "email": "pc@test.es", "password": "Password123", "name": "PC User", "accept_terms": True,
-    })
+    reg = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "pc@test.es",
+            "password": "Password123",
+            "name": "PC User",
+            "accept_terms": True,
+        },
+    )
     assert reg.status_code == 202 and "set-cookie" not in reg.headers
     pending = reg.json()["pending_token"]
 
@@ -142,9 +171,15 @@ async def test_cross_device_verify_poll_signs_in_pc_once(client, db):
     assert p1.status_code == 200 and p1.json() == {"status": "pending"} and "set-cookie" not in p1.headers
 
     # Duplicate sign-up gets a dummy pending_token that never authenticates
-    dup = await new_client().post("/api/auth/register", json={
-        "email": "pc@test.es", "password": "OtherPassword1", "name": "Other", "accept_terms": True,
-    })
+    dup = await new_client().post(
+        "/api/auth/register",
+        json={
+            "email": "pc@test.es",
+            "password": "OtherPassword1",
+            "name": "Other",
+            "accept_terms": True,
+        },
+    )
     dup_pending = dup.json()["pending_token"]
 
     # User clicks confirmation link on their PHONE (separate client)
@@ -218,6 +253,7 @@ async def test_google_accounts_are_verified(client, monkeypatch):
 
     async def fake_token(request):
         return {"userinfo": {"sub": "g-1", "email": "gina@test.es", "email_verified": True, "name": "Gina"}}
+
     monkeypatch.setattr(g.oauth.google, "authorize_access_token", fake_token)
     await client.get("/api/auth/google/login", params={"terms": "1"})  # session: terms accepted
     monkeypatch.setattr(g.oauth.google, "authorize_redirect", None, raising=False)
@@ -236,10 +272,12 @@ async def test_change_email_needs_confirmation(client, db):
     assert (await client.post("/api/account/email", json=body)).status_code == 403
     other = new_client()
     await make_user(other, email="bea@test.es", name="Bea")
-    assert (await client.post("/api/account/email", json={"email": "BEA@test.es", "password": "Secret123"})
-            ).status_code == 409
-    assert (await client.post("/api/account/email", json={"email": "ana@test.es", "password": "Secret123"})
-            ).status_code == 409
+    assert (
+        await client.post("/api/account/email", json={"email": "BEA@test.es", "password": "Secret123"})
+    ).status_code == 409
+    assert (
+        await client.post("/api/account/email", json={"email": "ana@test.es", "password": "Secret123"})
+    ).status_code == 409
     OUTBOX.clear()
     r = await client.post("/api/account/email", json={"email": "Ana.Nueva@Test.es", "password": "Secret123"})
     assert r.status_code == 200 and r.json()["pending_email"] == "ana.nueva@test.es"
@@ -249,19 +287,25 @@ async def test_change_email_needs_confirmation(client, db):
     # until confirmed the old address works and nothing is blocked
     assert (await client.post("/api/jobs", json=job_body())).status_code == 201
     anon = new_client()
-    assert (await anon.post("/api/auth/login", json={"email": "ana@test.es", "password": "Secret123"})).status_code == 200
+    assert (
+        await anon.post("/api/auth/login", json={"email": "ana@test.es", "password": "Secret123"})
+    ).status_code == 200
 
     token = mailed_token("ana.nueva@test.es")
     r = await anon.post("/api/auth/verify-email", json={"token": token})
     assert r.status_code == 200 and r.json() == {"purpose": "change", "email": "ana.nueva@test.es"}
     me = (await client.get("/api/auth/me")).json()
     assert me["email"] == "ana.nueva@test.es" and me["pending_email"] is None and me["email_verified"]
-    assert any(m["Subject"] == "El email de tu cuenta de ObraMap ha cambiado" and m["To"] == "ana@test.es"
-               for m in OUTBOX)
+    assert any(
+        m["Subject"] == "El email de tu cuenta de ObraMap ha cambiado" and m["To"] == "ana@test.es" for m in OUTBOX
+    )
     fresh = new_client()
-    assert (await fresh.post("/api/auth/login", json={"email": "ana@test.es", "password": "Secret123"})).status_code == 401
-    assert (await fresh.post("/api/auth/login", json={"email": "ana.nueva@test.es", "password": "Secret123"})
-            ).status_code == 200
+    assert (
+        await fresh.post("/api/auth/login", json={"email": "ana@test.es", "password": "Secret123"})
+    ).status_code == 401
+    assert (
+        await fresh.post("/api/auth/login", json={"email": "ana.nueva@test.es", "password": "Secret123"})
+    ).status_code == 200
     for c in (other, anon, fresh):
         await c.aclose()
 
@@ -278,7 +322,9 @@ async def test_cancelled_or_replaced_change_link_is_dead(client, db):
     await age_tokens(db, 3)
     await client.post("/api/account/email", json={"email": "tres@test.es", "password": "Secret123"})
     assert (await client.post("/api/auth/verify-email", json={"token": mailed_token("dos@test.es")})).status_code == 400
-    assert (await client.post("/api/auth/verify-email", json={"token": mailed_token("tres@test.es")})).status_code == 200
+    assert (
+        await client.post("/api/auth/verify-email", json={"token": mailed_token("tres@test.es")})
+    ).status_code == 200
     assert (await client.get("/api/auth/me")).json()["email"] == "tres@test.es"
 
 
@@ -308,6 +354,7 @@ async def test_unverified_admin_email_is_not_admin(client, monkeypatch):
 
 async def test_migration_marks_existing_accounts_verified():
     from pathlib import Path
+
     src = (Path(__file__).parents[1] / "alembic" / "versions" / "0014_email_verification_admin.py").read_text("utf-8")
     assert "UPDATE users SET email_verified_at = COALESCE(created_at, now()) WHERE deleted_at IS NULL" in src
 
@@ -321,26 +368,38 @@ async def test_unverified_account_reclaimed_after_24h(client, db):
     OUTBOX.clear()
 
     # within 24 h: identical neutral 202 (no email-existence leak) + notification email to the real address
-    r = await client.post("/api/auth/register", json={
-        "email": "victim@test.es", "password": "RealPassword1", "name": "Real Owner", "accept_terms": True})
+    r = await client.post(
+        "/api/auth/register",
+        json={"email": "victim@test.es", "password": "RealPassword1", "name": "Real Owner", "accept_terms": True},
+    )
     assert r.status_code == 202 and "Te hemos enviado un email" in r.json()["message"]
     assert "set-cookie" not in r.headers
-    assert any("Alguien intentó registrarse con tu email" in m["Subject"] and m["To"] == "victim@test.es"
-               for m in OUTBOX)
+    assert any(
+        "Alguien intentó registrarse con tu email" in m["Subject"] and m["To"] == "victim@test.es" for m in OUTBOX
+    )
 
     # 25 h later: unconfirmed account is overwritten cleanly
-    await db.execute(update(User).where(User.email == "victim@test.es").values(
-        created_at=datetime.now(timezone.utc) - timedelta(hours=25)))
+    await db.execute(
+        update(User)
+        .where(User.email == "victim@test.es")
+        .values(created_at=datetime.now(timezone.utc) - timedelta(hours=25))
+    )
     await db.commit()
     OUTBOX.clear()
 
-    r = await client.post("/api/auth/register", json={
-        "email": "victim@test.es", "password": "RealPassword1", "name": "Real Owner", "accept_terms": True})
+    r = await client.post(
+        "/api/auth/register",
+        json={"email": "victim@test.es", "password": "RealPassword1", "name": "Real Owner", "accept_terms": True},
+    )
     assert r.status_code == 202
     assert (await squatter.get("/api/auth/me")).status_code == 401  # squatter's old session is dead
     assert (await squatter.post("/api/auth/verify-email", json={"token": old_token})).status_code == 400
-    assert (await client.post("/api/auth/verify-email", json={"token": mailed_token("victim@test.es")})).status_code == 200
-    assert (await client.post("/api/auth/login", json={"email": "victim@test.es", "password": "RealPassword1"})).status_code == 200
+    assert (
+        await client.post("/api/auth/verify-email", json={"token": mailed_token("victim@test.es")})
+    ).status_code == 200
+    assert (
+        await client.post("/api/auth/login", json={"email": "victim@test.es", "password": "RealPassword1"})
+    ).status_code == 200
     me = (await client.get("/api/auth/me")).json()
     assert me["name"] == "Real Owner" and me["email_verified"] is True
     await squatter.aclose()
@@ -348,27 +407,35 @@ async def test_unverified_account_reclaimed_after_24h(client, db):
 
 async def test_verified_account_never_overwritten_after_24h(client, db):
     await make_user(client, email="real@test.es", name="Real", verified=True)
-    await db.execute(update(User).where(User.email == "real@test.es").values(
-        created_at=datetime.now(timezone.utc) - timedelta(hours=48)))
+    await db.execute(
+        update(User)
+        .where(User.email == "real@test.es")
+        .values(created_at=datetime.now(timezone.utc) - timedelta(hours=48))
+    )
     await db.commit()
     OUTBOX.clear()
 
     other = new_client()
-    r = await other.post("/api/auth/register", json={
-        "email": "real@test.es", "password": "OtherPassword1", "name": "Attacker", "accept_terms": True})
+    r = await other.post(
+        "/api/auth/register",
+        json={"email": "real@test.es", "password": "OtherPassword1", "name": "Attacker", "accept_terms": True},
+    )
     assert r.status_code == 202 and "set-cookie" not in r.headers
-    assert any("Alguien intentó registrarse con tu email" in m["Subject"] and m["To"] == "real@test.es"
-               for m in OUTBOX)
+    assert any("Alguien intentó registrarse con tu email" in m["Subject"] and m["To"] == "real@test.es" for m in OUTBOX)
     assert (await client.get("/api/auth/me")).json()["name"] == "Real"
     await other.aclose()
 
 
 async def test_google_reclaims_unverified_account_after_24h(client, db, monkeypatch):
     from tests.test_auth import fake_google
+
     squatter = new_client()
     await make_user(squatter, email="gvictim@test.es", name="Squatter", verified=False)
-    await db.execute(update(User).where(User.email == "gvictim@test.es").values(
-        created_at=datetime.now(timezone.utc) - timedelta(hours=25)))
+    await db.execute(
+        update(User)
+        .where(User.email == "gvictim@test.es")
+        .values(created_at=datetime.now(timezone.utc) - timedelta(hours=25))
+    )
     await db.commit()
 
     fake_google(monkeypatch, {"sub": "g-reclaim", "email": "gvictim@test.es", "email_verified": True, "name": "Gina"})

@@ -47,9 +47,11 @@ class Job(TimestampMixin, Base):
 
     owner = relationship("User", lazy="joined")
     photos = relationship(
-        "JobPhoto", back_populates="job",
+        "JobPhoto",
+        back_populates="job",
         order_by="JobPhoto.position, JobPhoto.id",
-        cascade="all, delete-orphan", lazy="selectin",
+        cascade="all, delete-orphan",
+        lazy="selectin",
     )
 
     __table_args__ = (Index("ix_jobs_status_expires", "status", "expires_at"),)

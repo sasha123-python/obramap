@@ -1,12 +1,23 @@
 """Messenger REST + WebSocket. Only the two participants can read or write a conversation
 (everyone else gets 404, so ids cannot be probed). Writes are REST; the socket only pushes events."""
+
 import logging
 import secrets
 import time
 from datetime import datetime, timezone
 
-from fastapi import (APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, UploadFile, WebSocket,
-                     WebSocketDisconnect, status)
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from fastapi.responses import FileResponse
 from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -25,9 +36,27 @@ from app.models.job import Job, JobStatus
 from app.models.moderation import Report
 from app.models.quote import Quote, QuoteStatus
 from app.models.user import Role, User
-from app.schemas.conversation import (INFO_ITEMS, ArchiveIn, ConversationDetail, ConversationOut, InfoAnswerIn,
-                                      InfoCard, InfoItem, InfoRequestIn, JobBrief, MessageIn, MessageOut, Party,
-                                      QuoteCard, ReadIn, ReportIn, RequestIn, StartIn, SysText, UnreadOut)
+from app.schemas.conversation import (
+    INFO_ITEMS,
+    ArchiveIn,
+    ConversationDetail,
+    ConversationOut,
+    InfoAnswerIn,
+    InfoCard,
+    InfoItem,
+    InfoRequestIn,
+    JobBrief,
+    MessageIn,
+    MessageOut,
+    Party,
+    QuoteCard,
+    ReadIn,
+    ReportIn,
+    RequestIn,
+    StartIn,
+    SysText,
+    UnreadOut,
+)
 from app.schemas.quote import QuoteIn
 from app.services import chat, notifications
 
@@ -44,14 +73,21 @@ def message_out(m: Message, c: Conversation, viewer: int) -> MessageOut:
     other_read = c.contractor_last_read if viewer == c.client_id else c.client_last_read
     q = m.quote
     return MessageOut(
-        id=m.id, conversation_id=m.conversation_id, sender_id=m.sender_id, mine=m.sender_id == viewer,
-        kind=m.kind.value, text=m.body,
+        id=m.id,
+        conversation_id=m.conversation_id,
+        sender_id=m.sender_id,
+        mine=m.sender_id == viewer,
+        kind=m.kind.value,
+        text=m.body,
         photo_url=f"/api/conversations/{c.id}/photos/{m.photo}" if m.photo else None,
-        quote=QuoteCard(id=q.id, price_cents=q.price_cents, days=q.days, message=q.message,
-                        status=q.status.value) if q else None,
+        quote=QuoteCard(id=q.id, price_cents=q.price_cents, days=q.days, message=q.message, status=q.status.value)
+        if q
+        else None,
         info=_info_card(m) if m.kind == MessageKind.info_request else None,
         sys=SysText(code=m.meta["sys"], params=m.meta.get("p") or {}) if (m.meta or {}).get("sys") else None,
-        contact_warning=m.contact_warning, is_auto=m.is_auto, read=m.sender_id == viewer and other_read >= m.id,
+        contact_warning=m.contact_warning,
+        is_auto=m.is_auto,
+        read=m.sender_id == viewer and other_read >= m.id,
         created_at=m.created_at,
     )
 
@@ -59,8 +95,12 @@ def message_out(m: Message, c: Conversation, viewer: int) -> MessageOut:
 def _info_card(m: Message) -> InfoCard:
     meta = m.meta or {}  # old requests (before 0010) have no meta: empty, still answerable
     answers = meta.get("answers")
-    return InfoCard(items=[InfoItem(key=k, label=INFO_ITEMS[k]) for k in meta.get("items", []) if k in INFO_ITEMS],
-                    note=meta.get("note"), answered=answers is not None, answers=answers)
+    return InfoCard(
+        items=[InfoItem(key=k, label=INFO_ITEMS[k]) for k in meta.get("items", []) if k in INFO_ITEMS],
+        note=meta.get("note"),
+        answered=answers is not None,
+        answers=answers,
+    )
 
 
 def _unanswered_info():
@@ -82,47 +122,65 @@ def _deal(c: Conversation, role: str, q: Quote | None, info_pending: bool = Fals
     if role == "client":
         needs = has_offer or info_pending or (in_prog and j.work_done_at is not None)
     else:
-        needs = (c.request_status == RequestStatus.pending and c.initiator_id != c.contractor_id) \
-            or (in_prog and j.work_done_at is None)
+        needs = (c.request_status == RequestStatus.pending and c.initiator_id != c.contractor_id) or (
+            in_prog and j.work_done_at is None
+        )
     return dict(hired=hired, has_offer=has_offer, needs_action=bool(needs) and c.blocked_by is None)
 
 
-def _base(c: Conversation, uid: int, unread: int, last: Message | None, prof: ContractorProfile | None,
-          deal: dict) -> dict:
+def _base(
+    c: Conversation, uid: int, unread: int, last: Message | None, prof: ContractorProfile | None, deal: dict
+) -> dict:
     role = chat.participant_role(c, uid)
     other = c.contractor if role == "client" else c.client
     j = c.job
     return dict(
-        id=c.id, my_role=role,
-        other=Party(id=other.id, name=other.name, role=other.role.value,
-                    avatar_url=_avatar(prof) if role == "client" else None),
-        job=JobBrief(id=j.id, title=j.title, status=j.status.value, category=j.category.value,
-                     budget_cents=j.budget_cents) if j else None,
-        request_status=c.request_status.value, initiated_by_me=c.initiator_id == uid,
-        blocked=c.blocked_by is not None, blocked_by_me=c.blocked_by == uid,
-        unread=unread or 0, last_message=message_out(last, c, uid) if last else None,
+        id=c.id,
+        my_role=role,
+        other=Party(
+            id=other.id, name=other.name, role=other.role.value, avatar_url=_avatar(prof) if role == "client" else None
+        ),
+        job=JobBrief(
+            id=j.id, title=j.title, status=j.status.value, category=j.category.value, budget_cents=j.budget_cents
+        )
+        if j
+        else None,
+        request_status=c.request_status.value,
+        initiated_by_me=c.initiator_id == uid,
+        blocked=c.blocked_by is not None,
+        blocked_by_me=c.blocked_by == uid,
+        unread=unread or 0,
+        last_message=message_out(last, c, uid) if last else None,
         last_message_at=c.last_message_at,
         archived=c.client_archived if role == "client" else c.contractor_archived,
-        has_offer=deal["has_offer"], needs_action=deal["needs_action"],
-        other_online=chat.hub.online(other.id), other_last_seen=chat.hub.last_seen(other.id),
+        has_offer=deal["has_offer"],
+        needs_action=deal["needs_action"],
+        other_online=chat.hub.online(other.id),
+        other_last_seen=chat.hub.last_seen(other.id),
     )
 
 
 def _my_last_read(uid: int):
-    return case((Conversation.client_id == uid, Conversation.client_last_read),
-                else_=Conversation.contractor_last_read)
+    return case((Conversation.client_id == uid, Conversation.client_last_read), else_=Conversation.contractor_last_read)
 
 
 def _unread_expr(uid: int):
-    return (select(func.count(Message.id))
-            .where(Message.conversation_id == Conversation.id, Message.id > _my_last_read(uid),
-                   or_(Message.sender_id.is_(None), Message.sender_id != uid))
-            .correlate(Conversation).scalar_subquery())
+    return (
+        select(func.count(Message.id))
+        .where(
+            Message.conversation_id == Conversation.id,
+            Message.id > _my_last_read(uid),
+            or_(Message.sender_id.is_(None), Message.sender_id != uid),
+        )
+        .correlate(Conversation)
+        .scalar_subquery()
+    )
 
 
 async def _load(db: AsyncSession, conv_id: int, user: User, *, lock=False) -> Conversation:
-    stmt = select(Conversation).where(Conversation.id == conv_id,
-                                      or_(Conversation.client_id == user.id, Conversation.contractor_id == user.id))
+    stmt = select(Conversation).where(
+        Conversation.id == conv_id, or_(Conversation.client_id == user.id, Conversation.contractor_id == user.id)
+    )
     if lock:
         stmt = stmt.with_for_update(of=Conversation).execution_options(populate_existing=True)
     c = await db.scalar(stmt)
@@ -136,31 +194,42 @@ async def _detail(db: AsyncSession, c: Conversation, user: User) -> Conversation
     unread = await db.scalar(select(_unread_expr(user.id)).where(Conversation.id == c.id))
     last = await db.scalar(select(Message).where(Message.conversation_id == c.id).order_by(Message.id.desc()).limit(1))
     prof = await db.get(ContractorProfile, c.contractor_id)
-    q = await db.scalar(select(Quote).where(Quote.job_id == c.job_id, Quote.contractor_id == c.contractor_id)) \
-        if c.job_id else None
+    q = (
+        await db.scalar(select(Quote).where(Quote.job_id == c.job_id, Quote.contractor_id == c.contractor_id))
+        if c.job_id
+        else None
+    )
     role = chat.participant_role(c, user.id)
     job_open = c.job is not None and c.job.status == JobStatus.open
-    info_pending = role == "client" and bool(await db.scalar(
-        select(Message.id).where(Message.conversation_id == c.id, _unanswered_info()).limit(1)))
+    info_pending = role == "client" and bool(
+        await db.scalar(select(Message.id).where(Message.conversation_id == c.id, _unanswered_info()).limit(1))
+    )
     deal = _deal(c, role, q, info_pending)
     hired = deal["hired"]
     return ConversationDetail(
         **_base(c, user.id, unread, last, prof, deal),
         other_last_read=c.contractor_last_read if role == "client" else c.client_last_read,
         work_done=bool(c.job and c.job.work_done_at and hired),
-        hired=hired, quote_id=q.id if q else None, quote_status=q.status.value if q else None,
-        can_quote=role == "contractor" and job_open and c.blocked_by is None and c.request_status != RequestStatus.declined
-                  and (q is None or q.status in (QuoteStatus.withdrawn, QuoteStatus.rejected)),
+        hired=hired,
+        quote_id=q.id if q else None,
+        quote_status=q.status.value if q else None,
+        can_quote=role == "contractor"
+        and job_open
+        and c.blocked_by is None
+        and c.request_status != RequestStatus.declined
+        and (q is None or q.status in (QuoteStatus.withdrawn, QuoteStatus.rejected)),
     )
 
 
 # ── list / start ──
 @router.get("", response_model=list[ConversationOut])
-async def list_conversations(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
-                             job_id: int | None = Query(None)):
+async def list_conversations(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db), job_id: int | None = Query(None)
+):
     chat.hub.touch(user.id)
-    stmt = (select(Conversation, _unread_expr(user.id))
-            .where(or_(Conversation.client_id == user.id, Conversation.contractor_id == user.id)))
+    stmt = select(Conversation, _unread_expr(user.id)).where(
+        or_(Conversation.client_id == user.id, Conversation.contractor_id == user.id)
+    )
     if job_id is not None:
         stmt = stmt.where(Conversation.job_id == job_id)
     rows = (await db.execute(stmt.order_by(Conversation.last_message_at.desc()).limit(200))).all()
@@ -169,13 +238,28 @@ async def list_conversations(user: User = Depends(get_current_user), db: AsyncSe
     ids = [c.id for c, _ in rows]
     last_ids = select(func.max(Message.id)).where(Message.conversation_id.in_(ids)).group_by(Message.conversation_id)
     lasts = {m.conversation_id: m for m in await db.scalars(select(Message).where(Message.id.in_(last_ids)))}
-    profs = {p.user_id: p for p in await db.scalars(
-        select(ContractorProfile).where(ContractorProfile.user_id.in_({c.contractor_id for c, _ in rows})))}
+    profs = {
+        p.user_id: p
+        for p in await db.scalars(
+            select(ContractorProfile).where(ContractorProfile.user_id.in_({c.contractor_id for c, _ in rows}))
+        )
+    }
     job_ids = {c.job_id for c, _ in rows if c.job_id}
     quotes = {(q.job_id, q.contractor_id): q for q in await db.scalars(select(Quote).where(Quote.job_id.in_(job_ids)))}
     as_client = [c.id for c, _ in rows if c.client_id == user.id]
-    info_wait = set((await db.scalars(select(Message.conversation_id).distinct().where(
-        Message.conversation_id.in_(as_client), _unanswered_info()))).all()) if as_client else set()
+    info_wait = (
+        set(
+            (
+                await db.scalars(
+                    select(Message.conversation_id)
+                    .distinct()
+                    .where(Message.conversation_id.in_(as_client), _unanswered_info())
+                )
+            ).all()
+        )
+        if as_client
+        else set()
+    )
     out = []
     for c, n in rows:
         role = chat.participant_role(c, user.id)
@@ -187,21 +271,32 @@ async def list_conversations(user: User = Depends(get_current_user), db: AsyncSe
 @router.get("/unread", response_model=UnreadOut)
 async def unread_total(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     chat.hub.touch(user.id)
-    n = await db.scalar(select(func.coalesce(func.sum(_unread_expr(user.id)), 0))
-                        .where(or_(Conversation.client_id == user.id, Conversation.contractor_id == user.id)))
+    n = await db.scalar(
+        select(func.coalesce(func.sum(_unread_expr(user.id)), 0)).where(
+            or_(Conversation.client_id == user.id, Conversation.contractor_id == user.id)
+        )
+    )
     return UnreadOut(unread=n or 0)
 
 
 @router.post("", response_model=ConversationDetail)
-async def start_conversation(data: StartIn, bg: BackgroundTasks, user: User = Depends(require_verified),
-                             db: AsyncSession = Depends(get_db)):
+async def start_conversation(
+    data: StartIn, bg: BackgroundTasks, user: User = Depends(require_verified), db: AsyncSession = Depends(get_db)
+):
     """Open (or reuse) the chat for this client–contractor pair and job."""
     if user.role == Role.client:
         if not data.contractor_id:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Falta el profesional")
-        pro = await db.scalar(select(User).join(ContractorProfile, ContractorProfile.user_id == User.id)
-                              .where(User.id == data.contractor_id, User.role == Role.contractor,
-                                     User.is_active.is_(True), User.banned_at.is_(None)))
+        pro = await db.scalar(
+            select(User)
+            .join(ContractorProfile, ContractorProfile.user_id == User.id)
+            .where(
+                User.id == data.contractor_id,
+                User.role == Role.contractor,
+                User.is_active.is_(True),
+                User.banned_at.is_(None),
+            )
+        )
         if not pro:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Profesional no encontrado")
         job = None
@@ -230,14 +325,21 @@ async def start_conversation(data: StartIn, bg: BackgroundTasks, user: User = De
         if await db.scalar(select(Conversation.id).where(pair, Conversation.blocked_by.is_not(None)).limit(1)):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "No puedes escribir a este usuario")
         chat_start_limiter.check(f"u{user.id}")
-        c = Conversation(client_id=client_id, contractor_id=contractor_id, job_id=job_id, initiator_id=user.id,
-                         request_status=RequestStatus.pending if user.role == Role.client else RequestStatus.none)
+        c = Conversation(
+            client_id=client_id,
+            contractor_id=contractor_id,
+            job_id=job_id,
+            initiator_id=user.id,
+            request_status=RequestStatus.pending if user.role == Role.client else RequestStatus.none,
+        )
         db.add(c)
         try:
             await db.flush()
         except IntegrityError:  # created concurrently by a double click
             await db.rollback()
-            c = await db.scalar(select(Conversation).where(pair, func.coalesce(Conversation.job_id, 0) == (job_id or 0)))
+            c = await db.scalar(
+                select(Conversation).where(pair, func.coalesce(Conversation.job_id, 0) == (job_id or 0))
+            )
     if data.text:
         await db.refresh(c)
         await _send_text(db, bg, c, user, data.text)
@@ -253,9 +355,14 @@ async def get_conversation(conv_id: int, user: User = Depends(get_current_user),
 
 # ── messages ──
 @router.get("/{conv_id}/messages", response_model=list[MessageOut])
-async def list_messages(conv_id: int, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
-                        before: int | None = Query(None, ge=1), after: int | None = Query(None, ge=0),
-                        limit: int = Query(50, ge=1, le=100)):
+async def list_messages(
+    conv_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    before: int | None = Query(None, ge=1),
+    after: int | None = Query(None, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+):
     c = await _load(db, conv_id, user)
     stmt = select(Message).where(Message.conversation_id == c.id)
     if after is not None:  # polling fallback: only what is new
@@ -286,8 +393,15 @@ async def _maybe_auto_reply(db, bg, c: Conversation, user: User, first: Message)
     """The contractor's auto-reply answers the client's first message in a conversation, once."""
     if user.id != c.client_id:
         return
-    earlier = await db.scalar(select(Message.id).where(Message.conversation_id == c.id, Message.id != first.id,
-                                                       Message.sender_id.in_([c.client_id, c.contractor_id])).limit(1))
+    earlier = await db.scalar(
+        select(Message.id)
+        .where(
+            Message.conversation_id == c.id,
+            Message.id != first.id,
+            Message.sender_id.in_([c.client_id, c.contractor_id]),
+        )
+        .limit(1)
+    )
     if earlier:
         return
     prof = await db.get(ContractorProfile, c.contractor_id)
@@ -299,8 +413,13 @@ async def _maybe_auto_reply(db, bg, c: Conversation, user: User, first: Message)
 
 
 @router.post("/{conv_id}/messages", response_model=MessageOut, status_code=201)
-async def send_message(conv_id: int, data: MessageIn, bg: BackgroundTasks, user: User = Depends(require_verified),
-                       db: AsyncSession = Depends(get_db)):
+async def send_message(
+    conv_id: int,
+    data: MessageIn,
+    bg: BackgroundTasks,
+    user: User = Depends(require_verified),
+    db: AsyncSession = Depends(get_db),
+):
     c = await _load(db, conv_id, user, lock=True)
     m = await _send_text(db, bg, c, user, data.text)
     await db.commit()
@@ -309,8 +428,14 @@ async def send_message(conv_id: int, data: MessageIn, bg: BackgroundTasks, user:
 
 
 @router.post("/{conv_id}/photos", response_model=MessageOut, status_code=201)
-async def send_photo(conv_id: int, file: UploadFile, bg: BackgroundTasks, text: str = Form("", max_length=2000),
-                     user: User = Depends(require_verified), db: AsyncSession = Depends(get_db)):
+async def send_photo(
+    conv_id: int,
+    file: UploadFile,
+    bg: BackgroundTasks,
+    text: str = Form("", max_length=2000),
+    user: User = Depends(require_verified),
+    db: AsyncSession = Depends(get_db),
+):
     c = await _load(db, conv_id, user, lock=True)
     _check_can_write(c)
     message_limiter.check(f"u{user.id}")
@@ -323,6 +448,7 @@ async def send_photo(conv_id: int, file: UploadFile, bg: BackgroundTasks, text: 
     CHAT_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     (CHAT_UPLOAD_DIR / name).write_bytes(data)
     from app.schemas.job import clean_text
+
     body = clean_text(text)
     m = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.photo, body=body, photo=name, contact_warning=False)
     await db.commit()
@@ -332,7 +458,9 @@ async def send_photo(conv_id: int, file: UploadFile, bg: BackgroundTasks, text: 
 
 
 @router.get("/{conv_id}/photos/{name}", include_in_schema=False)
-async def get_photo(conv_id: int, name: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def get_photo(
+    conv_id: int, name: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     c = await _load(db, conv_id, user)
     # only names stored on this conversation's messages → no path traversal, no cross-chat access
     if not await db.scalar(select(Message.id).where(Message.conversation_id == c.id, Message.photo == name)):
@@ -340,13 +468,21 @@ async def get_photo(conv_id: int, name: str, user: User = Depends(get_current_us
     path = CHAT_UPLOAD_DIR / name
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto no encontrada")
-    return FileResponse(path, media_type=_MEDIA.get(path.suffix, "application/octet-stream"),
-                        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+    return FileResponse(
+        path,
+        media_type=_MEDIA.get(path.suffix, "application/octet-stream"),
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/{conv_id}/read", status_code=204)
-async def mark_read(conv_id: int, data: ReadIn, bg: BackgroundTasks, user: User = Depends(get_current_user),
-                    db: AsyncSession = Depends(get_db)):
+async def mark_read(
+    conv_id: int,
+    data: ReadIn,
+    bg: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     c = await _load(db, conv_id, user, lock=True)
     top = await db.scalar(select(func.max(Message.id)).where(Message.conversation_id == c.id)) or 0
     upto = min(data.last_id, top)
@@ -359,8 +495,13 @@ async def mark_read(conv_id: int, data: ReadIn, bg: BackgroundTasks, user: User 
 
 # ── deal inside the chat ──
 @router.post("/{conv_id}/request", response_model=ConversationDetail)
-async def answer_request(conv_id: int, data: RequestIn, bg: BackgroundTasks, user: User = Depends(require_verified),
-                         db: AsyncSession = Depends(get_db)):
+async def answer_request(
+    conv_id: int,
+    data: RequestIn,
+    bg: BackgroundTasks,
+    user: User = Depends(require_verified),
+    db: AsyncSession = Depends(get_db),
+):
     """The client wrote first: the contractor takes the job request ("Aceptar encargo") or declines it."""
     c = await _load(db, conv_id, user, lock=True)
     if c.contractor_id != user.id:
@@ -377,8 +518,13 @@ async def answer_request(conv_id: int, data: RequestIn, bg: BackgroundTasks, use
 
 
 @router.post("/{conv_id}/quote", response_model=MessageOut, status_code=201)
-async def send_quote_card(conv_id: int, data: QuoteIn, bg: BackgroundTasks, user: User = Depends(require_verified),
-                          db: AsyncSession = Depends(get_db)):
+async def send_quote_card(
+    conv_id: int,
+    data: QuoteIn,
+    bg: BackgroundTasks,
+    user: User = Depends(require_verified),
+    db: AsyncSession = Depends(get_db),
+):
     """Proposal card: an ordinary Quote (same rules as the map form) shown as a card in the chat."""
     c = await _load(db, conv_id, user)
     if c.contractor_id != user.id:
@@ -401,8 +547,13 @@ async def send_quote_card(conv_id: int, data: QuoteIn, bg: BackgroundTasks, user
 
 
 @router.post("/{conv_id}/info-request", response_model=MessageOut, status_code=201)
-async def info_request(conv_id: int, data: InfoRequestIn, bg: BackgroundTasks, user: User = Depends(require_verified),
-                       db: AsyncSession = Depends(get_db)):
+async def info_request(
+    conv_id: int,
+    data: InfoRequestIn,
+    bg: BackgroundTasks,
+    user: User = Depends(require_verified),
+    db: AsyncSession = Depends(get_db),
+):
     """Contractor asks for photos / measurements before quoting: a checklist card in the chat."""
     c = await _load(db, conv_id, user, lock=True)
     if c.contractor_id != user.id:
@@ -413,8 +564,14 @@ async def info_request(conv_id: int, data: InfoRequestIn, bg: BackgroundTasks, u
     body = "\n".join(INFO_ITEMS[k] for k in keys)
     if data.note:
         body += f"\n\n{data.note}"
-    m = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.info_request, body=body,
-                         meta={"items": keys, "note": data.note, "answers": None})
+    m = chat.add_message(
+        db,
+        c,
+        sender_id=user.id,
+        kind=MessageKind.info_request,
+        body=body,
+        meta={"items": keys, "note": data.note, "answers": None},
+    )
     await db.commit()
     await db.refresh(m)
     bg.add_task(chat.deliver, m.id)
@@ -446,16 +603,25 @@ def _info_summary(a: dict) -> str:
 
 
 @router.post("/{conv_id}/info-request/{msg_id}/answer", response_model=MessageOut)
-async def answer_info_request(conv_id: int, msg_id: int, data: InfoAnswerIn, bg: BackgroundTasks,
-                              user: User = Depends(require_verified), db: AsyncSession = Depends(get_db)):
+async def answer_info_request(
+    conv_id: int,
+    msg_id: int,
+    data: InfoAnswerIn,
+    bg: BackgroundTasks,
+    user: User = Depends(require_verified),
+    db: AsyncSession = Depends(get_db),
+):
     """The client fills the contractor's checklist; answers are stored on the request card and summarised
     in a text message. Photos are sent separately through POST /{conv_id}/photos."""
     c = await _load(db, conv_id, user, lock=True)
     if c.client_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el cliente puede responder")
     _check_can_write(c)
-    req = await db.scalar(select(Message).where(Message.id == msg_id, Message.conversation_id == c.id,
-                                                Message.kind == MessageKind.info_request))
+    req = await db.scalar(
+        select(Message).where(
+            Message.id == msg_id, Message.conversation_id == c.id, Message.kind == MessageKind.info_request
+        )
+    )
     if not req:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Solicitud no encontrada")
     if (req.meta or {}).get("answers") is not None:
@@ -464,18 +630,28 @@ async def answer_info_request(conv_id: int, msg_id: int, data: InfoAnswerIn, bg:
     answers = data.model_dump(exclude_none=True)
     req.meta = {"items": [], "note": None, **(req.meta or {}), "answers": answers}  # new dict → JSONB update
     summary = _info_summary(answers)
-    s = chat.add_message(db, c, sender_id=user.id, kind=MessageKind.text, body=summary, contact_warning=False,
-                         meta={"sys": "info_summary", "p": answers})  # rendered in each reader's language
+    s = chat.add_message(
+        db,
+        c,
+        sender_id=user.id,
+        kind=MessageKind.text,
+        body=summary,
+        contact_warning=False,
+        meta={"sys": "info_summary", "p": answers},
+    )  # rendered in each reader's language
     await db.commit()
     await db.refresh(req)
     bg.add_task(chat.deliver, s.id)
-    bg.add_task(chat.hub.send, c.contractor_id, {"type": "info_answered", "conversation_id": c.id,
-                                                 "message_id": req.id})
+    bg.add_task(
+        chat.hub.send, c.contractor_id, {"type": "info_answered", "conversation_id": c.id, "message_id": req.id}
+    )
     return message_out(req, c, user.id)
 
 
 @router.post("/{conv_id}/archive", status_code=204)
-async def archive(conv_id: int, data: ArchiveIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def archive(
+    conv_id: int, data: ArchiveIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     c = await _load(db, conv_id, user, lock=True)
     setattr(c, "client_archived" if c.client_id == user.id else "contractor_archived", data.archived)
     await db.commit()
@@ -488,9 +664,15 @@ async def block(conv_id: int, user: User = Depends(get_current_user), db: AsyncS
     if c.blocked_by is not None and c.blocked_by != user.id:
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta conversación ya está bloqueada")
     # the block covers every chat between the pair, so a new conversation cannot bypass it
-    await db.execute(update(Conversation).where(Conversation.client_id == c.client_id,
-                                                Conversation.contractor_id == c.contractor_id,
-                                                Conversation.blocked_by.is_(None)).values(blocked_by=user.id))
+    await db.execute(
+        update(Conversation)
+        .where(
+            Conversation.client_id == c.client_id,
+            Conversation.contractor_id == c.contractor_id,
+            Conversation.blocked_by.is_(None),
+        )
+        .values(blocked_by=user.id)
+    )
     await db.commit()
     return await _detail(db, await _load(db, conv_id, user, lock=True), user)
 
@@ -500,20 +682,37 @@ async def unblock(conv_id: int, user: User = Depends(get_current_user), db: Asyn
     c = await _load(db, conv_id, user)
     if c.blocked_by != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo quien bloqueó puede desbloquear")
-    await db.execute(update(Conversation).where(Conversation.client_id == c.client_id,
-                                                Conversation.contractor_id == c.contractor_id,
-                                                Conversation.blocked_by == user.id).values(blocked_by=None))
+    await db.execute(
+        update(Conversation)
+        .where(
+            Conversation.client_id == c.client_id,
+            Conversation.contractor_id == c.contractor_id,
+            Conversation.blocked_by == user.id,
+        )
+        .values(blocked_by=None)
+    )
     await db.commit()
     return await _detail(db, await _load(db, conv_id, user, lock=True), user)
 
 
 @router.post("/{conv_id}/report", status_code=204, dependencies=[Depends(report_ip_limiter)])
-async def report(conv_id: int, data: ReportIn, user: User = Depends(require_verified), db: AsyncSession = Depends(get_db)):
+async def report(
+    conv_id: int, data: ReportIn, user: User = Depends(require_verified), db: AsyncSession = Depends(get_db)
+):
     c = await _load(db, conv_id, user)
     report_limiter.check(f"u{user.id}")
     other = chat.other_id(c, user.id)
-    db.add(Report(reporter_id=user.id, reported_user_id=other, target_type="chat",
-                  conversation_id=c.id, job_id=c.job_id, reason="other", comment=data.reason))
+    db.add(
+        Report(
+            reporter_id=user.id,
+            reported_user_id=other,
+            target_type="chat",
+            conversation_id=c.id,
+            job_id=c.job_id,
+            reason="other",
+            comment=data.reason,
+        )
+    )
     await db.commit()
     log.warning("Chat report: conversation=%s reporter=%s", c.id, user.id)
 
