@@ -89,7 +89,6 @@ def require_role(role: Role, *, verified: bool = False):
     return guard
 
 
-require_client = require_role(Role.client)
 require_contractor = require_role(Role.contractor)
 require_verified_client = require_role(Role.client, verified=True)
 require_verified_contractor = require_role(Role.contractor, verified=True)

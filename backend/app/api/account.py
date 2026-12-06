@@ -1,6 +1,5 @@
 """«Mi cuenta» privacy endpoints (RGPD): cookie-consent log, data export, account deletion."""
 
-import asyncio
 import ipaddress
 import json
 import logging
@@ -10,7 +9,7 @@ from urllib.parse import parse_qs, unquote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import CHAT_UPLOAD_DIR, JOB_UPLOAD_DIR, UPLOAD_DIR, settings
@@ -139,7 +138,7 @@ def _iso(d):
 
 @router.get("/account/export")
 async def export_my_data(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """Only this user's own data. Never: password hash, tokens, Stripe ids, internal ids, or other people's
+    """Only this user's own data. Never: password hash, tokens, internal ids, or other people's
     personal data (chat partners are «Usuario», only own messages are included)."""
     export_limiter.check(f"u{user.id}")
     prof = await db.get(ContractorProfile, user.id)

@@ -119,7 +119,7 @@ async def main() -> None:
             email_verified_at=datetime.now(timezone.utc),
         )
         db.add(client)
-        # resolves disputes on admin.html when the server runs with ADMIN_EMAILS=admin@demo.es
+        # moderates reports on admin.html when the server runs with ADMIN_EMAILS=admin@demo.es
         db.add(
             User(
                 email="admin@demo.es",

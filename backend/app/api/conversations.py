@@ -535,7 +535,7 @@ async def send_quote_card(
     if c.request_status == RequestStatus.declined:
         raise HTTPException(status.HTTP_409_CONFLICT, "Rechazaste este encargo")
     message_limiter.check(f"u{user.id}")
-    q, _ = await submit_quote(db, user, c.job_id, data)  # locks the job first (same lock order as payments)
+    q, _ = await submit_quote(db, user, c.job_id, data)  # locks the job first (same lock order as the other deal steps)
     c = await _load(db, conv_id, user, lock=True)
     if c.request_status == RequestStatus.pending:
         c.request_status = RequestStatus.accepted  # sending a price answers the request

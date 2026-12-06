@@ -52,10 +52,6 @@ class User(TimestampMixin, Base):
     def email_verified(self) -> bool:
         return self.email_verified_at is not None
 
-    @property
-    def is_banned(self) -> bool:
-        return self.banned_at is not None
-
 
 class EmailToken(Base):
     """One-time email link (verify the sign-up address or a new address). Only the SHA-256 of the token is

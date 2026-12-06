@@ -15,7 +15,6 @@ from app.models.quote import Quote, QuoteStatus
 from app.models.user import User
 from app.schemas.quote import QuoteIn, QuoteOut
 from app.services import chat, notifications
-from app.services.notifications import eur
 
 router = APIRouter(tags=["quotes"])
 

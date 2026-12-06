@@ -1,9 +1,9 @@
 """admin.html (Denuncias y sanciones) & user reporting schemas."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.schemas.job import JobPhotoOut, clean_text
 
@@ -12,19 +12,22 @@ TargetType = Literal["profile", "chat", "job"]
 ReportStatus = Literal["open", "resolved", "dismissed"]
 
 
+def _clean_reason(v: str) -> str:
+    """Reason text of a report or an admin action: cleaned, and still at least 5 characters after cleaning."""
+    v = clean_text(v)
+    if len(v) < 5:
+        raise ValueError("Explica el motivo (mínimo 5 caracteres)")
+    return v
+
+
+ReasonComment = Annotated[str, AfterValidator(_clean_reason)]
+
+
 class ReportCreateIn(BaseModel):
     target_type: TargetType
     target_id: int = Field(ge=1)
     reason: ReasonKey
-    comment: str = Field(min_length=5, max_length=1000)
-
-    @field_validator("comment")
-    @classmethod
-    def _clean(cls, v: str) -> str:
-        v = clean_text(v)
-        if len(v) < 5:
-            raise ValueError("Explica el motivo (mínimo 5 caracteres)")
-        return v
+    comment: ReasonComment = Field(min_length=5, max_length=1000)
 
 
 class Party(BaseModel):
@@ -132,70 +135,30 @@ class ChatMessage(BaseModel):
 
 class WarnIn(BaseModel):
     reason: ReasonKey
-    comment: str = Field(min_length=5, max_length=2000)
+    comment: ReasonComment = Field(min_length=5, max_length=2000)
     report_id: int | None = Field(default=None, ge=1)
-
-    @field_validator("comment")
-    @classmethod
-    def _clean(cls, v: str) -> str:
-        v = clean_text(v)
-        if len(v) < 5:
-            raise ValueError("Explica el motivo (mínimo 5 caracteres)")
-        return v
 
 
 class RevokeWarningIn(BaseModel):
-    comment: str = Field(min_length=5, max_length=2000)
-
-    @field_validator("comment")
-    @classmethod
-    def _clean(cls, v: str) -> str:
-        v = clean_text(v)
-        if len(v) < 5:
-            raise ValueError("Explica el motivo (mínimo 5 caracteres)")
-        return v
+    comment: ReasonComment = Field(min_length=5, max_length=2000)
 
 
 class BanIn(BaseModel):
     reason: ReasonKey
-    comment: str = Field(min_length=5, max_length=2000)
+    comment: ReasonComment = Field(min_length=5, max_length=2000)
     report_id: int | None = Field(default=None, ge=1)
     password: str | None = Field(default=None, max_length=128)
     confirm: str | None = Field(default=None, max_length=20)
 
-    @field_validator("comment")
-    @classmethod
-    def _clean(cls, v: str) -> str:
-        v = clean_text(v)
-        if len(v) < 5:
-            raise ValueError("Explica el motivo (mínimo 5 caracteres)")
-        return v
-
 
 class UnbanIn(BaseModel):
-    comment: str = Field(min_length=5, max_length=2000)
+    comment: ReasonComment = Field(min_length=5, max_length=2000)
     password: str | None = Field(default=None, max_length=128)
     confirm: str | None = Field(default=None, max_length=20)
 
-    @field_validator("comment")
-    @classmethod
-    def _clean(cls, v: str) -> str:
-        v = clean_text(v)
-        if len(v) < 5:
-            raise ValueError("Explica el motivo (mínimo 5 caracteres)")
-        return v
-
 
 class DismissIn(BaseModel):
-    comment: str = Field(min_length=5, max_length=2000)
-
-    @field_validator("comment")
-    @classmethod
-    def _clean(cls, v: str) -> str:
-        v = clean_text(v)
-        if len(v) < 5:
-            raise ValueError("Explica el motivo (mínimo 5 caracteres)")
-        return v
+    comment: ReasonComment = Field(min_length=5, max_length=2000)
 
 
 class DailyStatPoint(BaseModel):

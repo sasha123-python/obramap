@@ -1,21 +1,22 @@
 """Import every model here so Alembic autogenerate and tests see the full metadata."""
 
-from app.core.db import Base  # noqa: F401
-from app.models.user import ConsentLog, EmailToken, RevokedToken, Role, User  # noqa: F401
-from app.models.job import Category, Job, JobPhoto, JobStatus  # noqa: F401
-from app.models.geocode_cache import GeocodeCache  # noqa: F401
-from app.models.contractor_profile import ContractorProfile  # noqa: F401
-from app.models.quote import Quote, QuoteStatus  # noqa: F401
-from app.models.moderation import AdminAction, Report, UserWarning  # noqa: F401
-from app.models.review import Review  # noqa: F401
+# ruff: noqa: F401  (the imports register the tables; nothing here is used directly)
+from app.core.db import Base
+from app.models.user import ConsentLog, EmailToken, RevokedToken, Role, User
+from app.models.job import Category, Job, JobPhoto, JobStatus
+from app.models.geocode_cache import GeocodeCache
+from app.models.contractor_profile import ContractorProfile
+from app.models.quote import Quote, QuoteStatus
+from app.models.moderation import AdminAction, Report, UserWarning
+from app.models.review import Review
 from app.models.conversation import (
     ChatReminder,
     Conversation,
     Message,
-    MessageKind,  # noqa: F401
+    MessageKind,
     OfferTemplate,
     RequestStatus,
     SavedReply,
 )
-from app.models.favorite import Favorite  # noqa: F401
-from app.models.stats import DailyStat  # noqa: F401
+from app.models.favorite import Favorite
+from app.models.stats import DailyStat
