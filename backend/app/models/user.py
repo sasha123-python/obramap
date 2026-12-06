@@ -52,21 +52,18 @@ class User(TimestampMixin, Base):
     def email_verified(self) -> bool:
         return self.email_verified_at is not None
 
-    @property
-    def is_banned(self) -> bool:
-        return self.banned_at is not None
-
 
 class EmailToken(Base):
     """One-time email link (verify the sign-up address or a new address). Only the SHA-256 of the token is
     stored; the token itself exists only in the mail. Rows double as the resend log (rate limit)."""
+
     __tablename__ = "email_tokens"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     purpose: Mapped[str] = mapped_column(String(10))  # verify | change
-    email: Mapped[str] = mapped_column(String(254))     # the address the link was sent to
+    email: Mapped[str] = mapped_column(String(254))  # the address the link was sent to
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -77,6 +74,7 @@ class EmailToken(Base):
 
 class RevokedToken(Base):
     """Single-session logout: the token's jti is refused until the token would have expired anyway."""
+
     __tablename__ = "revoked_tokens"
 
     jti: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -86,6 +84,7 @@ class RevokedToken(Base):
 class ConsentLog(Base):
     """Proof of cookie consent (RGPD art. 7.1) for logged-in users. IP without its last octet.
     Kept CONSENT_LOG_RETENTION_DAYS; on account deletion user_id becomes NULL (the proof stays anonymous)."""
+
     __tablename__ = "consent_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)

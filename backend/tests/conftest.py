@@ -1,4 +1,5 @@
 """Test setup: separate obramap_test DB, schema built from models, tables truncated per test."""
+
 import os
 
 os.environ.setdefault("DEBUG", "true")
@@ -26,6 +27,7 @@ def image_bytes(fmt="PNG", size=(8, 8), exif=None) -> bytes:
     import io
 
     from PIL import Image
+
     buf = io.BytesIO()
     kw = {"exif": exif} if exif is not None else {}
     Image.new("RGB", size, (245, 166, 35)).save(buf, fmt, **kw)
@@ -49,6 +51,7 @@ async def _clean():
     from app.core.security import ALL_LIMITERS
     from app.services.chat import hub
     from app.services.email import OUTBOX
+
     for lim in ALL_LIMITERS:
         lim.reset()
     OUTBOX.clear()
@@ -77,6 +80,7 @@ def mailed_token(to: str) -> str:
     import re
 
     from app.services.email import OUTBOX
+
     to = to.strip().lower()
     for msg in reversed(OUTBOX):
         if msg["To"] == to:
@@ -89,8 +93,10 @@ def mailed_token(to: str) -> str:
 
 async def make_user(client, email="ana@test.es", role="client", password="Secret123", name="Ana", verified=True):
     """Registers a user, optionally confirms the emailed link, and logs in so `client` carries the auth cookie."""
-    r = await client.post("/api/auth/register",
-                          json={"email": email, "password": password, "name": name, "role": role, "accept_terms": True})
+    r = await client.post(
+        "/api/auth/register",
+        json={"email": email, "password": password, "name": name, "role": role, "accept_terms": True},
+    )
     assert r.status_code == 202, r.text
     if verified:
         v = await client.post("/api/auth/verify-email", json={"token": mailed_token(email)})
@@ -107,9 +113,16 @@ BADALONA = (41.4500, 2.2474)  # ~9 km from Sagrada Família
 
 def job_body(**kw):
     lat, lng = kw.pop("at", SAGRADA)
-    body = {"title": "Reforma baño completo", "description": "Cambiar plato de ducha y azulejos",
-            "category": "renovation", "budget_cents": 250000, "address": "Carrer de Mallorca 401",
-            "district": "Eixample", "lat": lat, "lng": lng}
+    body = {
+        "title": "Reforma baño completo",
+        "description": "Cambiar plato de ducha y azulejos",
+        "category": "renovation",
+        "budget_cents": 250000,
+        "address": "Carrer de Mallorca 401",
+        "district": "Eixample",
+        "lat": lat,
+        "lng": lng,
+    }
     body.update(kw)
     return body
 
@@ -122,9 +135,18 @@ async def make_job(client, **kw):
 
 def profile_body(**kw):
     lat, lng = kw.pop("at", SAGRADA)
-    body = {"headline": "Fontanero con 15 años de experiencia", "bio": "Urgencias 24h.",
-            "categories": ["plumbing"], "base_address": "Carrer de Provença 300", "district": "Eixample",
-            "service_radius_km": 10, "hourly_rate_cents": 3500, "years_experience": 15, "lat": lat, "lng": lng}
+    body = {
+        "headline": "Fontanero con 15 años de experiencia",
+        "bio": "Urgencias 24h.",
+        "categories": ["plumbing"],
+        "base_address": "Carrer de Provença 300",
+        "district": "Eixample",
+        "service_radius_km": 10,
+        "hourly_rate_cents": 3500,
+        "years_experience": 15,
+        "lat": lat,
+        "lng": lng,
+    }
     body.update(kw)
     return body
 

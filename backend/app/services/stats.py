@@ -1,4 +1,5 @@
 """Daily platform statistics aggregation (runs once a day in the background worker)."""
+
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -18,39 +19,55 @@ async def compute_day_stats(db: AsyncSession, target_day: date) -> DailyStat:
     start = datetime(target_day.year, target_day.month, target_day.day, tzinfo=timezone.utc)
     end = start + timedelta(days=1)
 
-    new_clients = await db.scalar(
-        select(func.count(User.id)).where(User.role == Role.client, User.created_at >= start, User.created_at < end)
-    ) or 0
-    new_contractors = await db.scalar(
-        select(func.count(User.id)).where(User.role == Role.contractor, User.created_at >= start, User.created_at < end)
-    ) or 0
-    new_jobs = await db.scalar(
-        select(func.count(Job.id)).where(Job.created_at >= start, Job.created_at < end)
-    ) or 0
-    new_chats = await db.scalar(
-        select(func.count(Conversation.id)).where(Conversation.created_at >= start, Conversation.created_at < end)
-    ) or 0
-    new_reports = await db.scalar(
-        select(func.count(Report.id)).where(Report.created_at >= start, Report.created_at < end)
-    ) or 0
-    new_bans = await db.scalar(
-        select(func.count(AdminAction.id)).where(
-            AdminAction.action == "ban", AdminAction.created_at >= start, AdminAction.created_at < end
+    new_clients = (
+        await db.scalar(
+            select(func.count(User.id)).where(User.role == Role.client, User.created_at >= start, User.created_at < end)
         )
-    ) or 0
+        or 0
+    )
+    new_contractors = (
+        await db.scalar(
+            select(func.count(User.id)).where(
+                User.role == Role.contractor, User.created_at >= start, User.created_at < end
+            )
+        )
+        or 0
+    )
+    new_jobs = await db.scalar(select(func.count(Job.id)).where(Job.created_at >= start, Job.created_at < end)) or 0
+    new_chats = (
+        await db.scalar(
+            select(func.count(Conversation.id)).where(Conversation.created_at >= start, Conversation.created_at < end)
+        )
+        or 0
+    )
+    new_reports = (
+        await db.scalar(select(func.count(Report.id)).where(Report.created_at >= start, Report.created_at < end)) or 0
+    )
+    new_bans = (
+        await db.scalar(
+            select(func.count(AdminAction.id)).where(
+                AdminAction.action == "ban", AdminAction.created_at >= start, AdminAction.created_at < end
+            )
+        )
+        or 0
+    )
 
-    cat_rows = (await db.execute(
-        select(Job.category, func.count(Job.id))
-        .where(Job.created_at >= start, Job.created_at < end)
-        .group_by(Job.category)
-    )).all()
+    cat_rows = (
+        await db.execute(
+            select(Job.category, func.count(Job.id))
+            .where(Job.created_at >= start, Job.created_at < end)
+            .group_by(Job.category)
+        )
+    ).all()
     categories = {c.value if hasattr(c, "value") else str(c): int(cnt) for c, cnt in cat_rows}
 
-    dist_rows = (await db.execute(
-        select(Job.district, func.count(Job.id))
-        .where(Job.created_at >= start, Job.created_at < end, Job.district.is_not(None), Job.district != "")
-        .group_by(Job.district)
-    )).all()
+    dist_rows = (
+        await db.execute(
+            select(Job.district, func.count(Job.id))
+            .where(Job.created_at >= start, Job.created_at < end, Job.district.is_not(None), Job.district != "")
+            .group_by(Job.district)
+        )
+    ).all()
     districts = {str(d): int(cnt) for d, cnt in dist_rows}
 
     now = datetime.now(timezone.utc)
@@ -66,9 +83,13 @@ async def compute_day_stats(db: AsyncSession, target_day: date) -> DailyStat:
         districts_json=districts,
         computed_at=now,
     )
-    stmt = pg_insert(DailyStat).values(**values).on_conflict_do_update(
-        index_elements=[DailyStat.day],
-        set_={k: v for k, v in values.items() if k != "day"},
+    stmt = (
+        pg_insert(DailyStat)
+        .values(**values)
+        .on_conflict_do_update(
+            index_elements=[DailyStat.day],
+            set_={k: v for k, v in values.items() if k != "day"},
+        )
     )
     await db.execute(stmt)
     await db.commit()

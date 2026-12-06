@@ -1,4 +1,5 @@
 """Cookie consent (banner + log), static pages without third-party resources or inline scripts."""
+
 import re
 from pathlib import Path
 
@@ -14,6 +15,7 @@ V = settings.COOKIE_POLICY_VERSION
 
 def consent_cookie(cats="analytics", ts=1795900000, v=V):
     from urllib.parse import quote
+
     return quote(f"v={v}&t={ts}&c={cats}")
 
 
@@ -34,8 +36,11 @@ async def test_anonymous_consent_is_not_stored(client, db):
 
 async def test_logged_in_consent_is_logged_with_truncated_ip(client, db):
     me = await make_user(client)
-    r = await client.post("/api/consent", json={"version": V, "categories": ["marketing", "analytics"]},
-                          headers={"User-Agent": "TestUA/1.0"})
+    r = await client.post(
+        "/api/consent",
+        json={"version": V, "categories": ["marketing", "analytics"]},
+        headers={"User-Agent": "TestUA/1.0"},
+    )
     assert r.status_code == 204
     [row] = await logs(db)
     assert row.user_id == me["id"] and row.policy_version == V
@@ -52,6 +57,7 @@ async def test_consent_rejects_old_version_and_unknown_category(client):
 async def test_reject_all_is_logged_too_and_same_choice_not_duplicated(client, db):
     await make_user(client)
     import time
+
     ts = int(time.time())
     for _ in range(2):
         await client.post("/api/consent", json={"version": V, "categories": [], "ts": ts})
@@ -90,7 +96,9 @@ async def test_pages_load_nothing_from_third_parties_and_have_no_inline_code():
             src = re.search(r'(?:src|href)="([^"]+)"', tag)
             assert not (src and re.match(r"(https?:)?//", src.group(1))), f"{p.name}: external {tag}"
         # CSP script-src 'self': no inline <script> bodies (inert JSON-LD data blocks are ok) and no on*= handlers
-        assert not re.search(r'<script(?![^>]*\b(?:src=|type="application/ld\+json"))[^>]*>\s*\S', html), f"{p.name}: inline script"
+        assert not re.search(r'<script(?![^>]*\b(?:src=|type="application/ld\+json"))[^>]*>\s*\S', html), (
+            f"{p.name}: inline script"
+        )
         assert not re.search(r"\son[a-z]+\s*=", html), f"{p.name}: inline handler"
         assert "fonts.googleapis" not in html and "unpkg.com" not in html
 
@@ -126,8 +134,13 @@ async def test_static_cache_headers(client):
 
 
 async def test_csp_report_endpoint(client, caplog):
-    body = {"csp-report": {"violated-directive": "img-src", "blocked-uri": "https://evil.example/x.png",
-                           "document-uri": "http://localhost:8000/"}}
+    body = {
+        "csp-report": {
+            "violated-directive": "img-src",
+            "blocked-uri": "https://evil.example/x.png",
+            "document-uri": "http://localhost:8000/",
+        }
+    }
     r = await client.post("/api/csp-report", json=body, headers={"Content-Type": "application/csp-report"})
     assert r.status_code == 204 and "evil.example" in caplog.text
     assert (await client.post("/api/csp-report", content=b"not json")).status_code == 204

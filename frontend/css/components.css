@@ -280,12 +280,7 @@ body :is(.job-count #countNum, .detail-price, .quote-price, .adm-stat-n) { font-
 .legal li { margin-bottom: 4px; }
 .legal a { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .legal code { font-size: 12px; background: var(--surface2); padding: 1px 5px; border-radius: 4px; }
-.legal-draft {
-  background: #2a2414; border: 1px solid #3a3220; color: var(--accent);
-  border-radius: var(--r); padding: 10px 14px; font-size: 13px; font-weight: 500;
-}
 .legal-updated { color: var(--dim); font-size: 12px; }
-.legal-ph { background: #3a3220; color: var(--accent); padding: 0 4px; border-radius: 3px; }
 .legal-table-wrap { overflow-x: auto; margin: 10px 0 14px; border: 1px solid var(--border); border-radius: var(--r); }
 .legal-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 520px; }
 .legal-table th, .legal-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -468,7 +463,6 @@ body :is(.job-count #countNum, .detail-price, .quote-price, .adm-stat-n) { font-
 .msg-meta { font-size: 10px; color: var(--dim); text-align: right; margin-top: 3px; }
 .ticks { letter-spacing: -2px; margin-left: 2px; }
 .ticks.read { color: var(--accent); }
-.msg-warn { font-size: 11px; color: var(--accent); margin-top: 3px; }
 .msg-sys {
   align-self: center; max-width: 90%; text-align: center; font-size: 12px; color: #bbb; line-height: 1.5;
   background: var(--surface); border: 1px dashed var(--border); border-radius: var(--r); padding: 7px 12px; margin: 4px 0;

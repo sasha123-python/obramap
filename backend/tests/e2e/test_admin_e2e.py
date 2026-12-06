@@ -1,9 +1,10 @@
 """Browser E2E for the free-platform deal flow, reporting, and admin moderation (375 px phone + desktop)."""
+
 import time
 
 import pytest
 
-from tests.e2e.conftest import Api, BASE, PWD, _ctx, consent_cookie, own_errors
+from tests.e2e.conftest import Api, BASE, PWD, _ctx, own_errors
 
 pytestmark = pytest.mark.e2e
 
@@ -27,18 +28,34 @@ def test_free_deal_flow_in_chat_and_dashboard(deal, client_ctx, pro_ctx, client_
     assert own_errors(console_errors) == []
 
 
-def test_admin_moderation_report_warn_banner_and_ban_375px(browser, admin_phone_ctx, admin_api, client_api, console_errors):
+def test_admin_moderation_report_warn_banner_and_ban_375px(
+    browser, admin_phone_ctx, admin_api, client_api, console_errors
+):
     """Report a fresh user → admin views report on 375 px → issues warning → user sees banner → admin bans & unbans."""
     email = f"e2e-mod-{int(time.time() * 1000) % 10**8}@test.es"
     target = Api(email, register_as="client", name="Usuario Denunciado")
-    job = target.post("/jobs", {
-        "title": "Obra E2E denunciada", "description": "Descripción para denuncia E2E.",
-        "category": "painting", "budget_cents": 50000, "address": "Carrer de Mallorca 401",
-        "district": "Eixample", "lat": 41.4036, "lng": 2.1744})
-    rep = client_api.post("/reports", {
-        "target_type": "job", "target_id": job["id"], "reason": "spam_scam",
-        "comment": "Anuncio sospechoso en prueba E2E",
-    })
+    job = target.post(
+        "/jobs",
+        {
+            "title": "Obra E2E denunciada",
+            "description": "Descripción para denuncia E2E.",
+            "category": "painting",
+            "budget_cents": 50000,
+            "address": "Carrer de Mallorca 401",
+            "district": "Eixample",
+            "lat": 41.4036,
+            "lng": 2.1744,
+        },
+    )
+    rep = client_api.post(
+        "/reports",
+        {
+            "target_type": "job",
+            "target_id": job["id"],
+            "reason": "spam_scam",
+            "comment": "Anuncio sospechoso en prueba E2E",
+        },
+    )
 
     # Admin opens admin.html at 375 px phone width, opens report, issues warning 1/3
     pg = admin_phone_ctx.new_page()

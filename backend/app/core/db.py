@@ -1,4 +1,5 @@
 """Async SQLAlchemy engine, session factory and declarative Base."""
+
 from collections.abc import AsyncIterator
 from datetime import datetime
 
@@ -22,9 +23,7 @@ class Base(DeclarativeBase):
 
 
 class TimestampMixin:
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)

@@ -338,7 +338,7 @@ function renderTopbar() {
   if (user.is_admin) refreshAdminBadge();
 }
 
-/** Open disputes next to «Admin»: one request per page load / login (admin.js calls it after a decision). */
+/** Open reports next to «Admin»: one request per page load / login (admin.js calls it after a decision). */
 export function refreshAdminBadge() {
   api.get("/admin/summary").then(({ open }) => {
     const b = $("#adminBadge");

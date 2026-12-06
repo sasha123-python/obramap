@@ -1,5 +1,6 @@
 """Google OAuth (OpenID Connect) via Authlib. Runs in a popup; result goes back by postMessage
 to the exact site origin. The JWT itself is only in the httpOnly cookie, never in JS."""
+
 import html
 import json
 from datetime import datetime, timedelta, timezone
@@ -32,19 +33,26 @@ oauth.register(
 CALLBACK_PATH = "/api/auth/google/callback"
 
 
-
-
 @router.get("/login")
-async def google_login(request: Request, role: Role = Query(Role.client), terms: bool = Query(False),
-                       newsletter: bool = Query(False), remember: bool = Query(False)):
+async def google_login(
+    request: Request,
+    role: Role = Query(Role.client),
+    terms: bool = Query(False),
+    newsletter: bool = Query(False),
+    remember: bool = Query(False),
+):
     """`terms` / `newsletter` come from the sign-up form checkboxes (a new account needs terms=1);
     `remember` from «Recordarme»."""
     if not (settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET):
         # opened in a popup: a readable page + postMessage (toast on the site), never raw JSON
-        return _popup_result(False, error="El inicio de sesión con Google no está disponible ahora mismo. "
-                                          "Entra con tu email y contraseña.", status_code=503)
-    request.session.update(oauth_role=role.value, oauth_terms=terms, oauth_newsletter=newsletter,
-                           oauth_remember=remember)
+        return _popup_result(
+            False,
+            error="El inicio de sesión con Google no está disponible ahora mismo. Entra con tu email y contraseña.",
+            status_code=503,
+        )
+    request.session.update(
+        oauth_role=role.value, oauth_terms=terms, oauth_newsletter=newsletter, oauth_remember=remember
+    )
     return await oauth.google.authorize_redirect(request, settings.public_origin + CALLBACK_PATH)
 
 
@@ -61,16 +69,14 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
         return _popup_result(False, error="Email no verificado por Google")
     remember = bool(request.session.pop("oauth_remember", False))
     if await is_banned_email(db, email):  # the banned account itself is anonymised: only the hash is left
-        return _popup_result(False, error="Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.",
-                             status_code=403)
+        return _banned_popup()
 
     is_new = False
     user = await db.scalar(select(User).where(User.google_sub == sub))
     if not user:
         user = await db.scalar(select(User).where(User.email == email).with_for_update())
         if user and user.banned_at is not None:
-            return _popup_result(False, error="Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.",
-                                 status_code=403)
+            return _banned_popup()
         if user and user.password_hash is not None and user.email_verified_at is None:
             now = datetime.now(timezone.utc)
             if user.deleted_at is None and user.created_at <= now - timedelta(hours=settings.EMAIL_TOKEN_HOURS):
@@ -83,23 +89,32 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
             else:
                 # an unconfirmed password account with this address may have been created by someone else
                 # (account pre-hijacking). Only a confirmed one is linked: then both sides proved the address.
-                return _popup_result(False, error="No se pudo vincular este email con Google. Si es tu correo, "
-                                                  "recupera el acceso con «¿Olvidaste tu contraseña?».")
+                return _popup_result(
+                    False,
+                    error="No se pudo vincular este email con Google. Si es tu correo, "
+                    "recupera el acceso con «¿Olvidaste tu contraseña?».",
+                )
         if user:
             user.google_sub = sub
         else:
             if not request.session.pop("oauth_terms", False):  # the sign-up checkbox: 18+ and Términos/Privacidad
                 return _popup_result(False, error=ERRORS["google_no_account"])
             role = Role(request.session.pop("oauth_role", Role.client.value))
-            user = User(email=email, name=(info.get("name") or email.split("@")[0])[:80],
-                        google_sub=sub, role=role, is_active=True, failed_logins=0,
-                        terms_version=settings.TERMS_VERSION, terms_accepted_at=datetime.now(timezone.utc),
-                        newsletter=bool(request.session.pop("oauth_newsletter", False)))
+            user = User(
+                email=email,
+                name=(info.get("name") or email.split("@")[0])[:80],
+                google_sub=sub,
+                role=role,
+                is_active=True,
+                failed_logins=0,
+                terms_version=settings.TERMS_VERSION,
+                terms_accepted_at=datetime.now(timezone.utc),
+                newsletter=bool(request.session.pop("oauth_newsletter", False)),
+            )
             db.add(user)
             is_new = True
     if user.banned_at is not None:
-        return _popup_result(False, error="Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.",
-                             status_code=403)
+        return _banned_popup()
     if not user.is_active:
         return _popup_result(False, error="Cuenta desactivada")
     if user.email_verified_at is None and user.email == email:
@@ -116,12 +131,23 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
     return resp
 
 
+def _banned_popup() -> HTMLResponse:
+    return _popup_result(False, error=ERRORS["account_banned"], status_code=403)
+
+
 def _popup_result(ok: bool, *, is_new: bool = False, error: str = "", status_code: int | None = None) -> HTMLResponse:
     """Popup page. No inline script (CSP): the result travels as inert JSON, /js/oauth-popup.js posts it to
     the opener on our exact origin. json.dumps + "<" escaping keeps the data block unbreakable."""
-    data = json.dumps({"type": "obramap:google", "ok": ok, "isNew": is_new, "error": error,
-                       "code": error_code(error)[0] if error else None,  # the site shows errors.<code>
-                       "origin": settings.public_origin}).replace("<", "\\u003c")
+    data = json.dumps(
+        {
+            "type": "obramap:google",
+            "ok": ok,
+            "isNew": is_new,
+            "error": error,
+            "code": error_code(error)[0] if error else None,  # the site shows errors.<code>
+            "origin": settings.public_origin,
+        }
+    ).replace("<", "\\u003c")
     body = f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><title>ObraMap</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/css/base.css">

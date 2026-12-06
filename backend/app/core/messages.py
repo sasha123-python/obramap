@@ -4,6 +4,7 @@ The API keeps the Spanish text in `detail` (logs, tests, old clients) and adds `
 frontend shows the text from frontend/i18n/<lang>.json → errors.<code> in the visitor's language.
 System chat messages store `meta = {"sys": code, "p": params}`; the frontend renders them from sys.<code>.
 tests/test_i18n.py fails if a raised Spanish message is missing here or a code is missing in a dictionary."""
+
 import re
 
 # code → Spanish text exactly as raised ({name} = variable part)
@@ -107,9 +108,9 @@ ERRORS: dict[str, str] = {
     "google_incomplete": "Google no completó el inicio de sesión",
     "google_email_unverified": "Email no verificado por Google",
     "google_no_account": "Aún no tienes cuenta. Ve a «Crear cuenta», confirma que tienes 18 años o más, acepta los "
-                         "Términos y la Política de privacidad y vuelve a pulsar Google.",
+    "Términos y la Política de privacidad y vuelve a pulsar Google.",
     "google_link_failed": "No se pudo vincular este email con Google. Si es tu correo, recupera el acceso con "
-                          "«¿Olvidaste tu contraseña?».",
+    "«¿Olvidaste tu contraseña?».",
     "account_disabled": "Cuenta desactivada",
     "server_error": "Error del servidor. Inténtalo de nuevo.",
     "confirm_word": "Escribe {word} para confirmar",
@@ -125,20 +126,20 @@ ERRORS: dict[str, str] = {
 # System chat messages: code → Spanish text stored in messages.body ({price} = formatted `cents` param)
 SYSTEM: dict[str, str] = {
     "work_done": "🔨 {name} ha marcado el trabajo como terminado. "
-                 "Confírmalo cuando lo hayas revisado para completar la obra y dejar una valoración.",
+    "Confírmalo cuando lo hayas revisado para completar la obra y dejar una valoración.",
     "work_confirmed": "🎉 {name} ha confirmado el trabajo terminado. ¡Ya puede dejar una valoración!",
     "job_cancelled": "✖ {name} ha cancelado la obra.",
     "quote_accepted": "✅ {name} ha aceptado el presupuesto de {price}. "
-                      "Acordad los detalles y el pago directamente entre vosotros.",
+    "Acordad los detalles y el pago directamente entre vosotros.",
     "quote_lost": "El cliente ha elegido otro presupuesto para esta obra.",
     "quote_rejected": "✖ {name} ha rechazado el presupuesto de {price}.",
     "request_accepted_job": "🤝 {name} ha aceptado el encargo y te enviará un presupuesto.",
     "request_accepted": "🤝 {name} ha aceptado el encargo.",
     "request_declined": "✖ {name} ha rechazado el encargo.",
     "remind_quote": "⏰ Recordatorio: la propuesta de {name} ({price}) sigue pendiente. "
-                    "Acéptala o recházala para que sepa a qué atenerse.",
+    "Acéptala o recházala para que sepa a qué atenerse.",
     "remind_confirm": "⏰ Recordatorio: el profesional marcó el trabajo como terminado. "
-                      "Confírmalo en ObraMap cuando esté todo listo para poder dejar una valoración.",
+    "Confírmalo en ObraMap cuando esté todo listo para poder dejar una valoración.",
 }
 
 # Spanish success texts returned as {"message": …}

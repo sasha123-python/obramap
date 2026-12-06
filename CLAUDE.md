@@ -11,7 +11,7 @@
 - Після «Trabajo terminado» → «Confirmar» клієнт залишає відгук.
 - **Модерація:** скарги з профілю, чату й оголошень → адмін-черга `/admin.html`, попередження (1 і 2 — лист + банер; 3-тє — автобан), прямий бан/розбан з підтвердженням, незмінний журнал дій.
 
-## Що зробив Gemini (30.11 – 03.12.2026, злито в `master` і задеплоєно, коміт 1d081f1)
+## Що зробив Gemini (30.11 – 03.12.2026, злито в `master` і задеплоєно)
 - **Безкоштовна модель** (`feat/free-platform`, міграція 0015): Stripe, оплати, комісію, мінімум 20 € і платіжні таблиці видалено повністю. Старі записи про Stripe у `docs/PROGRESS.md` — історія, не поточний стан.
 - **Модерація**: скарги → «Denuncias y sanciones», 1–2 попередження (лист + банер), 3-тє → автобан, бан/розбан з підтвердженням, відкликання HTTP+WS сесій, приховування оголошень/профілю, блок повторної реєстрації, незмінний журнал.
 - **Фото робіт**: WebP full/thumb, без EXIF, галерея, lightbox, адмін може видалити.
@@ -29,7 +29,7 @@
 - **Пошта:** Brevo API (прод) / SMTP Gmail (локально) через фонові задачі.
 - **Геокодинг:** Nominatim з кешем у БД і debounce на фронті.
 - **Frontend:** чистий HTML + CSS + JS (ES-модулі), без фреймворків і без збирача. Карта на Leaflet 1.9.
-- **Тести:** pytest + httpx, E2E — Playwright (Chromium).
+- **Тести:** pytest + httpx, E2E — Playwright (Chromium). Форматування і лінт — ruff (тільки dev, `backend/ruff.toml`, рядок 120): `ruff format .` і `ruff check .` з `backend/`.
 
 ## Структура
 ```
@@ -45,31 +45,30 @@ ObraMap2.0/
 │   ├── alembic.ini
 │   ├── alembic/
 │   ├── app/
-│   │   ├── main.py           # створення app, CORS, CSP, роутери, lifespan
+│   │   ├── main.py           # створення app, CORS, CSP, обробники помилок, роутери, статика, lifespan
 │   │   ├── core/             # config.py, db.py, security.py, deps.py
 │   │   ├── models/           # user, contractor_profile, job, quote, moderation, review, conversation, geocode_cache, favorite, stats
 │   │   ├── schemas/          # pydantic-схеми для кожної моделі
-│   │   ├── api/              # auth, account, google, jobs, contractors, quotes, reviews, conversations, chat_tools, reports, admin, favorites
+│   │   ├── api/              # auth, account, google, jobs, contractors, quotes, reviews, conversations, chat_tools, reports, admin, favorites, seo (robots, sitemap, мета-теги спільних посилань)
 │   │   └── services/         # geo, email, notifications, chat, verification, stats
 │   └── tests/                # pytest; tests/e2e — Playwright
 ├── deploy/                   # Caddyfile, deploy.sh, backup.sh
-├── docs/                     # PROGRESS.md, TRANSLATIONS_REVIEW.md, old/
-├── frontend/
-│   ├── index.html            # карта + список (головна)
-│   ├── contractor.html       # публічний профіль майстра
-│   ├── dashboard.html        # мої роботи / мої пропозиції / обране / Mi cuenta
-│   ├── messages.html         # месенджер
-│   ├── admin.html            # Denuncias y sanciones + статистика (тільки ADMIN_EMAILS)
-│   ├── 404.html, 500.html, verificar.html, restablecer.html, aviso-legal/privacidad/cookies/terminos.html
-│   ├── i18n/                 # es.json (основна), en.json, ru.json, ca.json
-│   ├── css/                  # tokens.css, base.css, components.css, admin.css
-│   └── js/                   # api.js, auth.js, map.js, jobs.js, contractors.js, quotes.js, reviews.js, messages.js, inbox.js, admin.js, ui.js, i18n.js, tour.js, favorites.js, account.js, consent.js, dashboard.js, main.js
-└── _old/                     # СТАРА версія, тільки як довідка, не імпортувати
+├── docs/                     # PROGRESS.md, TRANSLATIONS_REVIEW.md, screenshots/
+└── frontend/
+    ├── index.html            # карта + список (головна)
+    ├── contractor.html       # публічний профіль майстра
+    ├── dashboard.html        # мої роботи / мої пропозиції / обране / Mi cuenta
+    ├── messages.html         # месенджер
+    ├── admin.html            # Denuncias y sanciones + статистика (тільки ADMIN_EMAILS)
+    ├── 404.html, 500.html, verificar.html, restablecer.html, aviso-legal/privacidad/cookies/terminos.html
+    ├── i18n/                 # es.json (основна), en.json, ru.json, ca.json
+    ├── css/                  # tokens.css, base.css, components.css, admin.css
+    └── js/                   # api.js, auth.js, map.js, jobs.js, contractors.js, quotes.js, reviews.js, messages.js, inbox.js, admin.js, ui.js, i18n.js, tour.js, favorites.js, account.js, consent.js, dashboard.js, main.js
 ```
 Нові папки або файли створюй тільки якщо без них не обійтись, і поясни чому.
 
 ## Дизайн (тримати таким самим, як у старій версії)
-Еталон: `_old/v2-google-oauth/frontend/index.html`.
+Еталон: `D:\ObraMap-old-archive\v2-google-oauth\frontend\index.html` (стара версія, поза репозиторієм).
 - Темна тема: `--bg #0f0f0f`, `--surface #1a1a1a`, `--surface2 #242424`, `--border #2e2e2e`, `--text #f0ede8`, `--dim #888`, `--dimmer #555`.
 - Акцент: помаранчевий `--accent #f5a623`, `--red #e8380e`, `--green #22c55e`, радіус `10px`.
 - Шрифти: **Syne** для заголовків і логотипа, **Inter** для тексту (self-hosted у `frontend/fonts`). Логотип: `Obra<span>Map</span>`, де "Map" акцентним кольором.

@@ -74,7 +74,10 @@ export function createMap(el, { center = BCN_CENTER, zoom = 13, onSelect, cluste
     for (const [key, m] of markers) {
       if (key.startsWith(`${kind}:`) && !keep.has(key)) { drop.push(m); markers.delete(key); visible.delete(key); }
     }
-    if (drop.length) group(kind).removeLayers ? group(kind).removeLayers(drop) : drop.forEach(m => group(kind).removeLayer(m));
+    if (!drop.length) return;
+    const g = group(kind);
+    if (g.removeLayers) g.removeLayers(drop); // cluster group: one batch
+    else drop.forEach(m => g.removeLayer(m));
   }
 
   /** Show exactly these ids for a kind (diff, batched). */

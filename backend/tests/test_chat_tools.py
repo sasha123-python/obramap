@@ -1,5 +1,6 @@
 """Messenger tools: quick replies, proposal templates, auto-reply, response stats, filters/archive,
 reminders, info request, typing + presence over WebSocket."""
+
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -8,12 +9,11 @@ from starlette.testclient import TestClient
 
 from app.core.config import settings
 from app.main import app
-from app.models.contractor_profile import ContractorProfile
 from app.models.job import Job
 from app.models.quote import Quote
 from app.services import chat
 from app.services.email import OUTBOX
-from tests.conftest import job_body, make_job, make_pro, make_user, profile_body
+from tests.conftest import job_body, make_pro, make_user, profile_body
 from tests.test_jobs import new_client
 from tests.test_messages import ORIGIN, _register, setup_pair, start
 
@@ -80,8 +80,12 @@ async def test_response_stats(client, db):
     await pro.post(f"/api/conversations/{cid}/messages", json={"text": "¡Hola!"})
     # pretend the client wrote 3 hours before the answer
     from app.models.conversation import Message
-    await db.execute(update(Message).where(Message.conversation_id == cid, Message.sender_id != me["id"])
-                     .values(created_at=datetime.now(timezone.utc) - timedelta(hours=3)))
+
+    await db.execute(
+        update(Message)
+        .where(Message.conversation_id == cid, Message.sender_id != me["id"])
+        .values(created_at=datetime.now(timezone.utc) - timedelta(hours=3))
+    )
     await db.commit()
     p = (await client.get(f"/api/contractors/{me['id']}")).json()
     assert p["response_rate"] == 100 and 2.9 <= p["response_hours"] <= 3.1
@@ -117,10 +121,15 @@ async def test_list_filters_and_archive(client):
 async def test_reminders_once(client, db, monkeypatch):
     pro, me, job = await setup_pair(client)
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"], text="Hola"))["id"]
-    card = (await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 5000, "message": "Precio cerrado"})).json()
+    card = (
+        await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 5000, "message": "Precio cerrado"})
+    ).json()
     assert await chat.run_reminders() == 0  # too early
-    await db.execute(update(Quote).where(Quote.id == card["quote"]["id"])
-                     .values(created_at=datetime.now(timezone.utc) - timedelta(hours=settings.REMIND_QUOTE_HOURS + 1)))
+    await db.execute(
+        update(Quote)
+        .where(Quote.id == card["quote"]["id"])
+        .values(created_at=datetime.now(timezone.utc) - timedelta(hours=settings.REMIND_QUOTE_HOURS + 1))
+    )
     await db.commit()
     OUTBOX.clear()
     assert await chat.run_reminders() == 1
@@ -134,11 +143,17 @@ async def test_reminders_once(client, db, monkeypatch):
 async def test_reminders_concurrent_no_duplicates(client, db):
     """Two processes running the loop at once (web + worker, or 2 workers) → one reminder."""
     import asyncio
+
     pro, me, job = await setup_pair(client)
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"], text="Hola"))["id"]
-    card = (await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 5000, "message": "Precio cerrado"})).json()
-    await db.execute(update(Quote).where(Quote.id == card["quote"]["id"])
-                     .values(created_at=datetime.now(timezone.utc) - timedelta(hours=settings.REMIND_QUOTE_HOURS + 1)))
+    card = (
+        await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 5000, "message": "Precio cerrado"})
+    ).json()
+    await db.execute(
+        update(Quote)
+        .where(Quote.id == card["quote"]["id"])
+        .values(created_at=datetime.now(timezone.utc) - timedelta(hours=settings.REMIND_QUOTE_HOURS + 1))
+    )
     await db.commit()
     assert sum(await asyncio.gather(*(chat.run_reminders() for _ in range(4)))) == 1
     msgs = (await client.get(f"/api/conversations/{cid}/messages")).json()
@@ -148,6 +163,7 @@ async def test_reminders_concurrent_no_duplicates(client, db):
 
 def test_email_retries_then_465(monkeypatch):
     from app.services import email as em
+
     ports = []
     monkeypatch.setattr(em.settings, "SMTP_HOST", "smtp.gmail.com")
     monkeypatch.setattr(em.settings, "SMTP_USER", "a@gmail.com")
@@ -161,6 +177,7 @@ def test_email_retries_then_465(monkeypatch):
         if len(ports) < 3:
             raise OSError("timed out")
         sent.append(msg)
+
     monkeypatch.setattr(em, "_send_smtp", fake_send)
     em.send_email("b@test.es", "Nuevo mensaje de José 💬", "<p>Hola, ¿qué tal?</p>")
     assert ports == [587, 587, 465]
@@ -172,12 +189,17 @@ def test_email_retries_then_465(monkeypatch):
 async def test_confirm_reminder(client, db):
     pro, me, job = await setup_pair(client)
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"]))["id"]
-    card = (await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 9000, "message": "Precio final"})).json()
+    card = (
+        await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 9000, "message": "Precio final"})
+    ).json()
     await client.post(f"/api/quotes/{card['quote']['id']}/accept")
     assert (await pro.post(f"/api/jobs/{job['id']}/done")).status_code == 200
     assert (await client.get("/api/conversations")).json()[0]["needs_action"] is True  # confirm
-    await db.execute(update(Job).where(Job.id == job["id"]).values(
-        work_done_at=datetime.now(timezone.utc) - timedelta(hours=settings.REMIND_CONFIRM_HOURS + 1)))
+    await db.execute(
+        update(Job)
+        .where(Job.id == job["id"])
+        .values(work_done_at=datetime.now(timezone.utc) - timedelta(hours=settings.REMIND_CONFIRM_HOURS + 1))
+    )
     await db.commit()
     assert await chat.run_reminders() == 1
     await pro.aclose()
@@ -198,25 +220,39 @@ async def test_info_request(client):
 async def test_info_request_answered_in_chat(client):
     pro, me, job = await setup_pair(client)
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"], text="Hola"))["id"]
-    mid = (await pro.post(f"/api/conversations/{cid}/info-request",
-                          json={"items": ["size", "floor", "size"], "note": "Gracias"})).json()["id"]
+    mid = (
+        await pro.post(
+            f"/api/conversations/{cid}/info-request", json={"items": ["size", "floor", "size"], "note": "Gracias"}
+        )
+    ).json()["id"]
     card = [m for m in (await client.get(f"/api/conversations/{cid}/messages")).json() if m["id"] == mid][0]["info"]
-    assert card == {"items": [{"key": "size", "label": "📐 Metros cuadrados aproximados"},
-                              {"key": "floor", "label": "🏢 Planta y si hay ascensor"}],
-                    "note": "Gracias", "answered": False, "answers": None}
+    assert card == {
+        "items": [
+            {"key": "size", "label": "📐 Metros cuadrados aproximados"},
+            {"key": "floor", "label": "🏢 Planta y si hay ascensor"},
+        ],
+        "note": "Gracias",
+        "answered": False,
+        "answers": None,
+    }
     assert (await client.get("/api/conversations")).json()[0]["needs_action"] is True
     assert (await client.get(f"/api/conversations/{cid}")).json()["needs_action"] is True
     url = f"/api/conversations/{cid}/info-request/{mid}/answer"
     assert (await pro.post(url, json={"size_m2": 45})).status_code == 403
     assert (await client.post(url, json={})).status_code == 422
     assert (await client.post(url, json={"floor": 999})).status_code == 422
-    assert (await client.post(f"/api/conversations/{cid}/info-request/{mid + 99}/answer",
-                              json={"size_m2": 45})).status_code == 404
+    assert (
+        await client.post(f"/api/conversations/{cid}/info-request/{mid + 99}/answer", json={"size_m2": 45})
+    ).status_code == 404
     r = await client.post(url, json={"size_m2": 45, "floor": 3, "elevator": True, "budget_cents": 150000})
     assert r.status_code == 200, r.text
     info = r.json()["info"]
-    assert info["answered"] is True and info["answers"] == {"size_m2": 45, "floor": 3, "elevator": True,
-                                                            "budget_cents": 150000}
+    assert info["answered"] is True and info["answers"] == {
+        "size_m2": 45,
+        "floor": 3,
+        "elevator": True,
+        "budget_cents": 150000,
+    }
     assert (await client.post(url, json={"size_m2": 50})).status_code == 409
     last = (await pro.get(f"/api/conversations/{cid}/messages")).json()[-1]
     assert last["kind"] == "text" and last["sender_id"] != me["id"]

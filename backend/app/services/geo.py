@@ -1,4 +1,5 @@
 """Geo helpers: WKT points, Barcelona bounds, Nominatim geocoding with DB cache + 1 req/s throttle."""
+
 import asyncio
 import re
 import time
@@ -26,6 +27,7 @@ def point_wkt(lat: float, lng: float) -> str:
 def geog_point(lat: float, lng: float):
     """SQL geography point for ST_DWithin / ST_Distance."""
     from sqlalchemy import func
+
     return func.ST_GeogFromText(point_wkt(lat, lng))
 
 
@@ -33,6 +35,7 @@ def lat_lng_cols(geog_col):
     """(lat, lng) SQL expressions for a geography column."""
     from geoalchemy2 import Geometry
     from sqlalchemy import cast, func
+
     g = cast(geog_col, Geometry)
     return func.ST_Y(g).label("lat"), func.ST_X(g).label("lng")
 
@@ -53,20 +56,33 @@ async def _fetch_nominatim(q: str) -> list[dict]:
         if wait > 0:
             await asyncio.sleep(wait)
         async with httpx.AsyncClient(timeout=8) as c:
-            r = await c.get(f"{settings.NOMINATIM_URL}/search", params={
-                "q": q, "format": "jsonv2", "addressdetails": 1, "limit": 6,
-                "countrycodes": "es", "viewbox": BCN_VIEWBOX, "bounded": 1, "accept-language": "es",
-            }, headers={"User-Agent": settings.NOMINATIM_USER_AGENT})
+            r = await c.get(
+                f"{settings.NOMINATIM_URL}/search",
+                params={
+                    "q": q,
+                    "format": "jsonv2",
+                    "addressdetails": 1,
+                    "limit": 6,
+                    "countrycodes": "es",
+                    "viewbox": BCN_VIEWBOX,
+                    "bounded": 1,
+                    "accept-language": "es",
+                },
+                headers={"User-Agent": settings.NOMINATIM_USER_AGENT},
+            )
         _last_call = time.monotonic()
     r.raise_for_status()
     out = []
     for it in r.json():
         a = it.get("address", {})
-        out.append({
-            "label": it.get("display_name", "")[:255],
-            "lat": float(it["lat"]), "lng": float(it["lon"]),
-            "district": a.get("city_district") or a.get("suburb") or a.get("town") or a.get("city"),
-        })
+        out.append(
+            {
+                "label": it.get("display_name", "")[:255],
+                "lat": float(it["lat"]),
+                "lng": float(it["lon"]),
+                "district": a.get("city_district") or a.get("suburb") or a.get("town") or a.get("city"),
+            }
+        )
     return out
 
 

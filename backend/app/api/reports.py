@@ -1,4 +1,5 @@
 """User-facing abuse/incident reporting from a profile, chat, or job listing → admin queue."""
+
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,8 +22,9 @@ log = logging.getLogger("obramap.reports")
 
 
 @router.post("", status_code=201, dependencies=[Depends(report_ip_limiter)])
-async def create_report(data: ReportCreateIn, user: User = Depends(require_verified),
-                        db: AsyncSession = Depends(get_db)):
+async def create_report(
+    data: ReportCreateIn, user: User = Depends(require_verified), db: AsyncSession = Depends(get_db)
+):
     """Submit a report on a contractor profile, chat conversation, or job listing."""
     report_limiter.check(f"u{user.id}")
     conv_id = job_id = None
@@ -39,10 +41,12 @@ async def create_report(data: ReportCreateIn, user: User = Depends(require_verif
         reported_uid = job.owner_id
         job_id = job.id
     else:  # chat
-        c = await db.scalar(select(Conversation).where(
-            Conversation.id == data.target_id,
-            or_(Conversation.client_id == user.id, Conversation.contractor_id == user.id),
-        ))
+        c = await db.scalar(
+            select(Conversation).where(
+                Conversation.id == data.target_id,
+                or_(Conversation.client_id == user.id, Conversation.contractor_id == user.id),
+            )
+        )
         if not c:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversación no encontrada")
         reported_uid = chat.other_id(c, user.id)
@@ -64,6 +68,12 @@ async def create_report(data: ReportCreateIn, user: User = Depends(require_verif
     )
     db.add(rep)
     await db.commit()
-    log.warning("Report #%s created: type=%s reporter=%s reported=%s reason=%s",
-                rep.id, rep.target_type, user.id, reported_uid, rep.reason)
+    log.warning(
+        "Report #%s created: type=%s reporter=%s reported=%s reason=%s",
+        rep.id,
+        rep.target_type,
+        user.id,
+        reported_uid,
+        rep.reason,
+    )
     return {"id": rep.id, "status": rep.status}

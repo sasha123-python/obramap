@@ -1,0 +1,9 @@
+# Ruff: formatter + basic lint for the backend.
+# Run from backend/:  ruff format .   and   ruff check .
+line-length = 120
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[lint]
+# pyflakes (unused imports/variables, undefined names) + syntax errors
+select = ["F", "E9"]

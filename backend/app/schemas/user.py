@@ -18,6 +18,7 @@ class _EmailNorm(BaseModel):
 
 def _clean_name(v):
     from app.schemas.job import clean_text
+
     if v is None:
         return v
     v = clean_text(v, single_line=True)  # no NUL/control chars (NUL also crashes PostgreSQL text)
@@ -32,8 +33,8 @@ class RegisterIn(_EmailNorm):
     name: str = Field(min_length=2, max_length=80)
     role: RoleStr = "client"
     accept_terms: bool = Field(default=False, validate_default=True)  # 18+ and Términos + Privacidad: required
-    newsletter: bool = False    # optional, off by default
-    remember: bool = False      # «Recordarme»: 30-day cookie instead of a browser-session one
+    newsletter: bool = False  # optional, off by default
+    remember: bool = False  # «Recordarme»: 30-day cookie instead of a browser-session one
     lang: LangStr = "es"
 
     @field_validator("name")
@@ -99,7 +100,7 @@ class UserOut(BaseModel):
     newsletter: bool = False
     email_verified: bool = False
     pending_email: str | None = None  # new address waiting for its confirmation link
-    is_admin: bool = False            # shows the «Admin» link; every admin endpoint checks again
+    is_admin: bool = False  # shows the «Admin» link; every admin endpoint checks again
     warnings_count: int = 0
     active_warnings: list[WarningBrief] = Field(default_factory=list)
     lang: LangStr = "es"
@@ -108,17 +109,33 @@ class UserOut(BaseModel):
     def of(cls, u, warnings: list | None = None) -> "UserOut":
         from app.core.deps import is_admin
         from app.models.moderation import REPORT_REASONS
+
         items = [
-            WarningBrief(id=w.id, reason=w.reason, reason_label=REPORT_REASONS.get(w.reason, w.reason),
-                         comment=w.comment, created_at=w.created_at)
+            WarningBrief(
+                id=w.id,
+                reason=w.reason,
+                reason_label=REPORT_REASONS.get(w.reason, w.reason),
+                comment=w.comment,
+                created_at=w.created_at,
+            )
             for w in (warnings or [])
         ]
         return cls(
-            id=u.id, email=u.email, name=u.name, role=u.role.value, phone=u.phone,
-            has_password=u.password_hash is not None, has_google=u.google_sub is not None,
-            notify_messages=u.notify_messages, notify_reminders=u.notify_reminders, newsletter=u.newsletter,
-            email_verified=u.email_verified_at is not None, pending_email=u.pending_email, is_admin=is_admin(u),
-            warnings_count=u.warnings_count or 0, active_warnings=items,
+            id=u.id,
+            email=u.email,
+            name=u.name,
+            role=u.role.value,
+            phone=u.phone,
+            has_password=u.password_hash is not None,
+            has_google=u.google_sub is not None,
+            notify_messages=u.notify_messages,
+            notify_reminders=u.notify_reminders,
+            newsletter=u.newsletter,
+            email_verified=u.email_verified_at is not None,
+            pending_email=u.pending_email,
+            is_admin=is_admin(u),
+            warnings_count=u.warnings_count or 0,
+            active_warnings=items,
             lang=getattr(u, "lang", None) or "es",
         )
 

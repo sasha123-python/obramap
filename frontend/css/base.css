@@ -44,7 +44,6 @@ button { font: inherit; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-h); }
 .btn-danger  { background: transparent; color: #ff8070; border: 1px solid #5a2a20; }
 .btn-danger:hover:not(:disabled) { border-color: var(--red); }
-.btn-block { width: 100%; }
 .btn-sm { padding: 5px 11px; font-size: 12px; }
 
 /* ── Forms ── */

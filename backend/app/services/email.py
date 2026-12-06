@@ -2,6 +2,7 @@
 EMAIL_PROVIDER=brevo → Brevo transactional API over HTTPS (production: DigitalOcean blocks SMTP);
 EMAIL_PROVIDER=smtp → Gmail SMTP (local dev). Without credentials the mail is only logged and kept in OUTBOX
 (dev + tests). Addresses of deleted accounts (*.invalid) never receive anything."""
+
 import html
 import logging
 import re
@@ -61,8 +62,9 @@ def send_email(to: str, subject: str, body_html: str, text: str | None = None) -
             log.warning("Email to %s failed (attempt %d/%d): %s", to, attempt, settings.EMAIL_RETRIES, e)
         except Exception as e:  # a mail failure must never break the business action
             # message only: neither smtplib nor our Brevo errors contain the password / API key
-            log.warning("Email to %s failed (attempt %d/%d): %s: %s",
-                        to, attempt, settings.EMAIL_RETRIES, type(e).__name__, e)
+            log.warning(
+                "Email to %s failed (attempt %d/%d): %s: %s", to, attempt, settings.EMAIL_RETRIES, type(e).__name__, e
+            )
             if isinstance(e, ValueError):  # definitive (Brevo 4xx: bad sender, bad address…)
                 break
         if attempt < settings.EMAIL_RETRIES:
@@ -72,14 +74,23 @@ def send_email(to: str, subject: str, body_html: str, text: str | None = None) -
 
 def _send_brevo(to: str, subject: str, body_html: str, text: str) -> None:
     name, addr = parseaddr(settings.SMTP_FROM)
-    payload = {"sender": {"name": name or "ObraMap", "email": addr}, "to": [{"email": to}],
-               "subject": subject, "htmlContent": body_html, "textContent": text}
+    payload = {
+        "sender": {"name": name or "ObraMap", "email": addr},
+        "to": [{"email": to}],
+        "subject": subject,
+        "htmlContent": body_html,
+        "textContent": text,
+    }
     reply_name, reply_addr = parseaddr(settings.SMTP_REPLY_TO)
     if reply_addr:
         payload["replyTo"] = {"email": reply_addr, **({"name": reply_name} if reply_name else {})}
     try:
-        r = httpx.post(BREVO_URL, json=payload, timeout=settings.EMAIL_TIMEOUT_S,
-                       headers={"api-key": settings.BREVO_API_KEY, "accept": "application/json"})
+        r = httpx.post(
+            BREVO_URL,
+            json=payload,
+            timeout=settings.EMAIL_TIMEOUT_S,
+            headers={"api-key": settings.BREVO_API_KEY, "accept": "application/json"},
+        )
     except httpx.HTTPError as e:
         raise _Retry(f"{type(e).__name__}") from None  # never the request (it carries the key header)
     if r.status_code == 429 or r.status_code >= 500:

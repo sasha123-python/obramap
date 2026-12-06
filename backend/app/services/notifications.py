@@ -2,6 +2,7 @@
 they run after the request ends. Every mail links to the notification settings. Who may be emailed is decided
 by the caller: new messages / proposals respect `notify_messages`, reminders `notify_reminders`; account security
 and moderation mails always go. Deleted accounts (*.invalid) are skipped in send_email."""
+
 from html import escape as e
 
 from app.core.config import settings
@@ -28,8 +29,18 @@ def eur(cents: int, lang: str = "es") -> str:
 # chat cards in the new-message email (the stored body is Spanish)
 _PREVIEW = {
     "photo": {"es": "📷 Foto", "en": "📷 Photo", "ru": "📷 Фото", "ca": "📷 Foto"},
-    "quote": {"es": "💶 Nueva propuesta", "en": "💶 New estimate", "ru": "💶 Новое предложение", "ca": "💶 Nova proposta"},
-    "info": {"es": "📋 Detalles de la obra", "en": "📋 Job details", "ru": "📋 Детали заказа", "ca": "📋 Detalls de l'obra"},
+    "quote": {
+        "es": "💶 Nueva propuesta",
+        "en": "💶 New estimate",
+        "ru": "💶 Новое предложение",
+        "ca": "💶 Nova proposta",
+    },
+    "info": {
+        "es": "📋 Detalles de la obra",
+        "en": "📋 Job details",
+        "ru": "📋 Детали заказа",
+        "ca": "📋 Detalls de l'obra",
+    },
 }
 
 # reminder system messages (same codes as app.core.messages.SYSTEM)
@@ -51,9 +62,24 @@ _REMIND = {
 # report / warning reasons (keys of app.models.moderation.REPORT_REASONS)
 REASONS = {
     "no_payment": {"es": "No pagó", "en": "Did not pay", "ru": "Не заплатил(а)", "ca": "No va pagar"},
-    "no_show": {"es": "No se presentó", "en": "Did not show up", "ru": "Не пришёл (не пришла)", "ca": "No es va presentar"},
-    "bad_work": {"es": "Trabajo mal hecho", "en": "Poor workmanship", "ru": "Плохо выполненная работа", "ca": "Feina mal feta"},
-    "abusive": {"es": "Trato abusivo", "en": "Abusive behaviour", "ru": "Оскорбительное поведение", "ca": "Tracte abusiu"},
+    "no_show": {
+        "es": "No se presentó",
+        "en": "Did not show up",
+        "ru": "Не пришёл (не пришла)",
+        "ca": "No es va presentar",
+    },
+    "bad_work": {
+        "es": "Trabajo mal hecho",
+        "en": "Poor workmanship",
+        "ru": "Плохо выполненная работа",
+        "ca": "Feina mal feta",
+    },
+    "abusive": {
+        "es": "Trato abusivo",
+        "en": "Abusive behaviour",
+        "ru": "Оскорбительное поведение",
+        "ca": "Tracte abusiu",
+    },
     "spam_scam": {"es": "Spam o estafa", "en": "Spam or scam", "ru": "Спам или мошенничество", "ca": "Spam o estafa"},
     "other": {"es": "Otro", "en": "Other", "ru": "Другое", "ca": "Altres"},
 }
@@ -65,7 +91,10 @@ def reason_label(key: str, lang: str = "es") -> str:
 
 _FOOTER = {
     "es": ("ObraMap Barcelona · Recibes este correo por tu actividad en ObraMap.", "Configurar avisos por correo"),
-    "en": ("ObraMap Barcelona · You receive this email because of your activity on ObraMap.", "Manage email notifications"),
+    "en": (
+        "ObraMap Barcelona · You receive this email because of your activity on ObraMap.",
+        "Manage email notifications",
+    ),
     "ru": ("ObraMap Barcelona · Вы получили это письмо из-за активности в ObraMap.", "Настроить уведомления по почте"),
     "ca": ("ObraMap Barcelona · Reps aquest correu per la teva activitat a ObraMap.", "Configurar avisos per correu"),
 }
@@ -74,9 +103,11 @@ _HI = {"es": "Hola {name},", "en": "Hi {name},", "ru": "Здравствуйте
 
 
 def _btn(path: str, label: str) -> str:
-    return (f'<p style="margin:20px 0"><a href="{settings.public_origin}{path}" style="display:inline-block;'
-            f'background:#f5a623;color:#000;padding:11px 20px;border-radius:10px;text-decoration:none;'
-            f'font-weight:600">{e(label)}</a></p>')
+    return (
+        f'<p style="margin:20px 0"><a href="{settings.public_origin}{path}" style="display:inline-block;'
+        f"background:#f5a623;color:#000;padding:11px 20px;border-radius:10px;text-decoration:none;"
+        f'font-weight:600">{e(label)}</a></p>'
+    )
 
 
 def _layout(title: str, body: str, lang: str = "es") -> str:
@@ -101,14 +132,23 @@ def _text(title: str, body_text: str, lang: str = "es") -> str:
     return f"ObraMap\n\n{title}\n\n{body_text}\n\n--\n{foot}\n{cfg}: {settings.public_origin}{SETTINGS_PATH}\n"
 
 
-def _send(to: str, subject: str, paragraphs: list[str], button: tuple[str, str] | None = None,
-          quote: str | None = None, *, lang: str = "es") -> None:
+def _send(
+    to: str,
+    subject: str,
+    paragraphs: list[str],
+    button: tuple[str, str] | None = None,
+    quote: str | None = None,
+    *,
+    lang: str = "es",
+) -> None:
     lang = _norm_lang(lang)
     html = "".join(f"<p>{e(p)}</p>" for p in paragraphs)
     text = "\n\n".join(paragraphs)
     if quote:
-        html += ('<blockquote style="border-left:3px solid #f5a623;margin:0 0 12px;padding:6px 12px;color:#ccc">'
-                 f"{e(quote)}</blockquote>")
+        html += (
+            '<blockquote style="border-left:3px solid #f5a623;margin:0 0 12px;padding:6px 12px;color:#ccc">'
+            f"{e(quote)}</blockquote>"
+        )
         text += f"\n\n> {quote}"
     if button:
         html += _btn(*button)
@@ -126,7 +166,8 @@ def welcome(to: str, name: str, role: str, lang: str = "es") -> None:
     t = {
         "es": (
             "Tu cuenta de ObraMap está lista",
-            "Publica tu obra en el mapa y recibe presupuestos de profesionales cercanos." if role == "client"
+            "Publica tu obra en el mapa y recibe presupuestos de profesionales cercanos."
+            if role == "client"
             else "Completa tu perfil y envía presupuestos a las obras cercanas.",
             "Hemos creado tu cuenta en ObraMap con este correo. {what}",
             "Si no has sido tú, responde a este correo y la eliminaremos.",
@@ -134,7 +175,8 @@ def welcome(to: str, name: str, role: str, lang: str = "es") -> None:
         ),
         "en": (
             "Your ObraMap account is ready",
-            "Post your job on the map and receive estimates from nearby professionals." if role == "client"
+            "Post your job on the map and receive estimates from nearby professionals."
+            if role == "client"
             else "Complete your profile and send estimates to nearby jobs.",
             "We created your ObraMap account with this email. {what}",
             "If this wasn't you, reply to this email and we will delete it.",
@@ -142,7 +184,8 @@ def welcome(to: str, name: str, role: str, lang: str = "es") -> None:
         ),
         "ru": (
             "Ваш аккаунт ObraMap готов",
-            "Публикуйте заказы на карте и получайте предложения от мастеров рядом." if role == "client"
+            "Публикуйте заказы на карте и получайте предложения от мастеров рядом."
+            if role == "client"
             else "Заполните профиль и отправляйте предложения по ближайшим заказам.",
             "Мы создали ваш аккаунт ObraMap с этой почтой. {what}",
             "Если это были не вы, ответьте на это письмо и мы удалим аккаунт.",
@@ -150,7 +193,8 @@ def welcome(to: str, name: str, role: str, lang: str = "es") -> None:
         ),
         "ca": (
             "El teu compte d'ObraMap està llest",
-            "Publica la teva obra al mapa i rep pressupostos de professionals propers." if role == "client"
+            "Publica la teva obra al mapa i rep pressupostos de professionals propers."
+            if role == "client"
             else "Completa el teu perfil i envia pressupostos a les obres properes.",
             "Hem creat el teu compte a ObraMap amb aquest correu. {what}",
             "Si no has estat tu, respon a aquest correu i l'eliminarem.",
@@ -165,7 +209,9 @@ def verify_email(to: str, name: str, role: str, link: str, hours: int, lang: str
     t = {
         "es": (
             "Confirma tu email en ObraMap",
-            "publicar obras y escribir a profesionales" if role == "client" else "enviar presupuestos y escribir a clientes",
+            "publicar obras y escribir a profesionales"
+            if role == "client"
+            else "enviar presupuestos y escribir a clientes",
             "Gracias por crear tu cuenta en ObraMap. Confirma que este correo es tuyo para poder {what}.",
             f"El enlace funciona una sola vez y caduca en {hours} horas. Si no has creado una cuenta, ignora este correo.",
             "Confirmar mi email",
@@ -186,7 +232,9 @@ def verify_email(to: str, name: str, role: str, link: str, hours: int, lang: str
         ),
         "ca": (
             "Confirma el teu correu a ObraMap",
-            "publicar obres i escriure a professionals" if role == "client" else "enviar pressupostos i escriure a clients",
+            "publicar obres i escriure a professionals"
+            if role == "client"
+            else "enviar pressupostos i escriure a clients",
             "Gràcies per crear el teu compte a ObraMap. Confirma que aquest correu és teu per poder {what}.",
             f"L'enllaç funciona una sola vegada i caduca en {hours} hores. Si no has creat un compte, ignora aquest correu.",
             "Confirmar el meu correu",
@@ -289,7 +337,8 @@ def register_attempt(to: str, name: str, *, verified: bool, lang: str = "es") ->
     t = {
         "es": (
             "Alguien intentó registrarse con tu email en ObraMap",
-            "Ya tienes una cuenta en ObraMap con este correo; tu cuenta sigue segura." if verified
+            "Ya tienes una cuenta en ObraMap con este correo; tu cuenta sigue segura."
+            if verified
             else "Existe una cuenta pendiente de confirmar con este correo. Si fuiste tú, confirma el enlace anterior o usa «¿Olvidaste tu contraseña?».",
             "Alguien ha intentado crear una cuenta en ObraMap usando esta dirección de correo. {d}",
             "Si no has sido tú, puedes ignorar este mensaje.",
@@ -297,7 +346,8 @@ def register_attempt(to: str, name: str, *, verified: bool, lang: str = "es") ->
         ),
         "en": (
             "Someone tried to sign up with your email on ObraMap",
-            "You already have an ObraMap account with this email; your account remains safe." if verified
+            "You already have an ObraMap account with this email; your account remains safe."
+            if verified
             else "There is an unconfirmed account with this email. If it was you, confirm the previous link or use «Forgot password?».",
             "Someone tried to create an ObraMap account using this email address. {d}",
             "If this wasn't you, you can ignore this message.",
@@ -305,7 +355,8 @@ def register_attempt(to: str, name: str, *, verified: bool, lang: str = "es") ->
         ),
         "ru": (
             "Попытка регистрации с вашим email в ObraMap",
-            "У вас уже есть аккаунт ObraMap с этой почтой; ваш аккаунт в безопасности." if verified
+            "У вас уже есть аккаунт ObraMap с этой почтой; ваш аккаунт в безопасности."
+            if verified
             else "С этой почтой есть неподтверждённый аккаунт. Если это вы, перейдите по предыдущей ссылке или воспользуйтесь «Забыли пароль?».",
             "Кто-то попытался создать аккаунт ObraMap с вашим адресом почты. {d}",
             "Если это были не вы, просто проигнорируйте это письмо.",
@@ -313,7 +364,8 @@ def register_attempt(to: str, name: str, *, verified: bool, lang: str = "es") ->
         ),
         "ca": (
             "Algú ha intentat registrar-se amb el teu correu a ObraMap",
-            "Ja tens un compte a ObraMap amb aquest correu; el teu compte continua segur." if verified
+            "Ja tens un compte a ObraMap amb aquest correu; el teu compte continua segur."
+            if verified
             else "Hi ha un compte pendent de confirmar amb aquest correu. Si vas ser tu, confirma l'enllaç anterior o fes servir «Has oblidat la contrasenya?».",
             "Algú ha intentat crear un compte a ObraMap amb aquesta adreça de correu. {d}",
             "Si no has estat tu, pots ignorar aquest missatge.",
@@ -386,8 +438,9 @@ def password_changed(to: str, name: str, lang: str = "es") -> None:
 
 
 # ── chat + proposals (notify_messages) ──
-def new_message(to: str, name: str, from_name: str, preview: str, conversation_id: int, lang: str = "es",
-                kind: str = "text") -> None:
+def new_message(
+    to: str, name: str, from_name: str, preview: str, conversation_id: int, lang: str = "es", kind: str = "text"
+) -> None:
     l = _norm_lang(lang)
     preview = _PREVIEW[kind][l] if kind in _PREVIEW else preview
     t = {
@@ -399,15 +452,32 @@ def new_message(to: str, name: str, from_name: str, preview: str, conversation_i
     _send(to, t[0], [_hi(l, name), t[1]], (f"/messages.html?c={conversation_id}", t[2]), quote=preview, lang=l)
 
 
-def new_quote(to: str, client_name: str, job_title: str, pro_name: str, price_cents: int, job_id: int,
-              lang: str = "es") -> None:
+def new_quote(
+    to: str, client_name: str, job_title: str, pro_name: str, price_cents: int, job_id: int, lang: str = "es"
+) -> None:
     l = _norm_lang(lang)
     p = eur(price_cents, l)
     t = {
-        "es": (f"Nuevo presupuesto para «{job_title}»", f"{pro_name} te ha enviado un presupuesto de {p} para «{job_title}».", "Ver presupuestos"),
-        "en": (f"New estimate for «{job_title}»", f"{pro_name} sent you an estimate of {p} for «{job_title}».", "View estimates"),
-        "ru": (f"Новое предложение для «{job_title}»", f"{pro_name} отправил(а) предложение на {p} для заказа «{job_title}».", "Смотреть предложения"),
-        "ca": (f"Nou pressupost per a «{job_title}»", f"{pro_name} t'ha enviat un pressupost de {p} per a «{job_title}».", "Veure pressupostos"),
+        "es": (
+            f"Nuevo presupuesto para «{job_title}»",
+            f"{pro_name} te ha enviado un presupuesto de {p} para «{job_title}».",
+            "Ver presupuestos",
+        ),
+        "en": (
+            f"New estimate for «{job_title}»",
+            f"{pro_name} sent you an estimate of {p} for «{job_title}».",
+            "View estimates",
+        ),
+        "ru": (
+            f"Новое предложение для «{job_title}»",
+            f"{pro_name} отправил(а) предложение на {p} для заказа «{job_title}».",
+            "Смотреть предложения",
+        ),
+        "ca": (
+            f"Nou pressupost per a «{job_title}»",
+            f"{pro_name} t'ha enviat un pressupost de {p} per a «{job_title}».",
+            "Veure pressupostos",
+        ),
     }[l]
     _send(to, t[0], [_hi(l, client_name), t[1]], (f"/dashboard.html#job-{job_id}", t[2]), lang=l)
 
@@ -544,7 +614,12 @@ def reminder(to: str, name: str, job_title: str, code: str, params: dict, lang: 
         "ru": f"Напоминание: «{job_title}»",
         "ca": f"Recordatori: «{job_title}»",
     }[l]
-    btn = {"es": "Ir a mis mensajes", "en": "Go to my messages", "ru": "Перейти к сообщениям", "ca": "Anar als meus missatges"}[l]
+    btn = {
+        "es": "Ir a mis mensajes",
+        "en": "Go to my messages",
+        "ru": "Перейти к сообщениям",
+        "ca": "Anar als meus missatges",
+    }[l]
     _send(to, subj, [_hi(l, name), text_], ("/messages.html", btn), lang=l)
 
 

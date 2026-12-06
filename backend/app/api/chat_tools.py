@@ -1,5 +1,6 @@
 """Messenger productivity tools: quick replies (everyone), proposal templates and auto-reply (contractors).
 Everything is per user: other users' rows are invisible (404)."""
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -101,7 +102,9 @@ async def get_auto_reply(user: User = Depends(require_contractor), db: AsyncSess
 
 
 @router.put("/auto-reply", response_model=AutoReplyIO)
-async def set_auto_reply(data: AutoReplyIO, user: User = Depends(require_contractor), db: AsyncSession = Depends(get_db)):
+async def set_auto_reply(
+    data: AutoReplyIO, user: User = Depends(require_contractor), db: AsyncSession = Depends(get_db)
+):
     prof = await _profile(db, user)
     prof.auto_reply = data.text
     await db.commit()

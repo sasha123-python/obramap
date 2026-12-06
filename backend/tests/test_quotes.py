@@ -34,8 +34,9 @@ async def test_quote_rules(client):
     bad = await p2.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 0, "message": "precio cero invalido"})
     assert bad.status_code == 422
     # client cannot quote; contractor without profile cannot quote
-    assert (await client.post(f"/api/jobs/{job['id']}/quotes",
-                              json={"price_cents": 2500, "message": "soy cliente"})).status_code == 403
+    assert (
+        await client.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 2500, "message": "soy cliente"})
+    ).status_code == 403
     async with new_client() as np:
         await make_user(np, email="np@test.es", role="contractor")
         r = await np.post(f"/api/jobs/{job['id']}/quotes", json={"price_cents": 2500, "message": "sin perfil aun"})
@@ -83,8 +84,9 @@ async def test_concurrent_accept_only_one_wins(client):
     job, (p1, p2) = await setup_job_with_pros(client)
     q1 = await quote(p1, job["id"])
     q2 = await quote(p2, job["id"])
-    r1, r2 = await asyncio.gather(client.post(f"/api/quotes/{q1['id']}/accept"),
-                                  client.post(f"/api/quotes/{q2['id']}/accept"))
+    r1, r2 = await asyncio.gather(
+        client.post(f"/api/quotes/{q1['id']}/accept"), client.post(f"/api/quotes/{q2['id']}/accept")
+    )
     assert sorted([r1.status_code, r2.status_code]) == [200, 409]
     accepted = [q for q in (await client.get(f"/api/jobs/{job['id']}/quotes")).json() if q["status"] == "accepted"]
     assert len(accepted) == 1
@@ -107,10 +109,12 @@ async def test_cannot_accept_on_expired_job(client, db):
     from sqlalchemy import update
 
     from app.models.job import Job
+
     job, (p1,) = await setup_job_with_pros(client, n=1)
     q = await quote(p1, job["id"])
-    await db.execute(update(Job).where(Job.id == job["id"])
-                     .values(expires_at=datetime.now(timezone.utc) - timedelta(minutes=1)))
+    await db.execute(
+        update(Job).where(Job.id == job["id"]).values(expires_at=datetime.now(timezone.utc) - timedelta(minutes=1))
+    )
     await db.commit()
     assert (await client.post(f"/api/quotes/{q['id']}/accept")).status_code == 409
     await p1.aclose()

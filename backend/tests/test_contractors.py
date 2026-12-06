@@ -21,8 +21,9 @@ async def test_only_contractor_can_have_profile(client):
 async def test_upsert_profile_and_public_view(client):
     me = await make_pro(client)
     assert me["base_address"] and me["categories"] == ["plumbing"] and "has_stripe_account" not in me
-    me2 = (await client.put("/api/contractors/me",
-                            json=profile_body(categories=["plumbing", "electrical", "plumbing"]))).json()
+    me2 = (
+        await client.put("/api/contractors/me", json=profile_body(categories=["plumbing", "electrical", "plumbing"]))
+    ).json()
     assert me2["categories"] == ["plumbing", "electrical"]
     async with new_client() as anon:
         pub = (await anon.get(f"/api/contractors/{me['id']}")).json()
@@ -35,8 +36,9 @@ async def test_search_category_radius_rating(client, db):
         b = await make_pro(c2, email="b@test.es", name="Bea", at=BARCELONETA, categories=["painting", "plumbing"])
     async with new_client() as c3:
         await make_pro(c3, email="c@test.es", name="Carla", at=BADALONA, categories=["electrical"])
-    await db.execute(update(ContractorProfile).where(ContractorProfile.user_id == b["id"])
-                     .values(rating_avg=4.8, rating_count=5))
+    await db.execute(
+        update(ContractorProfile).where(ContractorProfile.user_id == b["id"]).values(rating_avg=4.8, rating_count=5)
+    )
     await db.commit()
 
     here = {"lat": SAGRADA[0], "lng": SAGRADA[1], "radius_km": 4}
@@ -56,8 +58,9 @@ async def test_photo_upload_validation(client):
     assert r.status_code == 201 and r.json()["photos"][0].startswith("/uploads/")
     fake = await client.post("/api/contractors/me/photos", files={"file": ("x.png", b"<script>", "image/png")})
     assert fake.status_code == 415
-    big = await client.post("/api/contractors/me/photos",
-                            files={"file": ("b.png", PNG + b"0" * (5 * 1024 * 1024), "image/png")})
+    big = await client.post(
+        "/api/contractors/me/photos", files={"file": ("b.png", PNG + b"0" * (5 * 1024 * 1024), "image/png")}
+    )
     assert big.status_code == 413
     name = r.json()["photos"][0].rsplit("/", 1)[1]
     assert (await client.delete("/api/contractors/me/photos/..%2F..%2Fsecret")).status_code in (404, 405)

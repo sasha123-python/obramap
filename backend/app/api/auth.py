@@ -1,4 +1,5 @@
 """Email + password auth: register, login (lockout after N fails), logout (this session / all), password, me."""
+
 import asyncio
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -15,8 +16,14 @@ from app.core.db import get_db
 from app.core.deps import get_current_user, get_optional_user, session_user
 from app.core.messages import ok
 from app.core.security import (
-    clear_auth_cookie, hash_password, login_limiter, register_limiter, reset_limiter,
-    set_auth_cookie, verify_limiter, verify_password,
+    clear_auth_cookie,
+    hash_password,
+    login_limiter,
+    register_limiter,
+    reset_limiter,
+    set_auth_cookie,
+    verify_limiter,
+    verify_password,
 )
 from app.models.user import EmailToken, RevokedToken, Role, User
 from app.schemas.user import LoginIn, RegisterIn, UserOut, UserUpdate
@@ -33,37 +40,46 @@ async def _user_out(db: AsyncSession, user: User) -> UserOut:
     warnings = []
     if user.warnings_count:
         from app.models.moderation import UserWarning
-        warnings = (await db.scalars(
-            select(UserWarning).where(UserWarning.user_id == user.id, UserWarning.revoked_at.is_(None))
-            .order_by(UserWarning.created_at.desc())
-        )).all()
+
+        warnings = (
+            await db.scalars(
+                select(UserWarning)
+                .where(UserWarning.user_id == user.id, UserWarning.revoked_at.is_(None))
+                .order_by(UserWarning.created_at.desc())
+            )
+        ).all()
     return UserOut.of(user, warnings)
 
 
 async def _can_reclaim_unverified(db: AsyncSession, user: User, now: datetime) -> bool:
     """An unconfirmed password account older than EMAIL_TOKEN_HOURS (24 h) can be overwritten by the real
     owner of the address. Never touch verified, Google, deleted, banned, or admin-journal accounts."""
-    if (user.email_verified_at is not None or user.google_sub is not None
-            or user.deleted_at is not None or user.banned_at is not None):
+    if (
+        user.email_verified_at is not None
+        or user.google_sub is not None
+        or user.deleted_at is not None
+        or user.banned_at is not None
+    ):
         return False
     if user.created_at > now - timedelta(hours=settings.EMAIL_TOKEN_HOURS):
         return False
     from app.models.moderation import AdminAction
+
     has_journal = await db.scalar(select(AdminAction.id).where(AdminAction.admin_id == user.id).limit(1))
     return not has_journal
 
 
 @router.post("/register", status_code=202, dependencies=[Depends(register_limiter)])
-async def register(data: RegisterIn, request: Request, bg: BackgroundTasks,
-                   db: AsyncSession = Depends(get_db)):
+async def register(data: RegisterIn, request: Request, bg: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     """Always returns the same 202 body without setting a session cookie, so sign-up never reveals whether an
     email is already registered. New address → confirmation link; existing address → security notice to owner."""
     now = datetime.now(timezone.utc)
     pending_token = secrets.token_urlsafe(32)
     if await is_banned_email(db, data.email):  # a banned account keeps only the HMAC of its address
         await asyncio.to_thread(verify_password, data.password, None)
-        raise HTTPException(status.HTTP_403_FORBIDDEN,
-                            "Esta cuenta ha sido suspendida permanentemente y no puede volver a registrarse.")
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Esta cuenta ha sido suspendida permanentemente y no puede volver a registrarse."
+        )
     existing = await db.scalar(select(User).where(User.email == data.email).with_for_update())
     if existing:
         if await _can_reclaim_unverified(db, existing, now):
@@ -74,18 +90,30 @@ async def register(data: RegisterIn, request: Request, bg: BackgroundTasks,
         else:
             await asyncio.to_thread(verify_password, data.password, None)  # keep timing close to a real sign-up
             if existing.is_active and existing.deleted_at is None:
-                bg.add_task(notifications.register_attempt, existing.email, existing.name,
-                            verified=existing.email_verified, lang=existing.lang)
+                bg.add_task(
+                    notifications.register_attempt,
+                    existing.email,
+                    existing.name,
+                    verified=existing.email_verified,
+                    lang=existing.lang,
+                )
             return {**_REG_OK, "pending_token": pending_token}
-    user = User(email=data.email, name=data.name, role=Role(data.role),
-                password_hash=await asyncio.to_thread(hash_password, data.password),
-                terms_version=settings.TERMS_VERSION, terms_accepted_at=now,
-                newsletter=data.newsletter, lang=data.lang)
+    user = User(
+        email=data.email,
+        name=data.name,
+        role=Role(data.role),
+        password_hash=await asyncio.to_thread(hash_password, data.password),
+        terms_version=settings.TERMS_VERSION,
+        terms_accepted_at=now,
+        newsletter=data.newsletter,
+        lang=data.lang,
+    )
     db.add(user)
     await db.flush()
     await log_consent_from_cookie(db, request, user.id)
-    await verification.issue(db, bg, user, verification.VERIFY,
-                             claim_hash=verification.hash_token(pending_token))  # welcome + «Confirmar mi email»
+    await verification.issue(
+        db, bg, user, verification.VERIFY, claim_hash=verification.hash_token(pending_token)
+    )  # welcome + «Confirmar mi email»
     await db.commit()
     return {**_REG_OK, "pending_token": pending_token}
 
@@ -96,20 +124,29 @@ class PollIn(BaseModel):
 
 
 @router.post("/register/poll")
-async def poll_registration(data: PollIn, request: Request, response: Response,
-                            db: AsyncSession = Depends(get_db)):
+async def poll_registration(data: PollIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     """Cross-device auto-login: the registering tab polls with its one-time pending_token. Always returns
     {status: 'pending'} until the email owner clicks the confirmation link (even on another device), then sets
     the httpOnly session cookie once and burns the claim token."""
     t = await verification.find_by_claim(db, data.pending_token, lock=True)
     now = datetime.now(timezone.utc)
-    if (not t or t.purpose != verification.VERIFY or t.used_at is None
-            or t.claimed_at is not None or verification.expired(t)
-            or t.used_at < now - timedelta(minutes=15)):
+    if (
+        not t
+        or t.purpose != verification.VERIFY
+        or t.used_at is None
+        or t.claimed_at is not None
+        or verification.expired(t)
+        or t.used_at < now - timedelta(minutes=15)
+    ):
         return {"status": "pending"}
     user = await db.scalar(select(User).where(User.id == t.user_id).with_for_update())
-    if (not user or user.deleted_at is not None or not user.is_active
-            or user.banned_at is not None or user.email_verified_at is None):
+    if (
+        not user
+        or user.deleted_at is not None
+        or not user.is_active
+        or user.banned_at is not None
+        or user.email_verified_at is None
+    ):
         return {"status": "pending"}
     t.claimed_at = now
     await log_consent_from_cookie(db, request, user.id)
@@ -129,8 +166,9 @@ class ResendIn(BaseModel):
 
 
 @router.post("/verify-email", dependencies=[Depends(verify_limiter)])
-async def verify_email(data: TokenIn, request: Request, response: Response,
-                       bg: BackgroundTasks, db: AsyncSession = Depends(get_db)):
+async def verify_email(
+    data: TokenIn, request: Request, response: Response, bg: BackgroundTasks, db: AsyncSession = Depends(get_db)
+):
     """200 {purpose, email} · 410 expired (verificar.html offers «Enviar un enlace nuevo») · 400 invalid / used.
     Sets the httpOnly session cookie so opening the link from email signs the user in right away."""
     t = await verification.find(db, data.token, lock=True)
@@ -140,8 +178,9 @@ async def verify_email(data: TokenIn, request: Request, response: Response,
     if not user or user.deleted_at is not None or not user.is_active or user.banned_at is not None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
     if t.purpose == verification.CHANGE and t.email != user.pending_email:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Este enlace ya no es válido: el cambio de email se canceló "
-                                                         "o se pidió otro.")
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Este enlace ya no es válido: el cambio de email se canceló o se pidió otro."
+        )
     if t.purpose == verification.VERIFY and t.email != user.email:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "El enlace no es válido o ya se ha usado.")
     if verification.expired(t):
@@ -166,8 +205,12 @@ async def verify_email(data: TokenIn, request: Request, response: Response,
 
 
 @router.post("/verify-email/resend", status_code=202, dependencies=[Depends(verify_limiter)])
-async def resend_verification(bg: BackgroundTasks, data: ResendIn | None = None,
-                              user: User | None = Depends(get_optional_user), db: AsyncSession = Depends(get_db)):
+async def resend_verification(
+    bg: BackgroundTasks,
+    data: ResendIn | None = None,
+    user: User | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_db),
+):
     """«Reenviar»: logged in → a link for whatever is pending (sign-up address or new address);
     from an expired link (not logged in) → a fresh link of the same kind. 1 per 2 min, 5 per day.
     Always returns the same neutral 202 body without echoing the email address."""
@@ -211,8 +254,10 @@ async def login(data: LoginIn, request: Request, response: Response, db: AsyncSe
     # reveals that the email exists (no 423 account-enumeration oracle)
     ok = await asyncio.to_thread(verify_password, data.password, None if (not user or locked) else user.password_hash)
     if user and user.banned_at is not None and ok:
-        raise HTTPException(status.HTTP_403_FORBIDDEN,
-                            "Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.")
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.",
+        )
     if not user or not user.is_active or user.banned_at is not None or locked:
         raise _INVALID
     if not ok:
@@ -313,9 +358,15 @@ async def confirm_password_reset(data: ResetConfirmIn, bg: BackgroundTasks, db: 
     now = datetime.now(timezone.utc)
     t.used_at = now
     # burn any older reset links for this user too
-    await db.execute(update(EmailToken).where(
-        EmailToken.user_id == user.id, EmailToken.purpose == verification.RESET, EmailToken.used_at.is_(None),
-    ).values(used_at=now))
+    await db.execute(
+        update(EmailToken)
+        .where(
+            EmailToken.user_id == user.id,
+            EmailToken.purpose == verification.RESET,
+            EmailToken.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
     user.password_hash = await asyncio.to_thread(hash_password, data.new_password)
     user.failed_logins, user.locked_until = 0, None
     if user.email_verified_at is None:
@@ -328,8 +379,13 @@ async def confirm_password_reset(data: ResetConfirmIn, bg: BackgroundTasks, db: 
 
 
 @router.post("/password", status_code=204, dependencies=[Depends(login_limiter)])
-async def change_password(data: PasswordIn, request: Request, response: Response,
-                          user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def change_password(
+    data: PasswordIn,
+    request: Request,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     """New password → all other sessions end; this browser gets a fresh cookie."""
     if not await asyncio.to_thread(verify_password, data.current_password, user.password_hash):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "La contraseña actual no es correcta")
@@ -352,16 +408,25 @@ async def me(user: User = Depends(get_current_user), db: AsyncSession = Depends(
 
 
 @router.patch("/me", response_model=UserOut)
-async def update_me(data: UserUpdate, request: Request, response: Response,
-                    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def update_me(
+    data: UserUpdate,
+    request: Request,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     changes = data.model_dump(exclude_unset=True)
     if "role" in changes and changes["role"] != user.role.value:
         from app.models.job import Job
         from app.models.quote import Quote
-        busy_ = await db.scalar(select(Job.id).where(Job.owner_id == user.id).limit(1)) or \
-            await db.scalar(select(Quote.id).where(Quote.contractor_id == user.id).limit(1))
+
+        busy_ = await db.scalar(select(Job.id).where(Job.owner_id == user.id).limit(1)) or await db.scalar(
+            select(Quote.id).where(Quote.contractor_id == user.id).limit(1)
+        )
         if busy_:
-            raise HTTPException(status.HTTP_409_CONFLICT, "No puedes cambiar de rol con obras o presupuestos existentes")
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "No puedes cambiar de rol con obras o presupuestos existentes"
+            )
     if "role" in changes:
         user.role = Role(changes.pop("role"))
         set_auth_cookie(response, user, bool(request.state.claims.get("rem")))  # refresh role claim

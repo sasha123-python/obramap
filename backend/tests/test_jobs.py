@@ -79,8 +79,9 @@ async def test_owner_update_and_delete_only(client):
 async def test_auto_expire(client, db):
     await make_user(client)
     job = await make_job(client)
-    await db.execute(update(Job).where(Job.id == job["id"])
-                     .values(expires_at=datetime.now(timezone.utc) - timedelta(minutes=1)))
+    await db.execute(
+        update(Job).where(Job.id == job["id"]).values(expires_at=datetime.now(timezone.utc) - timedelta(minutes=1))
+    )
     await db.commit()
     assert (await client.get("/api/jobs")).json() == []
     assert (await client.get(f"/api/jobs/{job['id']}")).json()["status"] == "expired"
@@ -101,8 +102,12 @@ async def test_contact_only_for_contractor(client):
         await make_pro(pro, email="pro@test.es")
         r = await pro.get(f"/api/jobs/{job['id']}/contact")
         assert r.status_code == 200
-        assert r.json() == {"name": "Ana López", "email": "ana@test.es",
-                            "phone": "+34 611 222 333", "address": "Carrer de Mallorca 401"}
+        assert r.json() == {
+            "name": "Ana López",
+            "email": "ana@test.es",
+            "phone": "+34 611 222 333",
+            "address": "Carrer de Mallorca 401",
+        }
 
 
 async def test_contact_in_progress_only_for_hired_pro(client):
@@ -136,11 +141,13 @@ async def test_mine_lists_all_statuses(client):
 
 async def test_geocode_uses_cache(client, monkeypatch):
     from app.services import geo
+
     calls = []
 
     async def fake(q):
         calls.append(q)
         return [{"label": "Carrer de Mallorca, Barcelona", "lat": 41.4, "lng": 2.17, "district": "Eixample"}]
+
     monkeypatch.setattr(geo, "_fetch_nominatim", fake)
     a = await client.get("/api/geo/search", params={"q": "Carrer  de Mallorca"})
     b = await client.get("/api/geo/search", params={"q": "carrer de mallorca "})

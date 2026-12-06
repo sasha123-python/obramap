@@ -1,5 +1,6 @@
 """Mail: Brevo provider (mocked HTTP), retries, templates (HTML + text + settings link), opt-out, deleted
 accounts, rate limit of chat emails."""
+
 import logging
 from datetime import timedelta
 
@@ -36,6 +37,7 @@ def brevo(monkeypatch):
         if code == "timeout":
             raise httpx.ConnectTimeout("timed out")
         return httpx.Response(code, json={"messageId": "<1@brevo>"} if code < 300 else {"message": "bad"})
+
     monkeypatch.setattr(em.httpx, "post", fake_post)
     return sent, state
 
@@ -145,17 +147,16 @@ async def test_work_done_and_confirmed_mails(client, db):
     job, pro = await scenario(client)
     OUTBOX.clear()
     assert (await pro.post(f"/api/jobs/{job['id']}/done")).status_code == 200
-    assert [m["Subject"] for m in OUTBOX if m["To"] == "ana@test.es"] == [
-        f"Trabajo terminado: «{job['title']}»"]
+    assert [m["Subject"] for m in OUTBOX if m["To"] == "ana@test.es"] == [f"Trabajo terminado: «{job['title']}»"]
     OUTBOX.clear()
     assert (await client.post(f"/api/jobs/{job['id']}/confirm")).status_code == 200
-    assert [m["Subject"] for m in OUTBOX if m["To"] == "pro@test.es"] == [
-        f"Obra confirmada: «{job['title']}»"]
+    assert [m["Subject"] for m in OUTBOX if m["To"] == "pro@test.es"] == [f"Obra confirmada: «{job['title']}»"]
     await pro.aclose()
 
 
 async def test_reminder_mail_respects_opt_out(client, db):
     from app.services import chat
+
     await make_user(client)
     job = await make_job(client)
     pro = new_client()
@@ -164,7 +165,10 @@ async def test_reminder_mail_respects_opt_out(client, db):
     await client.patch("/api/auth/me", json={"notify_reminders": False})
     await db.execute(update(Job).values(created_at=Job.created_at - timedelta(days=5)))
     from app.models.quote import Quote
-    await db.execute(update(Quote).values(created_at=Quote.created_at - timedelta(hours=settings.REMIND_QUOTE_HOURS + 1)))
+
+    await db.execute(
+        update(Quote).values(created_at=Quote.created_at - timedelta(hours=settings.REMIND_QUOTE_HOURS + 1))
+    )
     await db.commit()
     OUTBOX.clear()
     assert await chat.run_reminders() == 1  # the chat reminder is still posted
@@ -183,6 +187,7 @@ async def test_deleted_user_gets_no_mail(client, db):
     await db.commit()
     OUTBOX.clear()
     from app.models.conversation import Conversation
+
     await db.execute(update(Conversation).values(client_emailed_at=None))
     await db.commit()
     await pro.post(f"/api/conversations/{cid}/messages", json={"text": "¿Sigues ahí?"})

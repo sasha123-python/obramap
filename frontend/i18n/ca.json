@@ -1,5 +1,4 @@
 {
-  "lang_name": "Català",
   "meta": {
     "index_title": "ObraMap Barcelona — obres i professionals al mapa",
     "index_desc": "Publica la teva obra a Barcelona i rep pressupostos de professionals propers.",
@@ -115,10 +114,6 @@
     "loading": "Carregant obres a Barcelona…",
     "active_jobs": "Obres actives",
     "active_pros": "Professionals",
-    "job_one": "feina",
-    "job_many": "feines",
-    "pro_one": "professional",
-    "pro_many": "professionals",
     "search": "Cercar",
     "search_ph": "Cercar…",
     "categories": "Categories",
@@ -153,7 +148,6 @@
     "report_job": "⚑ Denunciar l'anunci",
     "center_map": "🗺 Centrar al mapa",
     "view_profile": "👤 Veure el perfil complet",
-    "report_pro": "⚑ Denunciar el professional",
     "no_geo": "El teu navegador no permet la geolocalització",
     "geo_failed": "No s'ha pogut obtenir la teva ubicació"
   },
@@ -182,8 +176,6 @@
     "phone_hint": "Només el veuran professionals registrats.",
     "photos": "Fotos (opcional, màx. 5)",
     "photos_drop": "📷 Arrossega fotos aquí o <b>tria-les del dispositiu</b> (màx. {max}, JPG/PNG/WEBP ≤ 5 MB)",
-    "cancel": "Cancel·lar",
-    "close": "Tancar",
     "submit": "Publicar",
     "save": "Desar els canvis",
     "created": "Obra publicada!",
@@ -281,7 +273,6 @@
     "google_off_reg": "El registre amb Google encara no està disponible. Fes servir el teu correu i una contrasenya.",
     "google_error": "Error amb Google",
     "allow_popups": "Permet les finestres emergents per entrar amb Google",
-    "accept_terms": "Tinc 18 anys o més i accepto els Termes i la Política de privacitat",
     "accept_terms_html": "Tinc 18 anys o més i accepto els <a href=\"/terminos.html\" target=\"_blank\" rel=\"noopener\">Termes d'ús</a> i la <a href=\"/privacidad.html\" target=\"_blank\" rel=\"noopener\">Política de privacitat</a>. <b>Obligatori</b>",
     "need_terms": "Per crear el compte confirma que tens 18 anys o més i accepta els Termes i la Política de privacitat",
     "newsletter": "Vull rebre novetats (opcional)",
@@ -331,9 +322,7 @@
     "remove": "Treure de preferits",
     "added": "Afegit a preferits",
     "removed": "Tret de preferits",
-    "empty": "Encara no tens preferits desats.",
-    "jobs_tab": "Obres desades",
-    "pros_tab": "Professionals desats"
+    "empty": "Encara no tens preferits desats."
   },
   "dash": {
     "hello": "Hola, {name}",

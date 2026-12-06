@@ -1,4 +1,5 @@
 """Async Alembic env. URL comes from app settings (or -x db_url=...)."""
+
 import asyncio
 from logging.config import fileConfig
 
@@ -16,6 +17,7 @@ if config.config_file_name:
 
 target_metadata = Base.metadata
 DB_URL = context.get_x_argument(as_dictionary=True).get("db_url", settings.DATABASE_URL)
+
 
 def include_object(obj, name, type_, reflected, compare_to):
     # Ignore tables that exist in the DB but not in our models (PostGIS: spatial_ref_sys etc.)

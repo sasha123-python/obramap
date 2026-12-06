@@ -2,6 +2,7 @@
 
 Skipped unless E2E=1 (the default `pytest -q` skips E2E).
 Uses demo accounts from seed.py (cliente@demo.es, pro1@demo.es, admin@demo.es)."""
+
 import os
 import re
 import time
@@ -77,8 +78,10 @@ class Api:
         self.http = httpx.Client(base_url=f"{BASE}/api", timeout=60, headers={"Origin": BASE})
         r = self.http.post("/auth/login", json={"email": email, "password": PWD})
         if r.status_code == 401 and register_as:
-            reg = self.http.post("/auth/register", json={"email": email, "password": PWD, "name": name,
-                                                         "role": register_as, "accept_terms": True})
+            reg = self.http.post(
+                "/auth/register",
+                json={"email": email, "password": PWD, "name": name, "role": register_as, "accept_terms": True},
+            )
             assert reg.status_code == 202, f"register {email}: {reg.status_code} {reg.text}"
             mark_verified(email)
             r = self.http.post("/auth/login", json={"email": email, "password": PWD})
@@ -128,18 +131,30 @@ def admin_api(local_only):
 @pytest.fixture
 def deal(client_api, pro_api):
     """Factory: new job (client) → optional chat → quote (pro1) → accepted."""
+
     def make(price_cents=12300, chat=False, title="E2E obra"):
-        job = client_api.post("/jobs", {
-            "title": f"{title} {int(time.time() * 1000) % 10**8}", "description": "Prueba automática E2E.",
-            "category": "renovation", "budget_cents": price_cents, "address": "Carrer de Mallorca 401",
-            "district": "Eixample", "lat": 41.4036, "lng": 2.1744})
+        job = client_api.post(
+            "/jobs",
+            {
+                "title": f"{title} {int(time.time() * 1000) % 10**8}",
+                "description": "Prueba automática E2E.",
+                "category": "renovation",
+                "budget_cents": price_cents,
+                "address": "Carrer de Mallorca 401",
+                "district": "Eixample",
+                "lat": 41.4036,
+                "lng": 2.1744,
+            },
+        )
         conv_id = None
         if chat:
             conv_id = pro_api.post("/conversations", {"job_id": job["id"]})["id"]
-        q = pro_api.post(f"/jobs/{job['id']}/quotes", {"price_cents": price_cents, "days": 3,
-                                                       "message": "Presupuesto de prueba E2E"})
+        q = pro_api.post(
+            f"/jobs/{job['id']}/quotes", {"price_cents": price_cents, "days": 3, "message": "Presupuesto de prueba E2E"}
+        )
         client_api.post(f"/quotes/{q['id']}/accept")
         return {"job_id": job["id"], "price": price_cents, "conv_id": conv_id}
+
     return make
 
 
@@ -147,9 +162,14 @@ def deal(client_api, pro_api):
 def consent_cookie(categories="", version=None):
     from urllib.parse import quote
     from app.core.config import settings
+
     v = version or settings.COOKIE_POLICY_VERSION
-    return {"name": "obramap_consent", "value": quote(f"v={v}&t={int(time.time())}&c={categories}"),
-            "domain": urlparse(BASE).hostname, "path": "/"}
+    return {
+        "name": "obramap_consent",
+        "value": quote(f"v={v}&t={int(time.time())}&c={categories}"),
+        "domain": urlparse(BASE).hostname,
+        "path": "/",
+    }
 
 
 @pytest.fixture
@@ -158,14 +178,19 @@ def console_errors():
 
 
 def _ctx(browser, api, errors, label, viewport=None):
-    ctx = browser.new_context(locale="es-ES", viewport=viewport or {"width": 1280, "height": 900},
-                              is_mobile=bool(viewport and viewport["width"] < 768), has_touch=bool(viewport))
+    ctx = browser.new_context(
+        locale="es-ES",
+        viewport=viewport or {"width": 1280, "height": 900},
+        is_mobile=bool(viewport and viewport["width"] < 768),
+        has_touch=bool(viewport),
+    )
     ctx.add_cookies(api.cookies_for_browser() + [consent_cookie()])
 
     def hook(page):
         page.on("dialog", lambda d: d.accept())
         page.on("console", lambda m: m.type == "error" and errors.append(f"[{label}] {page.url}: {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[{label}] {page.url}: {e}"))
+
     ctx.on("page", hook)
     return ctx
 

@@ -8,6 +8,7 @@ from app.core.db import Base
 
 class DailyStat(Base):
     """Pre-aggregated daily platform statistics computed once a day by the worker."""
+
     __tablename__ = "daily_stats"
 
     day: Mapped[date] = mapped_column(Date, primary_key=True)

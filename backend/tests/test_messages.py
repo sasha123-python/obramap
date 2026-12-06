@@ -1,13 +1,12 @@
 """Messenger: access control (IDOR), WebSocket, deal flow in the chat, payment from the chat, safety."""
+
 import pytest
-from sqlalchemy import update
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.api import conversations as conv_api
 from app.core.config import settings
 from app.main import app
-from app.models.contractor_profile import ContractorProfile
 from app.services import chat
 from app.services.email import OUTBOX
 from tests.conftest import job_body, mailed_token, make_job, make_pro, make_user, profile_body
@@ -75,7 +74,9 @@ async def test_start_rules(client):
     # a client cannot attach somebody else's job
     other = new_client()
     await make_user(other, email="otro@test.es", name="Otro")
-    assert (await other.post("/api/conversations", json={"contractor_id": me["id"], "job_id": job["id"]})).status_code == 404
+    assert (
+        await other.post("/api/conversations", json={"contractor_id": me["id"], "job_id": job["id"]})
+    ).status_code == 404
     # a client can only write to a real contractor
     assert (await other.post("/api/conversations", json={"contractor_id": 1})).status_code == 404
     # same pair + job → same conversation (no duplicates)
@@ -147,8 +148,9 @@ async def test_contact_info_allowed_freely(client):
 async def test_rate_limit(client):
     pro, me, job = await setup_pair(client)
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"]))["id"]
-    codes = [(await client.post(f"/api/conversations/{cid}/messages", json={"text": f"m{i}"})).status_code
-             for i in range(22)]
+    codes = [
+        (await client.post(f"/api/conversations/{cid}/messages", json={"text": f"m{i}"})).status_code for i in range(22)
+    ]
     assert codes.count(201) == 20 and codes[-1] == 429
     await pro.aclose()
 
@@ -164,7 +166,9 @@ async def test_block_and_report(client):
     assert (await client.post("/api/conversations", json={"contractor_id": me["id"]})).status_code == 403
     assert (await client.post(f"/api/conversations/{cid}/unblock")).status_code == 403
     assert (await pro.post(f"/api/conversations/{cid}/unblock")).json()["blocked"] is False
-    assert (await client.post(f"/api/conversations/{cid}/report", json={"reason": "Me pide pagar fuera"})).status_code == 204
+    assert (
+        await client.post(f"/api/conversations/{cid}/report", json={"reason": "Me pide pagar fuera"})
+    ).status_code == 204
     await pro.aclose()
 
 
@@ -206,10 +210,17 @@ async def test_request_accept_decline(client):
 async def test_quote_card_reject_then_reoffer(client):
     pro, me, job = await setup_pair(client)
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"], text="Presupuesto?"))["id"]
-    assert (await client.post(f"/api/conversations/{cid}/quote",
-                              json={"price_cents": 100000, "message": "No soy pro pero..."})).status_code == 403
-    card = (await pro.post(f"/api/conversations/{cid}/quote",
-                           json={"price_cents": 180000, "days": 5, "message": "Incluye material y limpieza"})).json()
+    assert (
+        await client.post(
+            f"/api/conversations/{cid}/quote", json={"price_cents": 100000, "message": "No soy pro pero..."}
+        )
+    ).status_code == 403
+    card = (
+        await pro.post(
+            f"/api/conversations/{cid}/quote",
+            json={"price_cents": 180000, "days": 5, "message": "Incluye material y limpieza"},
+        )
+    ).json()
     assert card["kind"] == "quote" and card["quote"]["price_cents"] == 180000 and card["quote"]["status"] == "pending"
     detail = (await pro.get(f"/api/conversations/{cid}")).json()
     assert detail["request_status"] == "accepted" and detail["can_quote"] is False
@@ -220,7 +231,9 @@ async def test_quote_card_reject_then_reoffer(client):
     msgs = (await pro.get(f"/api/conversations/{cid}/messages")).json()
     assert "rechazado el presupuesto" in msgs[-1]["text"] and msgs[-2]["quote"]["status"] == "rejected"
     assert (await pro.get(f"/api/conversations/{cid}")).json()["can_quote"] is True
-    again = await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 150000, "message": "Te lo dejo en 1.500"})
+    again = await pro.post(
+        f"/api/conversations/{cid}/quote", json={"price_cents": 150000, "message": "Te lo dejo en 1.500"}
+    )
     assert again.status_code == 201
     await pro.aclose()
 
@@ -238,8 +251,12 @@ async def test_full_free_deal_from_chat(client):
     pro, me, job = await setup_pair(client)
     cid = (await start(client, contractor_id=me["id"], job_id=job["id"], text="Necesito reformar el baño"))["id"]
     # any positive informational price is allowed (no 20 € Stripe minimum)
-    card = (await pro.post(f"/api/conversations/{cid}/quote",
-                           json={"price_cents": 1500, "days": 2, "message": "Arreglo rápido y limpio"})).json()
+    card = (
+        await pro.post(
+            f"/api/conversations/{cid}/quote",
+            json={"price_cents": 1500, "days": 2, "message": "Arreglo rápido y limpio"},
+        )
+    ).json()
 
     assert (await client.post(f"/api/quotes/{card['quote']['id']}/accept")).status_code == 200
     d = (await client.get(f"/api/conversations/{cid}")).json()
@@ -256,12 +273,16 @@ async def test_full_free_deal_from_chat(client):
 
     assert (await client.post(f"/api/jobs/{job['id']}/confirm")).status_code == 200
     assert (await client.post(f"/api/jobs/{job['id']}/confirm")).status_code == 409
-    texts = [m["text"] for m in (await client.get(f"/api/conversations/{cid}/messages")).json() if m["kind"] == "system"]
+    texts = [
+        m["text"] for m in (await client.get(f"/api/conversations/{cid}/messages")).json() if m["kind"] == "system"
+    ]
     assert len(texts) == 3
     assert "aceptado el presupuesto de 15,00 €" in texts[0]
     assert "marcado el trabajo como terminado" in texts[1]
     assert "confirmado el trabajo terminado" in texts[2]
-    assert (await client.post(f"/api/jobs/{job['id']}/review", json={"rating": 5, "comment": "Excelente"})).status_code == 201
+    assert (
+        await client.post(f"/api/jobs/{job['id']}/review", json={"rating": 5, "comment": "Excelente"})
+    ).status_code == 201
     for c in (pro, eve):
         await c.aclose()
 
@@ -269,7 +290,9 @@ async def test_full_free_deal_from_chat(client):
 async def test_cancel_posts_system_message(client):
     pro, me, job = await setup_pair(client)
     cid = (await start(pro, job_id=job["id"], text="Hola, soy fontanero"))["id"]
-    card = (await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 9000, "message": "Precio final"})).json()
+    card = (
+        await pro.post(f"/api/conversations/{cid}/quote", json={"price_cents": 9000, "message": "Precio final"})
+    ).json()
     await client.post(f"/api/quotes/{card['quote']['id']}/accept")
     assert (await client.post(f"/api/jobs/{job['id']}/cancel")).status_code == 200
     last = (await pro.get(f"/api/conversations/{cid}/messages")).json()[-1]
@@ -282,7 +305,10 @@ ORIGIN = settings.CORS_ORIGINS[0]
 
 
 def _register(tc: TestClient, email, role="client", name="Ana López", verified=True):
-    r = tc.post("/api/auth/register", json={"email": email, "password": "Secret123", "name": name, "role": role, "accept_terms": True})
+    r = tc.post(
+        "/api/auth/register",
+        json={"email": email, "password": "Secret123", "name": name, "role": role, "accept_terms": True},
+    )
     assert r.status_code == 202, r.text
     if verified:  # chat (REST + socket) needs a confirmed email
         assert tc.post("/api/auth/verify-email", json={"token": mailed_token(email)}).status_code == 200
@@ -323,7 +349,11 @@ async def test_ws_pushes_messages_and_reads():
         with cl.websocket_connect("/api/ws", headers={"origin": ORIGIN}) as wc:
             wc.receive_json()
             pro.post(f"/api/conversations/{cid}/read", json={"last_id": sent["id"]})
-            assert wc.receive_json() == {"type": "read", "conversation_id": cid, "reader_id": me["id"],
-                                         "last_read": sent["id"]}
+            assert wc.receive_json() == {
+                "type": "read",
+                "conversation_id": cid,
+                "reader_id": me["id"],
+                "last_read": sent["id"],
+            }
         # an online recipient gets no email
         assert not [m for m in OUTBOX if m["To"] == "wsp@test.es" and "mensaje" in m["Subject"]]

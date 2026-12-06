@@ -1,5 +1,6 @@
 """Messenger internals: in-process WebSocket hub, presence, system messages, delivery + offline email.
 Writes go through REST; the socket only pushes events. Single process (like the rate limiter)."""
+
 import asyncio
 import logging
 import time
@@ -120,8 +121,11 @@ def add_system(db, c: Conversation, code: str, **p) -> Message:
 async def post_system(db, bg: BackgroundTasks, *, job_id: int, contractor_id: int, code: str, **p) -> None:
     """Status change → system message in the (job, contractor) conversation, if one exists.
     Delivered after the caller commits (background task); a rolled back message is simply not found."""
-    convs = (await db.scalars(select(Conversation).where(Conversation.job_id == job_id,
-                                                         Conversation.contractor_id == contractor_id))).all()
+    convs = (
+        await db.scalars(
+            select(Conversation).where(Conversation.job_id == job_id, Conversation.contractor_id == contractor_id)
+        )
+    ).all()
     for c in convs:
         m = add_system(db, c, code, **p)
         await db.flush()
@@ -131,14 +135,17 @@ async def post_system(db, bg: BackgroundTasks, *, job_id: int, contractor_id: in
 async def deliver(message_id: int) -> None:
     """Push a committed message to both participants; email the recipient if offline (throttled)."""
     from app.api.conversations import message_out  # late import: api depends on this module
+
     async with dbmod.SessionLocal() as db:
         m = await db.get(Message, message_id)
         if not m:
             return
         c = await db.get(Conversation, m.conversation_id)
         for uid in (c.client_id, c.contractor_id):
-            await hub.send(uid, {"type": "message", "conversation_id": c.id,
-                                 "message": message_out(m, c, uid).model_dump(mode="json")})
+            await hub.send(
+                uid,
+                {"type": "message", "conversation_id": c.id, "message": message_out(m, c, uid).model_dump(mode="json")},
+            )
         if m.sender_id is None or m.is_auto:
             return  # system events have their own emails; auto-replies answer someone who is online
         to = other_id(c, m.sender_id)
@@ -147,9 +154,12 @@ async def deliver(message_id: int) -> None:
             return  # online, banned, or switched new-message emails off in «Mi cuenta»
         col = Conversation.client_emailed_at if to == c.client_id else Conversation.contractor_emailed_at
         now = datetime.now(timezone.utc)
-        won = await db.scalar(update(Conversation).where(Conversation.id == c.id,
-                                                         or_(col.is_(None), col < now - EMAIL_EVERY))
-                              .values({col.key: now}).returning(Conversation.id))
+        won = await db.scalar(
+            update(Conversation)
+            .where(Conversation.id == c.id, or_(col.is_(None), col < now - EMAIL_EVERY))
+            .values({col.key: now})
+            .returning(Conversation.id)
+        )
         await db.commit()
         if not won:
             return
@@ -157,26 +167,36 @@ async def deliver(message_id: int) -> None:
         # photo / proposal / checklist cards: a label in the recipient's language instead of the Spanish body
         kind = "info" if m.kind == MessageKind.info_request or (m.meta or {}).get("sys") else m.kind.value
         # blocking SMTP (retries + pauses) must not freeze the event loop: gunicorn kills a stuck worker
-        await asyncio.to_thread(notifications.new_message, rcpt.email, rcpt.name, sender.name, m.body[:200], c.id,
-                                rcpt.lang, kind)
+        await asyncio.to_thread(
+            notifications.new_message, rcpt.email, rcpt.name, sender.name, m.body[:200], c.id, rcpt.lang, kind
+        )
 
 
 async def push_read(c: Conversation, reader_id: int, last_read: int) -> None:
-    await hub.send(other_id(c, reader_id), {"type": "read", "conversation_id": c.id,
-                                            "reader_id": reader_id, "last_read": last_read})
+    await hub.send(
+        other_id(c, reader_id),
+        {"type": "read", "conversation_id": c.id, "reader_id": reader_id, "last_read": last_read},
+    )
 
 
 # ── presence + typing ──
 async def partners(uid: int) -> set[int]:
     async with dbmod.SessionLocal() as db:
-        rows = await db.execute(select(Conversation.client_id, Conversation.contractor_id)
-                                .where(or_(Conversation.client_id == uid, Conversation.contractor_id == uid)))
+        rows = await db.execute(
+            select(Conversation.client_id, Conversation.contractor_id).where(
+                or_(Conversation.client_id == uid, Conversation.contractor_id == uid)
+            )
+        )
         return {a if b == uid else b for a, b in rows}
 
 
 async def broadcast_presence(uid: int, online: bool) -> None:
-    payload = {"type": "presence", "user_id": uid, "online": online,
-               "last_seen": None if online else datetime.now(timezone.utc).isoformat()}
+    payload = {
+        "type": "presence",
+        "user_id": uid,
+        "online": online,
+        "last_seen": None if online else datetime.now(timezone.utc).isoformat(),
+    }
     for other in await partners(uid):
         await hub.send(other, payload)
 
@@ -224,8 +244,7 @@ async def response_stats(db, ids: list[int]) -> dict[int, tuple[int, float]]:
 
 # ── reminders (background loop started in main.lifespan) ──
 async def _claim(db, key: str) -> bool:
-    won = await db.scalar(pg_insert(ChatReminder).values(key=key).on_conflict_do_nothing()
-                          .returning(ChatReminder.key))
+    won = await db.scalar(pg_insert(ChatReminder).values(key=key).on_conflict_do_nothing().returning(ChatReminder.key))
     return won is not None
 
 
@@ -235,9 +254,17 @@ async def run_reminders() -> int:
     now = datetime.now(timezone.utc)
     sent, to_deliver, mails = 0, [], []
     async with dbmod.SessionLocal() as db:
-        quotes = (await db.scalars(select(Quote).join(Job, Job.id == Quote.job_id).where(
-            Quote.status == QuoteStatus.pending, Job.status == JobStatus.open,
-            Quote.created_at < now - timedelta(hours=settings.REMIND_QUOTE_HOURS)))).all()
+        quotes = (
+            await db.scalars(
+                select(Quote)
+                .join(Job, Job.id == Quote.job_id)
+                .where(
+                    Quote.status == QuoteStatus.pending,
+                    Job.status == JobStatus.open,
+                    Quote.created_at < now - timedelta(hours=settings.REMIND_QUOTE_HOURS),
+                )
+            )
+        ).all()
         for q in quotes:
             if not q.job.owner.is_active:
                 continue
@@ -248,9 +275,15 @@ async def run_reminders() -> int:
             if q.job.owner.notify_reminders:
                 mails.append((q.job.owner.email, q.job.owner.name, q.job.title, "remind_quote", p, q.job.owner.lang))
             sent += 1
-        done_jobs = (await db.scalars(select(Job).where(
-            Job.status == JobStatus.in_progress, Job.work_done_at.is_not(None),
-            Job.work_done_at < now - timedelta(hours=settings.REMIND_CONFIRM_HOURS)))).all()
+        done_jobs = (
+            await db.scalars(
+                select(Job).where(
+                    Job.status == JobStatus.in_progress,
+                    Job.work_done_at.is_not(None),
+                    Job.work_done_at < now - timedelta(hours=settings.REMIND_CONFIRM_HOURS),
+                )
+            )
+        ).all()
         for j in done_jobs:
             if not j.owner.is_active:
                 continue
@@ -269,16 +302,20 @@ async def run_reminders() -> int:
 
 
 async def _hired(db, job_id: int) -> int | None:
-    return await db.scalar(select(Quote.contractor_id).where(Quote.job_id == job_id,
-                                                             Quote.status == QuoteStatus.accepted))
+    return await db.scalar(
+        select(Quote.contractor_id).where(Quote.job_id == job_id, Quote.status == QuoteStatus.accepted)
+    )
 
 
 async def _system_to(db, job_id: int, contractor_id: int | None, code: str, p: dict) -> list[int]:
     if contractor_id is None:
         return []
     ids = []
-    for c in (await db.scalars(select(Conversation).where(Conversation.job_id == job_id,
-                                                          Conversation.contractor_id == contractor_id))).all():
+    for c in (
+        await db.scalars(
+            select(Conversation).where(Conversation.job_id == job_id, Conversation.contractor_id == contractor_id)
+        )
+    ).all():
         m = add_system(db, c, code, **p)
         await db.flush()
         ids.append(m.id)
@@ -288,10 +325,12 @@ async def _system_to(db, job_id: int, contractor_id: int | None, code: str, p: d
 async def purge_old_consents() -> None:
     """Consent proofs are kept CONSENT_LOG_RETENTION_DAYS (stated in privacidad.html), then deleted."""
     from app.models.user import ConsentLog, RevokedToken
+
     now = datetime.now(timezone.utc)
     async with dbmod.SessionLocal() as db:
-        await db.execute(delete(ConsentLog).where(
-            ConsentLog.created_at < now - timedelta(days=settings.CONSENT_LOG_RETENTION_DAYS)))
+        await db.execute(
+            delete(ConsentLog).where(ConsentLog.created_at < now - timedelta(days=settings.CONSENT_LOG_RETENTION_DAYS))
+        )
         await db.execute(delete(RevokedToken).where(RevokedToken.expires_at < now))  # expired anyway
         await db.commit()
 
@@ -302,15 +341,20 @@ async def purge_old_moderation() -> tuple[int, int]:
     a plain number, not a FK). Returns (warnings, reports) deleted."""
     from app.models.moderation import Report, UserWarning
     from app.models.user import User
+
     cutoff = datetime.now(timezone.utc) - timedelta(days=settings.MODERATION_RETENTION_DAYS)
     async with dbmod.SessionLocal() as db:
-        owners = (await db.scalars(delete(UserWarning).where(UserWarning.created_at < cutoff)
-                                   .returning(UserWarning.user_id))).all()
+        owners = (
+            await db.scalars(delete(UserWarning).where(UserWarning.created_at < cutoff).returning(UserWarning.user_id))
+        ).all()
         uids = set(owners)
         r = await db.execute(delete(Report).where(Report.created_at < cutoff))
         if uids:  # users.warnings_count caches the active warnings (banner, admin list)
-            active = (select(func.count(UserWarning.id))
-                      .where(UserWarning.user_id == User.id, UserWarning.revoked_at.is_(None)).scalar_subquery())
+            active = (
+                select(func.count(UserWarning.id))
+                .where(UserWarning.user_id == User.id, UserWarning.revoked_at.is_(None))
+                .scalar_subquery()
+            )
             await db.execute(update(User).where(User.id.in_(uids)).values(warnings_count=active))
         await db.commit()
     if owners or r.rowcount:
@@ -320,6 +364,7 @@ async def purge_old_moderation() -> tuple[int, int]:
 
 async def reminder_loop() -> None:
     from app.services.stats import run_daily_stats
+
     last_stats_day = None
     while True:
         try:

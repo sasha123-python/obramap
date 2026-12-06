@@ -6,6 +6,7 @@ from app.core.db import Base, TimestampMixin
 
 class Review(TimestampMixin, Base):
     """One review per completed job, written by the client about the hired contractor."""
+
     __tablename__ = "reviews"
 
     id: Mapped[int] = mapped_column(primary_key=True)

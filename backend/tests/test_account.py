@@ -1,5 +1,6 @@
 """«Mi cuenta»: terms consent, «Recordarme», email settings, data export, account deletion, JWT revocation
 (HTTP + WebSocket), and IDOR on the new endpoints."""
+
 import json
 
 import jwt
@@ -37,16 +38,19 @@ async def test_register_requires_terms_and_records_version(client, db):
 
 
 async def test_newsletter_is_opt_in(client, db):
-    r = await client.post("/api/auth/register", json={"email": "n@test.es", "password": "Secret123", "name": "Nn",
-                                                      "accept_terms": True, "newsletter": True})
+    r = await client.post(
+        "/api/auth/register",
+        json={"email": "n@test.es", "password": "Secret123", "name": "Nn", "accept_terms": True, "newsletter": True},
+    )
     assert r.status_code == 202
     u = await db.scalar(select(User).where(User.email == "n@test.es"))
     assert u.newsletter is True
 
 
 async def test_remember_me_cookie_lifetime(client):
-    r = await client.post("/api/auth/register", json={"email": "r@test.es", "password": "Secret123", "name": "Rr",
-                                                      "accept_terms": True})
+    r = await client.post(
+        "/api/auth/register", json={"email": "r@test.es", "password": "Secret123", "name": "Rr", "accept_terms": True}
+    )
     assert r.status_code == 202 and "set-cookie" not in r.headers
     r = await client.post("/api/auth/login", json={"email": "r@test.es", "password": "Secret123", "remember": False})
     sc = r.headers["set-cookie"].lower()
@@ -76,8 +80,11 @@ async def test_logout_revokes_only_this_token(client, db):
     await client.post("/api/auth/login", json={"email": "ana@test.es", "password": "Secret123"})
     stolen = client.cookies[COOKIE]
     assert (await client.post("/api/auth/logout")).status_code == 204
-    assert await db.scalar(select(RevokedToken.jti).where(RevokedToken.jti == jwt.decode(
-        stolen, options={"verify_signature": False})["jti"]))
+    assert await db.scalar(
+        select(RevokedToken.jti).where(
+            RevokedToken.jti == jwt.decode(stolen, options={"verify_signature": False})["jti"]
+        )
+    )
     client.cookies.set(COOKIE, stolen)  # the old token replayed after «Cerrar sesión»
     assert (await client.get("/api/auth/me")).status_code == 401
     assert (await other.get("/api/auth/me")).status_code == 200  # the other device stays logged in
@@ -93,8 +100,9 @@ async def test_logout_all_and_password_change_kill_every_session(client):
     assert r.status_code == 204
     assert (await client.get("/api/auth/me")).status_code == 200  # this browser got a fresh cookie
     assert (await other.get("/api/auth/me")).status_code == 401
-    assert (await client.post("/api/auth/password", json={"current_password": "bad", "new_password": "x" * 8})
-            ).status_code == 403
+    assert (
+        await client.post("/api/auth/password", json={"current_password": "bad", "new_password": "x" * 8})
+    ).status_code == 403
     # logout-all: this device too
     await other.post("/api/auth/login", json={"email": "ana@test.es", "password": "Nuevo1234"})
     assert (await client.post("/api/auth/logout-all")).status_code == 204
@@ -142,7 +150,9 @@ async def test_export_contains_own_data_only(client, db):
     pro = new_client()
     pro_me = await make_pro(pro, email="jordi@test.es", name="Jordi Secreto")
     await quote(pro, job["id"], msg="Mensaje privado del profesional 123")
-    cid = (await client.post("/api/conversations", json={"contractor_id": pro_me["id"], "job_id": job["id"]})).json()["id"]
+    cid = (await client.post("/api/conversations", json={"contractor_id": pro_me["id"], "job_id": job["id"]})).json()[
+        "id"
+    ]
     await client.post(f"/api/conversations/{cid}/messages", json={"text": "Hola, soy Ana"})
     await pro.post(f"/api/conversations/{cid}/messages", json={"text": "Respuesta ajena de Jordi"})
 
@@ -156,8 +166,21 @@ async def test_export_contains_own_data_only(client, db):
     assert data["presupuestos_recibidos"][0]["profesional"] == "Usuario"
     assert len(data["consentimientos_cookies"]) == 1
     u = await db.get(User, me["id"])
-    for secret in ("password", "hash", u.password_hash, "jordi@test.es", "Jordi Secreto", "Respuesta ajena",
-                   "Mensaje privado del profesional", "acct_", "cs_test", "pi_", "token", '"id"', "google_sub"):
+    for secret in (
+        "password",
+        "hash",
+        u.password_hash,
+        "jordi@test.es",
+        "Jordi Secreto",
+        "Respuesta ajena",
+        "Mensaje privado del profesional",
+        "acct_",
+        "cs_test",
+        "pi_",
+        "token",
+        '"id"',
+        "google_sub",
+    ):
         assert secret not in raw, secret
     await pro.aclose()
 
@@ -197,8 +220,9 @@ async def test_delete_password_account_anonymises_and_kills_sessions(client, db)
     assert texts == ["Mensaje eliminado"]
     assert (await db.scalars(select(ConsentLog.user_id))).all() == [None]
     # the address can register again (new person, new account); no mail goes to the old one
-    assert (await client.post("/api/auth/login", json={"email": "ana@test.es", "password": "Secret123"})
-            ).status_code == 401
+    assert (
+        await client.post("/api/auth/login", json={"email": "ana@test.es", "password": "Secret123"})
+    ).status_code == 401
     await pro.aclose(), await other.aclose()
 
 
@@ -216,7 +240,9 @@ async def test_confirm_word_accepted_in_every_language(client, db):
     await db.execute(update(User).where(User.id == me["id"]).values(password_hash=None, google_sub="g-2"))
     await db.commit()
     bad = await client.post("/api/account/delete", json={"confirm": "удалить нет"})
-    assert bad.status_code == 403 and bad.json()["code"] == "confirm_word" and bad.json()["params"] == {"word": "ELIMINAR"}
+    assert (
+        bad.status_code == 403 and bad.json()["code"] == "confirm_word" and bad.json()["params"] == {"word": "ELIMINAR"}
+    )
     assert (await client.post("/api/account/delete", json={"confirm": "удалить"})).status_code == 204
 
 
@@ -230,8 +256,12 @@ async def test_deleted_contractor_disappears_from_search(client):
 
 
 async def test_new_endpoints_need_auth_and_act_only_on_self(client, db):
-    for method, url in (("GET", "/api/account/export"), ("POST", "/api/account/delete"),
-                        ("POST", "/api/auth/logout-all"), ("POST", "/api/auth/password")):
+    for method, url in (
+        ("GET", "/api/account/export"),
+        ("POST", "/api/account/delete"),
+        ("POST", "/api/auth/logout-all"),
+        ("POST", "/api/auth/password"),
+    ):
         assert (await new_client().request(method, url, json={} if method == "POST" else None)).status_code == 401
     victim = new_client()
     v = await make_user(victim, email="victim@test.es")
@@ -239,8 +269,9 @@ async def test_new_endpoints_need_auth_and_act_only_on_self(client, db):
     # no id in the API: extra fields are ignored, Eve deletes/exports only herself
     raw = (await client.get("/api/account/export", params={"user_id": v["id"]})).text
     assert "victim@test.es" not in raw
-    assert (await client.post("/api/account/delete", json={"password": "Secret123", "user_id": v["id"]})
-            ).status_code == 204
+    assert (
+        await client.post("/api/account/delete", json={"password": "Secret123", "user_id": v["id"]})
+    ).status_code == 204
     assert (await victim.get("/api/auth/me")).status_code == 200
     await victim.aclose()
 
@@ -248,11 +279,20 @@ async def test_new_endpoints_need_auth_and_act_only_on_self(client, db):
 async def test_worker_purges_expired_revocations_and_old_consents(client, db):
     from datetime import datetime, timedelta, timezone
     from app.services import chat
+
     now = datetime.now(timezone.utc)
-    db.add_all([RevokedToken(jti="old", expires_at=now - timedelta(minutes=1)),
-                RevokedToken(jti="live", expires_at=now + timedelta(hours=1)),
-                ConsentLog(policy_version="x", categories=[], consented_at=now,
-                           created_at=now - timedelta(days=settings.CONSENT_LOG_RETENTION_DAYS + 1))])
+    db.add_all(
+        [
+            RevokedToken(jti="old", expires_at=now - timedelta(minutes=1)),
+            RevokedToken(jti="live", expires_at=now + timedelta(hours=1)),
+            ConsentLog(
+                policy_version="x",
+                categories=[],
+                consented_at=now,
+                created_at=now - timedelta(days=settings.CONSENT_LOG_RETENTION_DAYS + 1),
+            ),
+        ]
+    )
     await db.commit()
     await chat.purge_old_consents()
     assert (await db.scalars(select(RevokedToken.jti))).all() == ["live"]

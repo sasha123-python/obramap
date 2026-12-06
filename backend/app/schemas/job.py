@@ -29,6 +29,7 @@ class _Loc(BaseModel):
     @model_validator(mode="after")
     def _bcn(self):
         from app.services.geo import in_barcelona
+
         if self.lat is not None and self.lng is not None and not in_barcelona(self.lat, self.lng):
             raise ValueError("La ubicación debe estar en el área de Barcelona")
         return self
@@ -88,6 +89,7 @@ class JobPhotoOrderIn(BaseModel):
 
 class JobOut(BaseModel):
     """Public view: approximate location (~100 m), no address/contacts."""
+
     id: int
     title: str
     description: str

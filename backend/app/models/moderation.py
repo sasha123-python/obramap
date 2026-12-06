@@ -1,4 +1,5 @@
 """Moderation models: user reports, warnings (3 → auto permanent ban), append-only admin journal."""
+
 from datetime import datetime
 
 from sqlalchemy import DDL, DateTime, ForeignKey, Integer, String, Text, event, func
@@ -18,6 +19,7 @@ REPORT_REASONS: dict[str, str] = {
 
 class Report(TimestampMixin, Base):
     """Abuse/incident report from a profile, chat, or job listing → admin queue."""
+
     __tablename__ = "reports"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -28,7 +30,9 @@ class Report(TimestampMixin, Base):
     job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), index=True)
     reason: Mapped[str] = mapped_column(String(30))
     comment: Mapped[str] = mapped_column(Text, default="")
-    status: Mapped[str] = mapped_column(String(20), default="open", server_default="open", index=True)  # open | resolved | dismissed
+    status: Mapped[str] = mapped_column(
+        String(20), default="open", server_default="open", index=True
+    )  # open | resolved | dismissed
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
@@ -39,6 +43,7 @@ class Report(TimestampMixin, Base):
 
 class UserWarning(Base):
     """Formal warning issued by an admin. 3 active (non-revoked) warnings trigger automatic permanent ban."""
+
     __tablename__ = "user_warnings"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -58,12 +63,13 @@ class UserWarning(Base):
 class AdminAction(Base):
     """Append-only admin journal (who, what, when, target user, report, reason, comment).
     A DB trigger refuses UPDATE and DELETE, so not even the app can rewrite it."""
+
     __tablename__ = "admin_actions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     admin_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     admin_email: Mapped[str] = mapped_column(String(254))  # as it was at that moment
-    action: Mapped[str] = mapped_column(String(30))        # warn | unwarn | ban | unban | dismiss_report | view_chat
+    action: Mapped[str] = mapped_column(String(30))  # warn | unwarn | ban | unban | dismiss_report | view_chat
     target_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     # plain id, no FK: reports are deleted after MODERATION_RETENTION_DAYS, and an ON DELETE SET NULL would be
     # an UPDATE the immutability trigger refuses. The journal keeps the historical number.

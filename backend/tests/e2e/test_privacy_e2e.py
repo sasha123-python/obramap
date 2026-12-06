@@ -1,6 +1,7 @@
 """Privacy E2E in Chromium against the LOCAL server (no Stripe needed): cookie banner at 375 px, no third-party
 requests before consent, consent cookie + DB log, CSP without violations on every page, logout revokes the
 token. Run: see README → «E2E оплати» (same command; these tests also run with -k privacy)."""
+
 import json
 import re
 from urllib.parse import unquote, urlparse
@@ -12,11 +13,23 @@ from tests.e2e.conftest import BASE, CLIENT_EMAIL, PWD, consent_cookie
 
 pytestmark = pytest.mark.e2e
 HOST = urlparse(BASE).hostname
-PAGES = ["/", "/contractor.html?id=2", "/dashboard.html", "/messages.html", "/cookies.html", "/privacidad.html",
-         "/terminos.html", "/aviso-legal.html", "/restablecer.html", "/no-existe"]
+PAGES = [
+    "/",
+    "/contractor.html?id=2",
+    "/dashboard.html",
+    "/messages.html",
+    "/cookies.html",
+    "/privacidad.html",
+    "/terminos.html",
+    "/aviso-legal.html",
+    "/restablecer.html",
+    "/no-existe",
+]
 ALLOWED_THIRD_PARTY = {"tile.openstreetmap.org"}  # map tiles: described in cookies.html, no cookies
-CSP_PROBE = "window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(" \
-            "e.violatedDirective + ' ' + e.blockedURI));"
+CSP_PROBE = (
+    "window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push("
+    "e.violatedDirective + ' ' + e.blockedURI));"
+)
 
 
 def login_cookie():
@@ -78,6 +91,7 @@ def test_privacy_banner_reject_accept_configure_375px(phone):
     assert consent_of(phone)["v"] and int(consent_of(phone)["t"]) > 0
     exp = next(c for c in phone.cookies() if c["name"] == "obramap_consent")["expires"]
     import time
+
     assert 360 * 86400 < exp - time.time() <= 366 * 86400  # 12 months
     pg.locator("[data-site-footer] [data-consent=settings]").first.click()
     pg.locator("#cookieOverlay [data-consent=accept]").click()
@@ -194,15 +208,24 @@ def test_verify_email_link_signs_in_automatically(browser):
     from tests.e2e.conftest import _dev_sql
 
     email = f"verify-e2e-{int(time.time() * 1000)}@test.es"
-    reg = httpx.post(f"{BASE}/api/auth/register", headers={"Origin": BASE}, json={
-        "email": email, "password": PWD, "name": "Verify E2E", "role": "client", "accept_terms": True,
-    })
+    reg = httpx.post(
+        f"{BASE}/api/auth/register",
+        headers={"Origin": BASE},
+        json={
+            "email": email,
+            "password": PWD,
+            "name": "Verify E2E",
+            "role": "client",
+            "accept_terms": True,
+        },
+    )
     assert reg.status_code == 202, reg.text
     raw_token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
     _dev_sql(
         "UPDATE email_tokens SET token_hash = :h WHERE user_id = (SELECT id FROM users WHERE email = :e) AND purpose = 'verify'",
-        h=token_hash, e=email,
+        h=token_hash,
+        e=email,
     )
 
     ctx = browser.new_context(locale="es-ES", viewport={"width": 1280, "height": 900})
@@ -253,11 +276,14 @@ def test_cross_device_phone_confirm_signs_in_pc_tab(browser):
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
     _dev_sql(
         "UPDATE email_tokens SET token_hash = :h WHERE user_id = (SELECT id FROM users WHERE email = :e) AND purpose = 'verify'",
-        h=token_hash, e=email,
+        h=token_hash,
+        e=email,
     )
 
     # Separate phone browser confirms the emailed link
-    phone_ctx = browser.new_context(locale="es-ES", viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
+    phone_ctx = browser.new_context(
+        locale="es-ES", viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True
+    )
     phone_ctx.add_cookies([consent_cookie()])
     phone = phone_ctx.new_page()
     phone.goto(f"{BASE}/verificar.html?token={raw_token}")

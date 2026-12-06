@@ -1,5 +1,4 @@
 {
-  "lang_name": "English",
   "meta": {
     "index_title": "ObraMap Barcelona — jobs and professionals on the map",
     "index_desc": "Post your renovation job in Barcelona and get estimates from nearby professionals.",
@@ -115,10 +114,6 @@
     "loading": "Loading jobs in Barcelona…",
     "active_jobs": "Active jobs",
     "active_pros": "Professionals",
-    "job_one": "job",
-    "job_many": "jobs",
-    "pro_one": "professional",
-    "pro_many": "professionals",
     "search": "Search",
     "search_ph": "Search…",
     "categories": "Categories",
@@ -153,7 +148,6 @@
     "report_job": "⚑ Report listing",
     "center_map": "🗺 Center on map",
     "view_profile": "👤 View full profile",
-    "report_pro": "⚑ Report professional",
     "no_geo": "Your browser doesn't support geolocation",
     "geo_failed": "Could not get your location"
   },
@@ -182,8 +176,6 @@
     "phone_hint": "Only registered professionals will see it.",
     "photos": "Photos (optional, max. 5)",
     "photos_drop": "📷 Drag photos here or <b>choose from your device</b> (max. {max}, JPG/PNG/WEBP ≤ 5 MB)",
-    "cancel": "Cancel",
-    "close": "Close",
     "submit": "Publish",
     "save": "Save changes",
     "created": "Job published!",
@@ -281,7 +273,6 @@
     "google_off_reg": "Google sign-up isn't available yet. Use your email and a password.",
     "google_error": "Google error",
     "allow_popups": "Allow pop-ups to sign in with Google",
-    "accept_terms": "I am 18 or older and accept the Terms and the Privacy policy",
     "accept_terms_html": "I am 18 or older and accept the <a href=\"/terminos.html\" target=\"_blank\" rel=\"noopener\">Terms of use</a> and the <a href=\"/privacidad.html\" target=\"_blank\" rel=\"noopener\">Privacy policy</a>. <b>Required</b>",
     "need_terms": "To create an account, confirm that you are 18 or older and accept the Terms and the Privacy policy",
     "newsletter": "I want to receive news (optional)",
@@ -331,9 +322,7 @@
     "remove": "Remove from favorites",
     "added": "Added to favorites",
     "removed": "Removed from favorites",
-    "empty": "You don't have any saved favorites yet.",
-    "jobs_tab": "Saved jobs",
-    "pros_tab": "Saved professionals"
+    "empty": "You don't have any saved favorites yet."
   },
   "dash": {
     "hello": "Hi, {name}",
