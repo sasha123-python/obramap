@@ -7,11 +7,9 @@ const cache = new Map();
 let currentLang = "es";
 let dict = {};
 let fallback = {};
-const listeners = new Set();
 
 export const getLang = () => currentLang;
 export const getLocale = () => LANG_LOCALE[currentLang] || "es-ES";
-export const onLangChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 
 function detectInitialLang() {
   try {
@@ -162,7 +160,6 @@ export async function setLang(lang, { persistProfile = true, reload = false } = 
       }
     } catch { /* anonymous or offline */ }
   }
-  listeners.forEach((fn) => fn(lang));
   if (reload) location.reload();
 }
 

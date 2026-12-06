@@ -730,10 +730,25 @@ async function openAutoReply() {
   openModal("autoOverlay");
 }
 
-// ── wiring ──
+// ── wiring: called once; each function binds one part of the page ──
 function wire() {
   const pro = getUser().role === "contractor";
   $("#autoReplyBtn").hidden = !pro;
+  $("#oSaveTpl").hidden = !pro;
+  wireToolbar();
+  wireInfoRequests();
+  wireAutoReply();
+  wireConversationList();
+  wireComposer();
+  wireMessageButtons();
+  wireChatMenu();
+  wireReportForm();
+  wireOfferForm();
+  wireReadTracking();
+}
+
+// list filters, chat tools popover (saved replies, templates), "visto hace" refresh
+function wireToolbar() {
   $("#convFilters").addEventListener("click", (e) => {
     const b = e.target.closest("[data-filter]");
     if (b && b.dataset.filter !== filter) { filter = b.dataset.filter; renderList(); }
@@ -749,9 +764,11 @@ function wire() {
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && popTool) closePop(); });
   setInterval(renderStatus, 60000); // keeps "visto hace N min" current (no request)
-  $("#oSaveTpl").hidden = !pro;
   $("#oSaveTpl").addEventListener("click", (e) => busy(e.currentTarget, () => saveTemplate().catch(toastError)));
+}
 
+// ask the client for photos / details, and the client's answer form inside the message card
+function wireInfoRequests() {
   $("#infoForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const items = [...e.target.querySelectorAll("input[name=infoItem]:checked")].map(i => i.value);
@@ -762,20 +779,6 @@ function wire() {
         closeModal("infoOverlay"); $("#infoNote").value = "";
         if (addMessage(m)) renderMsgs({ toBottom: true });
         bumpConv(cur.id, m, { countUnread: false });
-      } catch (err) { toastError(err); }
-    });
-  });
-
-  $("#autoReplyBtn").addEventListener("click", (e) => busy(e.currentTarget, openAutoReply));
-  $("#autoForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const on = $("#autoOn").checked, text = $("#autoText").value.trim();
-    if (on && !text) return toast(t("chat.auto_empty"), "error");
-    busy(e.submitter, async () => {
-      try {
-        autoReply = (await api.put("/chat/auto-reply", { text: on ? text : null })).text;
-        closeModal("autoOverlay");
-        toast(t(autoReply ? "chat.auto_on" : "chat.auto_off"), "success");
       } catch (err) { toastError(err); }
     });
   });
@@ -791,7 +794,25 @@ function wire() {
     e.preventDefault();
     busy(e.submitter, () => answerInfo(f).catch(toastError));
   });
+}
 
+function wireAutoReply() {
+  $("#autoReplyBtn").addEventListener("click", (e) => busy(e.currentTarget, openAutoReply));
+  $("#autoForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const on = $("#autoOn").checked, text = $("#autoText").value.trim();
+    if (on && !text) return toast(t("chat.auto_empty"), "error");
+    busy(e.submitter, async () => {
+      try {
+        autoReply = (await api.put("/chat/auto-reply", { text: on ? text : null })).text;
+        closeModal("autoOverlay");
+        toast(t(autoReply ? "chat.auto_on" : "chat.auto_off"), "success");
+      } catch (err) { toastError(err); }
+    });
+  });
+}
+
+function wireConversationList() {
   onChatEvent(onEvent);
   $("#convList").addEventListener("click", (e) => {
     const b = e.target.closest(".conv-item");
@@ -801,7 +822,9 @@ function wire() {
   let searchT;
   $("#convSearch").addEventListener("input", () => { clearTimeout(searchT); searchT = setTimeout(renderList, 150); });
   $("#chatBack").addEventListener("click", closeConv);
+}
 
+function wireComposer() {
   const input = $("#msgInput");
   input.addEventListener("input", () => {
     hintFor = "";
@@ -820,11 +843,15 @@ function wire() {
     e.target.value = "";
     if (f) busy($("#sendBtn"), () => sendPhoto(f).catch(toastError));
   });
+}
 
+// deal bar (accept / done / confirm), quote cards, "load older"
+function wireMessageButtons() {
   for (const el of [$("#dealBar"), $("#dealHint")]) el.addEventListener("click", (e) => {
     const b = e.target.closest("[data-deal]");
     if (b) busy(b, () => dealAction(b.dataset.deal));
-  });  $("#chatMsgs").addEventListener("click", (e) => {
+  });
+  $("#chatMsgs").addEventListener("click", (e) => {
     const a = e.target.closest("[data-quote-accept]"), r = e.target.closest("[data-quote-reject]");
     const more = e.target.closest("[data-more]");
     if (e.target.closest("[data-info-photo]")) $("#photoInput").click(); // same upload as the composer 📷
@@ -832,8 +859,10 @@ function wire() {
     if (r) busy(r, () => rejectQuote(+r.dataset.quoteReject).catch(toastError));
     if (more) busy(more, loadOlder);
   });
+}
 
-  // menu ⋯
+// menu ⋯: report, archive, block / unblock
+function wireChatMenu() {
   const menu = $("#chatMenu"), mbtn = $("#chatMenuBtn");
   const setMenu = (open) => { menu.hidden = !open; mbtn.setAttribute("aria-expanded", String(open)); };
   mbtn.addEventListener("click", (e) => { e.stopPropagation(); setMenu(menu.hidden); });
@@ -850,7 +879,9 @@ function wire() {
       .then(d => { cur = d; renderHead(); renderDeal(); renderMsgs({}); loadList(); toast(t(block ? "chat.blocked_ok" : "chat.unblocked_ok")); })
       .catch(toastError);
   });
+}
 
+function wireReportForm() {
   $("#reportForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const comment = $("#repReason").value.trim();
@@ -867,7 +898,9 @@ function wire() {
       } catch (err) { toastError(err); }
     });
   });
+}
 
+function wireOfferForm() {
   $("#offerForm").addEventListener("submit", (e) => {
     e.preventDefault();
     if (!cur.can_quote) return busy($("#oSaveTpl"), () => saveTemplate().catch(toastError)); // Enter in template-only mode
@@ -885,7 +918,10 @@ function wire() {
       } catch (err) { toastError(err); }
     });
   });
+}
 
+// stick to the bottom while reading the latest messages; mark read when the tab is visible again
+function wireReadTracking() {
   $("#chatMsgs").addEventListener("scroll", (e) => {
     const b = e.currentTarget;
     b.dataset.stick = b.scrollHeight - b.scrollTop - b.clientHeight < 120 ? "1" : "";
