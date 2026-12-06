@@ -328,6 +328,45 @@ def unlink_account_files(files: tuple) -> None:
         _unlink(JOB_UPLOAD_DIR, files[2])
 
 
+async def _delete_own_jobs(db: AsyncSession, uid: int) -> list:
+    """Delete all jobs of this user. Returns their photo file names (removed from disk after the commit)."""
+    jobs = (await db.scalars(select(Job).where(Job.owner_id == uid))).all()
+    if not jobs:
+        return []
+    job_ids = [j.id for j in jobs]
+    files = []
+    for ph in (await db.scalars(select(JobPhoto).where(JobPhoto.job_id.in_(job_ids)))).all():
+        files.extend([ph.filename, ph.thumb_filename])
+    await _merge_job_conversations(db, job_ids)
+    await db.flush()
+    for j in jobs:
+        await db.delete(j)
+    return files
+
+
+async def _merge_job_conversations(db: AsyncSession, job_ids: list[int]) -> None:
+    """Deleting jobs sets conversations.job_id = NULL. Merge duplicate (client, contractor) threads
+    first, so uq_conversations_pair_job is never violated. Messages move to the thread that is kept."""
+    affected = (
+        await db.scalars(select(Conversation).where(Conversation.job_id.in_(job_ids)).order_by(Conversation.id))
+    ).all()
+    by_pair: dict[tuple[int, int], list[Conversation]] = {}
+    for c in affected:
+        by_pair.setdefault((c.client_id, c.contractor_id), []).append(c)
+    for (cid, pid), convs in by_pair.items():
+        general = await db.scalar(
+            select(Conversation).where(
+                Conversation.client_id == cid, Conversation.contractor_id == pid, Conversation.job_id.is_(None)
+            )
+        )
+        # keep the general (no job) thread if there is one, otherwise the oldest job thread
+        keep = general or convs[0]
+        dups = convs if general else convs[1:]
+        for dup in dups:
+            await db.execute(update(Message).where(Message.conversation_id == dup.id).values(conversation_id=keep.id))
+            await db.delete(dup)
+
+
 async def anonymize_account(db: AsyncSession, user: User, *, banned: bool = False) -> tuple[list, list, list]:
     """Erase the personal data of a deleted («Eliminar mi cuenta») or banned account; the caller commits,
     then calls unlink_account_files() with the result and closes the user's sockets.
@@ -349,35 +388,7 @@ async def anonymize_account(db: AsyncSession, user: User, *, banned: bool = Fals
             q.job.status = JobStatus.open
     # client side: delete user's jobs (a banned user's jobs are kept hidden)
     if not banned:
-        user_jobs = (await db.scalars(select(Job).where(Job.owner_id == uid))).all()
-        job_ids = [j.id for j in user_jobs]
-        if job_ids:
-            for ph in (await db.scalars(select(JobPhoto).where(JobPhoto.job_id.in_(job_ids)))).all():
-                files_job.extend([ph.filename, ph.thumb_filename])
-            # Deleting jobs sets conversations.job_id = NULL. Merge duplicate (client, contractor) threads
-            # before deleting so uq_conversations_pair_job is never violated.
-            affected = (
-                await db.scalars(select(Conversation).where(Conversation.job_id.in_(job_ids)).order_by(Conversation.id))
-            ).all()
-            by_pair: dict[tuple[int, int], list[Conversation]] = {}
-            for c in affected:
-                by_pair.setdefault((c.client_id, c.contractor_id), []).append(c)
-            for (cid, pid), convs in by_pair.items():
-                general = await db.scalar(
-                    select(Conversation).where(
-                        Conversation.client_id == cid, Conversation.contractor_id == pid, Conversation.job_id.is_(None)
-                    )
-                )
-                keep = general or convs[0]
-                dups = convs if general else convs[1:]
-                for dup in dups:
-                    await db.execute(
-                        update(Message).where(Message.conversation_id == dup.id).values(conversation_id=keep.id)
-                    )
-                    await db.delete(dup)
-            await db.flush()
-            for j in user_jobs:
-                await db.delete(j)
+        files_job = await _delete_own_jobs(db, uid)
     # chat: own messages lose their content; the other participant keeps the thread
     for m in (await db.scalars(select(Message).where(Message.sender_id == uid))).all():
         files_chat.append(m.photo)

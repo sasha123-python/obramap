@@ -69,22 +69,14 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
         return _popup_result(False, error="Email no verificado por Google")
     remember = bool(request.session.pop("oauth_remember", False))
     if await is_banned_email(db, email):  # the banned account itself is anonymised: only the hash is left
-        return _popup_result(
-            False,
-            error="Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.",
-            status_code=403,
-        )
+        return _banned_popup()
 
     is_new = False
     user = await db.scalar(select(User).where(User.google_sub == sub))
     if not user:
         user = await db.scalar(select(User).where(User.email == email).with_for_update())
         if user and user.banned_at is not None:
-            return _popup_result(
-                False,
-                error="Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.",
-                status_code=403,
-            )
+            return _banned_popup()
         if user and user.password_hash is not None and user.email_verified_at is None:
             now = datetime.now(timezone.utc)
             if user.deleted_at is None and user.created_at <= now - timedelta(hours=settings.EMAIL_TOKEN_HOURS):
@@ -122,11 +114,7 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
             db.add(user)
             is_new = True
     if user.banned_at is not None:
-        return _popup_result(
-            False,
-            error="Tu cuenta ha sido suspendida permanentemente por incumplir las normas de ObraMap.",
-            status_code=403,
-        )
+        return _banned_popup()
     if not user.is_active:
         return _popup_result(False, error="Cuenta desactivada")
     if user.email_verified_at is None and user.email == email:
@@ -141,6 +129,10 @@ async def google_callback(request: Request, bg: BackgroundTasks, db: AsyncSessio
     set_auth_cookie(resp, user, remember)
     resp.background = bg
     return resp
+
+
+def _banned_popup() -> HTMLResponse:
+    return _popup_result(False, error=ERRORS["account_banned"], status_code=403)
 
 
 def _popup_result(ok: bool, *, is_new: bool = False, error: str = "", status_code: int | None = None) -> HTMLResponse:

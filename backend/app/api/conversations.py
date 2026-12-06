@@ -279,44 +279,55 @@ async def unread_total(user: User = Depends(get_current_user), db: AsyncSession 
     return UnreadOut(unread=n or 0)
 
 
+# Who can start a chat with whom. Both return (job or None, client_id, contractor_id) or raise.
+async def _client_chat_target(db: AsyncSession, user: User, data: StartIn) -> tuple[Job | None, int, int]:
+    """A client writes to an active contractor, optionally about one of the client's own jobs."""
+    if not data.contractor_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Falta el profesional")
+    pro = await db.scalar(
+        select(User)
+        .join(ContractorProfile, ContractorProfile.user_id == User.id)
+        .where(
+            User.id == data.contractor_id,
+            User.role == Role.contractor,
+            User.is_active.is_(True),
+            User.banned_at.is_(None),
+        )
+    )
+    if not pro:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Profesional no encontrado")
+    job = None
+    if data.job_id is not None:
+        job = await db.get(Job, data.job_id)
+        if not job or job.owner_id != user.id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Obra no encontrada")
+    return job, user.id, pro.id
+
+
+async def _contractor_chat_target(db: AsyncSession, user: User, data: StartIn) -> tuple[Job, int, int]:
+    """A contractor (with a profile) writes about an open job, or a job where their quote was accepted."""
+    if not data.job_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Falta la obra")
+    if not await db.get(ContractorProfile, user.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Crea tu perfil de profesional para escribir a clientes")
+    job = await db.get(Job, data.job_id)
+    if not job or not job.owner.is_active or job.owner.banned_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Obra no encontrada")
+    mine = await db.scalar(select(Quote.status).where(Quote.job_id == job.id, Quote.contractor_id == user.id))
+    if job.status != JobStatus.open and mine != QuoteStatus.accepted:
+        raise HTTPException(status.HTTP_409_CONFLICT, "La obra ya no está abierta")
+    return job, job.owner_id, user.id
+
+
 @router.post("", response_model=ConversationDetail)
 async def start_conversation(
     data: StartIn, bg: BackgroundTasks, user: User = Depends(require_verified), db: AsyncSession = Depends(get_db)
 ):
     """Open (or reuse) the chat for this client–contractor pair and job."""
     if user.role == Role.client:
-        if not data.contractor_id:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Falta el profesional")
-        pro = await db.scalar(
-            select(User)
-            .join(ContractorProfile, ContractorProfile.user_id == User.id)
-            .where(
-                User.id == data.contractor_id,
-                User.role == Role.contractor,
-                User.is_active.is_(True),
-                User.banned_at.is_(None),
-            )
-        )
-        if not pro:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Profesional no encontrado")
-        job = None
-        if data.job_id is not None:
-            job = await db.get(Job, data.job_id)
-            if not job or job.owner_id != user.id:
-                raise HTTPException(status.HTTP_404_NOT_FOUND, "Obra no encontrada")
-        client_id, contractor_id = user.id, pro.id
+        job, client_id, contractor_id = await _client_chat_target(db, user, data)
     else:
-        if not data.job_id:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Falta la obra")
-        if not await db.get(ContractorProfile, user.id):
-            raise HTTPException(status.HTTP_409_CONFLICT, "Crea tu perfil de profesional para escribir a clientes")
-        job = await db.get(Job, data.job_id)
-        if not job or not job.owner.is_active or job.owner.banned_at is not None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Obra no encontrada")
-        mine = await db.scalar(select(Quote.status).where(Quote.job_id == job.id, Quote.contractor_id == user.id))
-        if job.status != JobStatus.open and mine != QuoteStatus.accepted:
-            raise HTTPException(status.HTTP_409_CONFLICT, "La obra ya no está abierta")
-        client_id, contractor_id = job.owner_id, user.id
+        job, client_id, contractor_id = await _contractor_chat_target(db, user, data)
 
     job_id = job.id if job else None
     pair = and_(Conversation.client_id == client_id, Conversation.contractor_id == contractor_id)
