@@ -7,13 +7,9 @@ import logging
 import asyncio
 import mimetypes
 import os
-import re
-import time
 from contextlib import asynccontextmanager, suppress
-from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
-from xml.sax.saxutils import escape as xml_escape
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -21,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -54,6 +50,7 @@ from app.api import (
     quotes,
     reports,
     reviews,
+    seo,
 )
 
 
@@ -254,6 +251,7 @@ for r in (
 ):
     api.include_router(r)
 app.include_router(api)
+app.include_router(seo.router)  # /robots.txt, /sitemap.xml (outside /api)
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
@@ -279,237 +277,6 @@ def _page_text(path: str) -> str:
     return hit[1]
 
 
-def _set_meta(page: str, key: str, value: str) -> str:
-    """Replace content="…" of <meta property|name="key">; value is escaped here."""
-    return re.sub(
-        rf'(<meta (?:property|name)="{re.escape(key)}"[^>]*\bcontent=")[^"]*(")',
-        lambda m: m.group(1) + html.escape(value, quote=True) + m.group(2),
-        page,
-        count=1,
-    )
-
-
-def _set_title(page: str, value: str) -> str:
-    return re.sub(
-        r"(<title[^>]*>)[^<]*(</title>)", lambda m: m.group(1) + html.escape(value) + m.group(2), page, count=1
-    )
-
-
-def _set_canonical(page: str, url: str) -> str:
-    return re.sub(
-        r'(<link rel="canonical" href=")[^"]*(")',
-        lambda m: m.group(1) + html.escape(url, quote=True) + m.group(2),
-        page,
-        count=1,
-    )
-
-
-_CAT_ES = {
-    "renovation": "Reformas",
-    "electrical": "Electricidad",
-    "plumbing": "Fontanería",
-    "painting": "Pintura",
-    "carpentry": "Carpintería",
-    "tiling": "Suelos",
-    "roofing": "Cubiertas",
-    "demolition": "Demolición",
-    "other": "Otros",
-}
-
-
-async def _job_meta(page: str, job_id: int) -> str | None:
-    """/?job=<id>: crawlers and WhatsApp/Telegram previews don't run JS, so the page gets this job's title,
-    description, canonical URL, district, first photo, and an escaped HTML summary inside #detailBody
-    (replaced by JS on load). Returns None when the job does not exist or belongs to a banned/deleted user."""
-    try:
-        async with dbmod.SessionLocal() as db:
-            out = jobs._out(*await jobs._get_job(db, job_id))
-    except HTTPException:
-        return None
-    origin = settings.public_origin
-    url = f"{origin}/?job={out.id}"
-    og_title = f"{out.title} — ObraMap"
-    page_title = f"ObraMap — {out.title}"
-    place = f"{out.district}, Barcelona" if out.district else "Barcelona"
-    desc = f"📍 {place} · {' '.join(out.description.split())[:140]}"
-    page = _set_title(page, page_title)
-    page = _set_canonical(page, url)
-    for k, v in (
-        ("og:title", og_title),
-        ("twitter:title", og_title),
-        ("og:description", desc),
-        ("twitter:description", desc),
-        ("description", desc),
-        ("og:url", url),
-    ):
-        page = _set_meta(page, k, v)
-    if out.photos:
-        for k in ("og:image", "twitter:image"):
-            page = _set_meta(page, k, origin + out.photos[0].url)
-        page = re.sub(r'\s*<meta property="og:image:(?:width|height)"[^>]*>', "", page)  # sizes of og-image.png
-    cat_name = _CAT_ES.get(out.category, out.category)
-    ssr = (
-        f'<div id="detailBody"><article>'
-        f"<h1>{html.escape(out.title)}</h1>"
-        f"<p>{html.escape(cat_name)} · {html.escape(place)}</p>"
-        f"<p>{html.escape(out.description)}</p>"
-        f"</article></div>"
-    )
-    return page.replace('<div id="detailBody"></div>', ssr, 1)
-
-
-async def _contractor_meta(page: str, user_id: int) -> str | None:
-    """/contractor.html?id=<id>: set unique title, description, canonical URL and an escaped HTML summary
-    inside #content (replaced by JS on load). Returns None when the contractor does not exist or is hidden."""
-    try:
-        async with dbmod.SessionLocal() as db:
-            p, _, _ = await contractors._load(db, user_id)
-            name, headline, bio, district = p.user.name, p.headline or "", p.bio or "", p.district or "Barcelona"
-            cats = ", ".join(_CAT_ES.get(c, c) for c in (p.categories or []))
-    except HTTPException:
-        return None
-    origin = settings.public_origin
-    url = f"{origin}/contractor.html?id={user_id}"
-    title = f"ObraMap — {name}, profesional en {district}"
-    raw_desc = " · ".join(s for s in (headline, " ".join(bio.split())) if s)
-    desc = f"{name} en {district}, Barcelona. {raw_desc}"[:158].strip()
-    page = _set_title(page, title)
-    page = _set_canonical(page, url)
-    for k, v in (("og:title", title), ("og:description", desc), ("description", desc)):
-        page = _set_meta(page, k, v)
-    meta_line = " · ".join(s for s in (headline, cats, f"{district}, Barcelona") if s)
-    ssr = (
-        f'<div class="wrap" id="content"><article>'
-        f"<h1>{html.escape(name)}</h1>"
-        f"<p>{html.escape(meta_line)}</p>"
-        f"<p>{html.escape(bio)}</p>"
-        f"</article></div>"
-    )
-    return page.replace('<div class="wrap" id="content"></div>', ssr, 1)
-
-
-# ── SEO: robots.txt and dynamic sitemap.xml (1 h cache) ──
-_SITEMAP_TTL = 3600
-_SITEMAP_CACHE: tuple[float, str, bytes] | None = None  # (expires_monotonic, origin, xml_bytes)
-_LEGAL_PAGES = ("aviso-legal.html", "privacidad.html", "cookies.html", "terminos.html")
-
-
-def clear_sitemap_cache() -> None:
-    global _SITEMAP_CACHE
-    _SITEMAP_CACHE = None
-
-
-def _iso_date(dt: datetime | None, fallback: str) -> str:
-    if not dt:
-        return fallback
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d") if dt.tzinfo else dt.strftime("%Y-%m-%d")
-
-
-@app.get("/robots.txt", include_in_schema=False)
-async def robots_txt():
-    origin = settings.public_origin
-    lines = [
-        "User-agent: *",
-        "Allow: /",
-        "Allow: /api/jobs",
-        "Allow: /api/contractors",
-        "Allow: /api/config",
-        "Disallow: /admin",
-        "Disallow: /admin.html",
-        "Disallow: /api/",
-        "Disallow: /dashboard",
-        "Disallow: /dashboard.html",
-        "Disallow: /messages",
-        "Disallow: /messages.html",
-        "Disallow: /verificar",
-        "Disallow: /verificar.html",
-        "Disallow: /restablecer",
-        "Disallow: /restablecer.html",
-        "Disallow: /404.html",
-        "Disallow: /500.html",
-        "",
-        f"Sitemap: {origin}/sitemap.xml",
-        "",
-    ]
-    return Response(
-        "\n".join(lines), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"}
-    )
-
-
-@app.get("/sitemap.xml", include_in_schema=False)
-async def sitemap_xml(db: AsyncSession = Depends(get_db)):
-    global _SITEMAP_CACHE
-    origin = settings.public_origin
-    now_mono = time.monotonic()
-    if _SITEMAP_CACHE and _SITEMAP_CACHE[0] > now_mono and _SITEMAP_CACHE[1] == origin:
-        return Response(
-            _SITEMAP_CACHE[2],
-            media_type="application/xml; charset=utf-8",
-            headers={"Cache-Control": "public, max-age=3600"},
-        )
-
-    from app.models.contractor_profile import ContractorProfile
-    from app.models.job import Job, JobStatus
-    from app.models.user import Role, User
-
-    now_utc = datetime.now(timezone.utc)
-    today = now_utc.strftime("%Y-%m-%d")
-
-    def _file_date(name: str) -> str:
-        p = FRONTEND_DIR / name
-        if not p.is_file():
-            return today
-        return datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d")
-
-    job_rows = (
-        await db.execute(
-            select(Job.id, Job.created_at)
-            .join(User, User.id == Job.owner_id)
-            .where(
-                Job.status == JobStatus.open,
-                (Job.expires_at.is_(None) | (Job.expires_at > now_utc)),
-                User.is_active.is_(True),
-                User.banned_at.is_(None),
-                User.deleted_at.is_(None),
-            )
-            .order_by(Job.created_at.desc())
-        )
-    ).all()
-
-    pro_rows = (
-        await db.execute(
-            select(ContractorProfile.user_id, ContractorProfile.created_at)
-            .join(User, User.id == ContractorProfile.user_id)
-            .where(
-                User.role == Role.contractor,
-                User.is_active.is_(True),
-                User.banned_at.is_(None),
-                User.deleted_at.is_(None),
-            )
-            .order_by(ContractorProfile.user_id.asc())
-        )
-    ).all()
-
-    urls: list[tuple[str, str]] = [(f"{origin}/", _file_date("index.html"))]
-    for name in _LEGAL_PAGES:
-        urls.append((f"{origin}/{name}", _file_date(name)))
-    for jid, crt in job_rows:
-        urls.append((f"{origin}/?job={jid}", _iso_date(crt, today)))
-    for uid, crt in pro_rows:
-        urls.append((f"{origin}/contractor.html?id={uid}", _iso_date(crt, today)))
-
-    items = "".join(f"<url><loc>{xml_escape(loc)}</loc><lastmod>{lastmod}</lastmod></url>" for loc, lastmod in urls)
-    body = (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-        f"{items}</urlset>"
-    ).encode("utf-8")
-    _SITEMAP_CACHE = (now_mono + _SITEMAP_TTL, origin, body)
-    return Response(
-        body, media_type="application/xml; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"}
-    )
-
-
 class Frontend(StaticFiles):
     """Static site; html=True serves frontend/404.html for unknown pages. Unknown /api/* paths fall
     through to this mount too, and must stay JSON errors, never the HTML page. HTML pages go through
@@ -524,24 +291,14 @@ class Frontend(StaticFiles):
             return resp
         page = _page_text(str(resp.path))
         status_code = resp.status_code
-        qs = parse_qs(scope.get("query_string", b"").decode())
-        fname = Path(resp.path).name
-        if fname == "index.html" and "job" in qs:
-            job = qs["job"][0]
-            rendered = await _job_meta(page, int(job)) if (job.isdigit() and len(job) < 10) else None
-            if rendered is None:
-                page = _page_text(str(FRONTEND_DIR / "404.html"))
-                status_code = 404
-            else:
-                page = rendered
-        elif fname == "contractor.html" and "id" in qs:
-            pro_id = qs["id"][0]
-            rendered = await _contractor_meta(page, int(pro_id)) if (pro_id.isdigit() and len(pro_id) < 10) else None
-            if rendered is None:
-                page = _page_text(str(FRONTEND_DIR / "404.html"))
-                status_code = 404
-            else:
-                page = rendered
+        # shared links (/?job=<id>, /contractor.html?id=<id>) get the listing's meta tags, or the 404 page
+        query = parse_qs(scope.get("query_string", b"").decode())
+        rendered = await seo.render_shared_listing(Path(resp.path).name, query, page)
+        if rendered is None:
+            page = _page_text(str(FRONTEND_DIR / "404.html"))
+            status_code = 404
+        else:
+            page = rendered
         body = page.encode()
         etag = f'"{hashlib.md5(body).hexdigest()}"'
         if status_code == 200 and etag in Headers(scope=scope).get("if-none-match", ""):

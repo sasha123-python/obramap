@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import update
 
 from app.core.config import FRONTEND_DIR, settings
-from app.main import clear_sitemap_cache
+from app.api.seo import clear_sitemap_cache
 from app.models.job import Job, JobStatus
 from app.models.user import User
 from tests.conftest import make_job, make_pro, make_user
