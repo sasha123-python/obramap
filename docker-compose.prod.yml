@@ -50,9 +50,10 @@ services:
       - job_uploads:/app/backend/job_uploads
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
 
   # background jobs: reminders (48 h proposal / 3 days confirmation) + their emails.
   # Idempotent through chat_reminders, so an overlap with another process never duplicates.
