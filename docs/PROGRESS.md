@@ -1,3 +1,13 @@
+# Чистка коду (`refactor/clean-code`, 06.12.2026)
+
+- **Історія git:** `_old/` видалено з усієї історії (`git filter-repo`), копія — `D:\ObraMap-old-archive\`. SQLite-бази `_old/barberbot-backup/*.db` у git ніколи не потрапляли (`.git/info/exclude`). Force push у prod (сервер: `reset --hard` + `git gc --prune=now`).
+- **ruff** (тільки dev, `backend/ruff.toml`, рядок 120): `ruff format` по backend — AST усіх файлів ідентичний; `ruff check` чистий.
+- **Backend:** мертвий код (імпорти, `User.is_banned`, `require_client`); 6 однакових валідаторів у `schemas/admin.py` → `ReasonComment`; `anonymize_account`, `start_conversation`, `google_callback` розбито на прості функції; SEO (robots, sitemap, мета-теги `/?job=`, `/contractor.html?id=`) винесено з `main.py` у `api/seo.py` (відповіді побайтово ті самі).
+- **Frontend:** `wire()` у `messages.js` → 10 невеликих функцій; прибрано `onLangChange`; ~55 мертвих CSS-правил (стара адмінка спорів/Stripe); 11 невикористаних ключів i18n у 4 мовах.
+- **Тести:** лише невикористані імпорти/змінні. До і після: pytest 215 passed + 14 skipped, E2E 14 passed. Кожну тему перевіряв окремий субагент.
+
+---
+
 # Приватність бану й строк модерації (`feat/ban-privacy`, 05.12.2026) — ✅ ГОТОВО
 
 - Бан: `users.banned_email_hash` = HMAC-SHA256(trim+lowercase email, `BAN_HASH_SECRET` з .env, ≥32 символи поза DEBUG). Решта анонімізується, як при видаленні (`account.anonymize_account(banned=True)`), оголошення приховані, але залишаються в БД. Реєстрація, Google і зміна email на цю адресу блокуються. Адмін знаходить забаненого за точним email.
