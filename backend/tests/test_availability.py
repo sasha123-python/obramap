@@ -22,7 +22,7 @@ def _prof_body():
 
 
 async def test_availability_toggle_filter_and_7day_auto_reset(client, db):
-    u1 = await make_user(client, "pro_a@test.es", role="contractor", name="Pro A")
+    await make_user(client, "pro_a@test.es", role="contractor", name="Pro A")
     assert (await client.put("/api/contractors/me", json=_prof_body())).status_code == 200
 
     u2 = await make_user(client, "pro_b@test.es", role="contractor", name="Pro B")

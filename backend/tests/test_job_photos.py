@@ -4,7 +4,7 @@ import io
 
 from PIL import Image
 
-from app.core.config import JOB_UPLOAD_DIR, settings
+from app.core.config import settings
 from tests.conftest import image_bytes, make_job, make_user
 
 

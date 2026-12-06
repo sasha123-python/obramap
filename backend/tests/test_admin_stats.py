@@ -12,7 +12,7 @@ async def test_admin_stats_only_admin_and_preaggregated_counts(client, db, monke
 
     # Anonymous and non-admin cannot access /api/admin/stats
     assert (await client.get("/api/admin/stats")).status_code == 401
-    cli = await make_user(client, "cli_st@test.es", role="client", name="Cli")
+    await make_user(client, "cli_st@test.es", role="client", name="Cli")
     assert (await client.get("/api/admin/stats")).status_code == 403
 
     # Create activity today: 1 client (above) + 1 contractor + 2 jobs + 1 chat + 1 report + 1 ban

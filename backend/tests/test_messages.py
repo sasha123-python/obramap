@@ -1,14 +1,12 @@
 """Messenger: access control (IDOR), WebSocket, deal flow in the chat, payment from the chat, safety."""
 
 import pytest
-from sqlalchemy import update
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.api import conversations as conv_api
 from app.core.config import settings
 from app.main import app
-from app.models.contractor_profile import ContractorProfile
 from app.services import chat
 from app.services.email import OUTBOX
 from tests.conftest import job_body, mailed_token, make_job, make_pro, make_user, profile_body

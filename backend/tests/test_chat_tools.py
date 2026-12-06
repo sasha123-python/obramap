@@ -9,12 +9,11 @@ from starlette.testclient import TestClient
 
 from app.core.config import settings
 from app.main import app
-from app.models.contractor_profile import ContractorProfile
 from app.models.job import Job
 from app.models.quote import Quote
 from app.services import chat
 from app.services.email import OUTBOX
-from tests.conftest import job_body, make_job, make_pro, make_user, profile_body
+from tests.conftest import job_body, make_pro, make_user, profile_body
 from tests.test_jobs import new_client
 from tests.test_messages import ORIGIN, _register, setup_pair, start
 

@@ -1,5 +1,4 @@
 {
-  "lang_name": "Español",
   "meta": {
     "index_title": "ObraMap — obras y reformas en Barcelona",
     "index_desc": "ObraMap Barcelona: publica gratis tu obra o reforma en el mapa y recibe presupuestos de profesionales cercanos en Barcelona, sin comisiones ni intermediarios.",
@@ -115,10 +114,6 @@
     "loading": "Cargando obras en Barcelona…",
     "active_jobs": "Obras activas",
     "active_pros": "Profesionales",
-    "job_one": "trabajo",
-    "job_many": "trabajos",
-    "pro_one": "profesional",
-    "pro_many": "profesionales",
     "search": "Buscar",
     "search_ph": "Buscar…",
     "categories": "Categorías",
@@ -153,7 +148,6 @@
     "report_job": "⚑ Denunciar anuncio",
     "center_map": "🗺 Centrar en el mapa",
     "view_profile": "👤 Ver perfil completo",
-    "report_pro": "⚑ Denunciar profesional",
     "no_geo": "Tu navegador no permite geolocalización",
     "geo_failed": "No se pudo obtener tu ubicación"
   },
@@ -182,8 +176,6 @@
     "phone_hint": "Solo lo verán profesionales registrados.",
     "photos": "Fotos (opcional, máx. 5)",
     "photos_drop": "📷 Arrastra fotos aquí o <b>elige desde tu dispositivo</b> (máx. {max}, JPG/PNG/WEBP ≤ 5 MB)",
-    "cancel": "Cancelar",
-    "close": "Cerrar",
     "submit": "Publicar",
     "save": "Guardar cambios",
     "created": "¡Obra publicada!",
@@ -281,7 +273,6 @@
     "google_off_reg": "El registro con Google aún no está disponible. Usa tu email y una contraseña.",
     "google_error": "Error con Google",
     "allow_popups": "Permite las ventanas emergentes para entrar con Google",
-    "accept_terms": "Tengo 18 años o más y acepto los Términos y la Política de privacidad",
     "accept_terms_html": "Tengo 18 años o más y acepto los <a href=\"/terminos.html\" target=\"_blank\" rel=\"noopener\">Términos de uso</a> y la <a href=\"/privacidad.html\" target=\"_blank\" rel=\"noopener\">Política de privacidad</a>. <b>Obligatorio</b>",
     "need_terms": "Para crear la cuenta confirma que tienes 18 años o más y acepta los Términos y la Política de privacidad",
     "newsletter": "Quiero recibir novedades (opcional)",
@@ -331,9 +322,7 @@
     "remove": "Quitar de favoritos",
     "added": "Añadido a favoritos",
     "removed": "Quitado de favoritos",
-    "empty": "Aún no tienes favoritos guardados.",
-    "jobs_tab": "Obras guardadas",
-    "pros_tab": "Profesionales guardados"
+    "empty": "Aún no tienes favoritos guardados."
   },
   "dash": {
     "hello": "Hola, {name}",

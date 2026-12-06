@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, update
 
-from app.models.user import EmailToken, User
+from app.models.user import EmailToken
 from app.services.email import OUTBOX
 from tests.conftest import mailed_token, make_user
 from tests.test_jobs import new_client

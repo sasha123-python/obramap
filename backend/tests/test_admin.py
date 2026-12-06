@@ -498,7 +498,7 @@ async def test_worker_purges_moderation_older_than_two_years_keeps_ban_and_journ
     from app.services.chat import purge_old_moderation
 
     await make_user(client, name="Ana Cliente")
-    job = await make_job(client)
+    await make_job(client)
     pro = new_client()
     pro_me = await make_pro(pro, email="old@test.es", name="Viejo Pro")
     reps = []

@@ -28,7 +28,7 @@ async def test_favorites_client_contractor_idor_and_ban_delete(client, monkeypat
     pro = await make_user(client, "pro_fav@test.es", role="contractor", name="Pro Fav")
     assert (await client.put("/api/contractors/me", json=_prof_body())).status_code == 200
 
-    c1 = await make_user(client, "c1_fav@test.es", role="client", name="Client 1")
+    await make_user(client, "c1_fav@test.es", role="client", name="Client 1")
     job = await make_job(client, title="Instalar enchufes en Gracia")
 
     # Client1 can star contractor, cannot star job

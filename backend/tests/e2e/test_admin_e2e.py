@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from tests.e2e.conftest import Api, BASE, PWD, _ctx, consent_cookie, own_errors
+from tests.e2e.conftest import Api, BASE, PWD, _ctx, own_errors
 
 pytestmark = pytest.mark.e2e
 
